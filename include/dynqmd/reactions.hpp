@@ -122,6 +122,51 @@ DYNQMD_HD double nn_ndelta_path_integral_rate(
     return g_tr2 * W_sp * S_energy;
 }
 
+// Sample outgoing 3-momenta (P'_3, P'_4) from the path-integral vertex overlap:
+//   |<3,4|V_tr|1,2>|^2 ~ exp[-|p*_in - p*_out|^2 / (2(A0 + mu_pi))] * exp[-(E_out - E_in)^2 / 2 sigE^2]
+DYNQMD_HD void sample_two_body_out_momenta(
+    Vec3& P_i, Vec3& P_j, double m_in_i, double m_in_j,
+    double m_out_i, double m_out_j, double A0, uint64_t& rng)
+{
+    const double Ei = std::sqrt(P_i.norm2() + m_in_i * m_in_i);
+    const double Ej = std::sqrt(P_j.norm2() + m_in_j * m_in_j);
+    const Vec3 P_tot = P_i + P_j;
+    const double E_tot = Ei + Ej;
+    const double s = E_tot * E_tot - P_tot.norm2();
+    if (s <= 1e-8) return;
+    const double sqrt_s = std::sqrt(s);
+
+    // Kallen two-body CM momentum magnitude paying/releasing the N-Delta mass difference:
+    // (Near subthreshold sqrt_s < m_out_i + m_out_j, p_out* -> soft wave-packet smearing ~ 0.15 fm^-1)
+    const double sum_m = m_out_i + m_out_j;
+    const double diff_m = m_out_i - m_out_j;
+    double p_out_cm = 0.12;
+    if (sqrt_s > sum_m) {
+        p_out_cm = std::sqrt((s - sum_m * sum_m) * (s - diff_m * diff_m)) / (2.0 * sqrt_s);
+    }
+
+    // Boost P_i to pair CM frame to get incoming direction hat(p_in*):
+    const Vec3 beta = P_tot * (1.0 / E_tot);
+    const double b2 = beta.norm2();
+    const double gamma = 1.0 / std::sqrt(1.0 - b2 > 1e-9 ? 1.0 - b2 : 1e-9);
+    const double bp = beta.dot(P_i);
+    const Vec3 p_in_cm = P_i + beta * (((gamma - 1.0) * bp / (b2 > 1e-12 ? b2 : 1.0)) - gamma * Ei);
+    const Vec3 dir_in = (p_in_cm.norm() > 1e-9) ? (p_in_cm * (1.0 / p_in_cm.norm())) : rng_isotropic_unit(rng);
+
+    // Forward-peaked scattering angle weighted by exp[-|p_in* - p_out*|^2 / 2(A0 + mu_pi)]
+    const double q_width = std::sqrt(2.0 * (A0 + 0.50));
+    const double mix = (q_width / (p_out_cm + q_width)) * rng_uniform(rng);
+    const Vec3 dir_rand = rng_isotropic_unit(rng);
+    Vec3 dir_out = dir_in * (1.0 - mix) + dir_rand * mix;
+    dir_out = dir_out * (1.0 / (dir_out.norm() > 1e-12 ? dir_out.norm() : 1.0));
+
+    const Vec3 p3_cm = dir_out * p_out_cm;
+    const double E3_cm = std::sqrt(p_out_cm * p_out_cm + m_out_i * m_out_i);
+    const double bp3 = beta.dot(p3_cm);
+    P_i = p3_cm + beta * (((gamma - 1.0) * bp3 / (b2 > 1e-12 ? b2 : 1.0)) + gamma * E3_cm);
+    P_j = P_tot - P_i; // Exact 3-momentum conservation P'_3 + P'_4 = P_1 + P_2!
+}
+
 // Per-event stochastic step: Delta <-> N+pi, NN <-> NDelta, and 2<->1 p+n <-> d
 DYNQMD_HD void run_event_reactions(
     const BatchView& st, int32_t b, const ModelParams& params)
@@ -249,14 +294,17 @@ DYNQMD_HD void run_event_reactions(
                     R, st.Ar[gi], st.Ar[gj], st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], true);
                 const double P_jump = 1.0 - std::exp(-w_rate * dt); // Exact unitarized channel jump
                 if (P_jump > 1e-9 && rng_uniform(rng) < P_jump) {
+                    const double m_in_i = st.m_eff[gi], m_in_j = st.m_eff[gj];
                     const int32_t Qtot = electric_charge(si) + electric_charge(sj);
                     if (Qtot == 2)      { st.species[gi] = Species::Neutron; st.species[gj] = Species::DeltaPP; }
                     else if (Qtot == 1) { st.species[gi] = Species::Proton;  st.species[gj] = Species::Delta0; }
                     else                { st.species[gi] = Species::Proton;  st.species[gj] = Species::DeltaM; }
                     st.m_eff[gi] = bare_mass_fm_inv(st.species[gi]);
                     st.m_eff[gj] = bare_mass_fm_inv(st.species[gj]);
-                    // Maximum-probability outgoing width rule: rescale rest-frame width to new Lorentz frame
+                    sample_two_body_out_momenta(st.P[gi], st.P[gj], m_in_i, m_in_j, st.m_eff[gi], st.m_eff[gj], A0, rng);
+                    const double Ei_new = std::sqrt(st.P[gi].norm2() + st.m_eff[gi] * st.m_eff[gi]);
                     const double Ej_new = std::sqrt(st.P[gj].norm2() + st.m_eff[gj] * st.m_eff[gj]);
+                    st.Ar[gi] = SymMat3::lorentz_contracted(A0, st.P[gi] * (1.0 / Ei_new), Ei_new / st.m_eff[gi]);
                     st.Ar[gj] = SymMat3::lorentz_contracted(A0, st.P[gj] * (1.0 / Ej_new), Ej_new / st.m_eff[gj]);
                     break;
                 }
@@ -269,11 +317,13 @@ DYNQMD_HD void run_event_reactions(
                 const double w_abs = nn_ndelta_path_integral_rate(
                     R, st.Ar[gi], st.Ar[gj], st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], false);
                 if (rng_uniform(rng) < (1.0 - std::exp(-w_abs * dt))) {
+                    const double m_in_i = st.m_eff[gi], m_in_j = st.m_eff[gj];
                     if (Qtot == 2)      { st.species[gi] = Species::Proton;  st.species[gj] = Species::Proton; }
                     else if (Qtot == 1) { st.species[gi] = Species::Proton;  st.species[gj] = Species::Neutron; }
                     else                { st.species[gi] = Species::Neutron; st.species[gj] = Species::Neutron; }
                     st.m_eff[gi] = bare_mass_fm_inv(st.species[gi]);
                     st.m_eff[gj] = bare_mass_fm_inv(st.species[gj]);
+                    sample_two_body_out_momenta(st.P[gi], st.P[gj], m_in_i, m_in_j, st.m_eff[gi], st.m_eff[gj], A0, rng);
                     break;
                 }
             } else if (params.enable_inelastic &&
