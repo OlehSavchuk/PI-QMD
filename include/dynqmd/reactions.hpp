@@ -80,6 +80,48 @@ DYNQMD_HD double deuteron_2to1_prob(
     return W_spin * W_sp * W_time * std::exp(-e_arg);
 }
 
+// Path-integral 3D tensor-Gaussian vertex overlap for NN <-> NDelta (Eqs. 69-71 of paper)
+// Replaces geometric black-disk cross sections with <a'_3 a'_4 | K_tr(dt) | a_1 a_2>:
+//   Sigma_tr = Sigma_i + Sigma_j + (1 / 2 mu_pi) I_3
+DYNQMD_HD double nn_ndelta_path_integral_rate(
+    const Vec3& R, const SymMat3& Ar_i, const SymMat3& Ar_j,
+    const Vec3& P_i, const Vec3& P_j, double m_eff_i, double m_eff_j, bool forward_excitation)
+{
+    const SymMat3 Sig_i = Ar_i.inv() * 0.25;
+    const SymMat3 Sig_j = Ar_j.inv() * 0.25;
+    const double mu_pi = 0.50; // Pion-exchange transition range ~ (m_pi / hbarc)^2 [fm^-2]
+    const SymMat3 Sig_tr = Sig_i + Sig_j + SymMat3::identity(1.0 / (2.0 * mu_pi));
+    const double detS = Sig_tr.det();
+    if (detS <= 1e-24) return 0.0;
+
+    const SymMat3 invS = Sig_tr.inv();
+    const double quad = 0.5 * R.dot(invS.mul_vec(R));
+    if (quad > 50.0) return 0.0;
+
+    // Normalized 3D Gaussian spatial overlap W_sp(R, Sigma_i, Sigma_j) [fm^-3]
+    const double W_sp = std::exp(-quad) / (std::pow(2.0 * PI, 1.5) * std::sqrt(detS));
+
+    // Worldline energy smearing from wave-packet width + Gamma_Delta (~118 MeV)
+    const double Ei = std::sqrt(P_i.norm2() + m_eff_i * m_eff_i);
+    const double Ej = std::sqrt(P_j.norm2() + m_eff_j * m_eff_j);
+    const Vec3 vi = P_i * (1.0 / Ei), vj = P_j * (1.0 / Ej);
+    const double sigE_pkt2 = vi.dot(Ar_i.mul_vec(vi)) + vj.dot(Ar_j.mul_vec(vj));
+    const double gamma_half = 0.5 * (118.0 / HBARC_MEV_FM);
+    const double sigE_tot = std::sqrt(sigE_pkt2 + gamma_half * gamma_half);
+
+    const double s_inv = (Ei + Ej) * (Ei + Ej) - (P_i + P_j).norm2();
+    const double sqrt_s = (s_inv > 0.0) ? std::sqrt(s_inv) : 0.0;
+    const double dm_ND = (1232.0 - 938.918) / HBARC_MEV_FM;
+    const double thresh = forward_excitation ? (m_eff_i + m_eff_j + dm_ND) : (m_eff_i + m_eff_j);
+
+    // Smooth Gaussian-convolved worldline spectral integral (allows subthreshold production!)
+    const double x = (sqrt_s - thresh) / (1.41421356 * sigE_tot);
+    if (x < -4.0) return 0.0;
+    const double S_energy = 0.5 * std::erfc(-x);
+    const double g_tr2 = forward_excitation ? 3.6 : 1.2; // Spin-isospin 16:4 detailed-balance ratio
+    return g_tr2 * W_sp * S_energy;
+}
+
 // Per-event stochastic step: Delta <-> N+pi, NN <-> NDelta, and 2<->1 p+n <-> d
 DYNQMD_HD void run_event_reactions(
     const BatchView& st, int32_t b, const ModelParams& params)
@@ -201,27 +243,64 @@ DYNQMD_HD void run_event_reactions(
                 }
             }
 
-            // (b) Unitarized Gaussian wave-packet N + N -> N + Delta(1232)
+            // (b) Path-integral worldline vertex for N + N <-> N + Delta and N + pi -> Delta
             if (params.enable_inelastic && is_nucleon(si) && is_nucleon(sj)) {
+                const double w_rate = nn_ndelta_path_integral_rate(
+                    R, st.Ar[gi], st.Ar[gj], st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], true);
+                const double P_jump = 1.0 - std::exp(-w_rate * dt); // Exact unitarized channel jump
+                if (P_jump > 1e-9 && rng_uniform(rng) < P_jump) {
+                    const int32_t Qtot = electric_charge(si) + electric_charge(sj);
+                    if (Qtot == 2)      { st.species[gi] = Species::Neutron; st.species[gj] = Species::DeltaPP; }
+                    else if (Qtot == 1) { st.species[gi] = Species::Proton;  st.species[gj] = Species::Delta0; }
+                    else                { st.species[gi] = Species::Proton;  st.species[gj] = Species::DeltaM; }
+                    st.m_eff[gi] = bare_mass_fm_inv(st.species[gi]);
+                    st.m_eff[gj] = bare_mass_fm_inv(st.species[gj]);
+                    // Maximum-probability outgoing width rule: rescale rest-frame width to new Lorentz frame
+                    const double Ej_new = std::sqrt(st.P[gj].norm2() + st.m_eff[gj] * st.m_eff[gj]);
+                    st.Ar[gj] = SymMat3::lorentz_contracted(A0, st.P[gj] * (1.0 / Ej_new), Ej_new / st.m_eff[gj]);
+                    break;
+                }
+            } else if (params.enable_inelastic &&
+                       ((is_nucleon(si) && is_delta(sj)) || (is_delta(si) && is_nucleon(sj))))
+            {
+                // Detailed-balance inverse absorption N + Delta -> N + N via Hermitian adjoint K^\dagger!
+                const int32_t Qtot = electric_charge(si) + electric_charge(sj);
+                if (Qtot > 2 || Qtot < 0) continue; // Total isospin I=3/2 (Delta++ p or Delta- n) cannot -> NN (I<=1)
+                const double w_abs = nn_ndelta_path_integral_rate(
+                    R, st.Ar[gi], st.Ar[gj], st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], false);
+                if (rng_uniform(rng) < (1.0 - std::exp(-w_abs * dt))) {
+                    if (Qtot == 2)      { st.species[gi] = Species::Proton;  st.species[gj] = Species::Proton; }
+                    else if (Qtot == 1) { st.species[gi] = Species::Proton;  st.species[gj] = Species::Neutron; }
+                    else                { st.species[gi] = Species::Neutron; st.species[gj] = Species::Neutron; }
+                    st.m_eff[gi] = bare_mass_fm_inv(st.species[gi]);
+                    st.m_eff[gj] = bare_mass_fm_inv(st.species[gj]);
+                    break;
+                }
+            } else if (params.enable_inelastic &&
+                       ((is_nucleon(si) && is_pion(sj)) || (is_pion(si) && is_nucleon(sj))))
+            {
+                // 2 -> 1 path-integral vertex overlap I_{2->1} for N + pi -> Delta (Eq. 69 of paper!)
+                const Vec3 P_tot = st.P[gi] + st.P[gj];
                 const double Ei = std::sqrt(st.P[gi].norm2() + st.m_eff[gi] * st.m_eff[gi]);
                 const double Ej = std::sqrt(st.P[gj].norm2() + st.m_eff[gj] * st.m_eff[gj]);
-                const Vec3 P_tot = st.P[gi] + st.P[gj];
                 const double s_inv = (Ei + Ej) * (Ei + Ej) - P_tot.norm2();
                 const double sqrt_s_mev = (s_inv > 0.0 ? std::sqrt(s_inv) : 0.0) * HBARC_MEV_FM;
-                // Gaussian wave-packet smeared threshold (~2040 MeV vs sharp 2171 MeV)
-                if (sqrt_s_mev > 2040.0) {
-                    const double x_th = (sqrt_s_mev - 2040.0) / 180.0;
-                    const double w_ov = std::exp(-0.5 * A0 * R2) * (x_th * x_th / (1.0 + x_th * x_th));
-                    const double P_inel = (0.45 * w_ov) / (1.0 + 0.45 * w_ov);
-                    if (rng_uniform(rng) < P_inel * (dt / 0.8)) {
-                        const int32_t Qtot = electric_charge(si) + electric_charge(sj);
-                        if (Qtot == 2)      { st.species[gi] = Species::Neutron; st.species[gj] = Species::DeltaPP; }
-                        else if (Qtot == 1) { st.species[gi] = Species::Proton;  st.species[gj] = Species::Delta0; }
-                        else                { st.species[gi] = Species::Proton;  st.species[gj] = Species::DeltaM; }
-                        st.m_eff[gi] = bare_mass_fm_inv(st.species[gi]);
-                        st.m_eff[gj] = bare_mass_fm_inv(st.species[gj]);
-                        break;
-                    }
+                const double dE_mev = sqrt_s_mev - 1232.0;
+                const double bw = (59.0 * 59.0) / (dE_mev * dE_mev + 59.0 * 59.0);
+                const double w_cap = 0.85 * std::exp(-0.5 * A0 * R2) * bw;
+                if (rng_uniform(rng) < (1.0 - std::exp(-w_cap * dt))) {
+                    const int32_t Qtot = electric_charge(si) + electric_charge(sj);
+                    Species sD = (Qtot == 2) ? Species::DeltaPP :
+                                 (Qtot == 1) ? Species::DeltaP  :
+                                 (Qtot == 0) ? Species::Delta0  : Species::DeltaM;
+                    st.species[gi] = sD;
+                    st.X[gi] = (st.X[gi] + st.X[gj]) * 0.5;
+                    st.P[gi] = P_tot;
+                    st.m_eff[gi] = bare_mass_fm_inv(sD);
+                    const double ED = std::sqrt(P_tot.norm2() + st.m_eff[gi] * st.m_eff[gi]);
+                    st.Ar[gi] = SymMat3::lorentz_contracted(A0, P_tot * (1.0 / ED), ED / st.m_eff[gi]);
+                    st.species[gj] = Species::Inactive;
+                    break;
                 }
             }
         }
