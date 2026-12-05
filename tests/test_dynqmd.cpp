@@ -1,0 +1,188 @@
+#include "dynqmd/config.hpp"
+#include "dynqmd/cpu_engine.hpp"
+#include "dynqmd/physics_kernels.hpp"
+#include "dynqmd/reactions.hpp"
+
+#include <cmath>
+#include <cstdlib>
+#include <iostream>
+
+#define DYNQMD_ASSERT(cond, msg)                                                       \
+    do {                                                                               \
+        if (!(cond)) {                                                                 \
+            std::cerr << "[FAIL] " << __func__ << ": " << (msg) << "\n";               \
+            std::exit(1);                                                              \
+        }                                                                              \
+    } while (0)
+
+using namespace dynqmd;
+
+// 1. Verify free relativistic dispersion & exact 1/gamma aspect-ratio preservation
+void test_free_aspect_ratio_preservation() {
+    ModelParams params;
+    params.dt_fm = 0.05;
+    params.sigma0_fm = 1.0;
+    params.enable_rmf = false;
+    params.enable_antisym = false;
+    params.enable_inelastic = false;
+    params.enable_deuteron = false;
+
+    HostBatchState st;
+    st.allocate(1, 2);
+    st.num_slots[0] = 1;
+    st.species[0] = Species::Proton;
+
+    const double m = bare_mass_fm_inv(Species::Proton);
+    const double beta = 0.85;
+    const double gamma = 1.0 / std::sqrt(1.0 - beta * beta);
+    const double pz = gamma * m * beta;
+    const double A0 = 1.0 / (4.0 * params.sigma0_fm * params.sigma0_fm);
+
+    st.P[0] = {0.0, 0.0, pz};
+    st.Ar[0] = SymMat3::lorentz_contracted(A0, {0.0, 0.0, beta}, gamma);
+    st.m_eff[0] = m;
+
+    CpuBatchEngine eng(1, 2, 1);
+    eng.run(st, params, 160); // t = 8.0 fm/c
+
+    const SymMat3 Sig = st.Ar[0].inv() * 0.25;
+    const double sig_perp = std::sqrt(Sig.xx);
+    const double sig_long = std::sqrt(Sig.zz);
+    const double ratio = sig_long / sig_perp;
+    const double t = 8.0;
+    const double exact_perp = std::sqrt(1.0 + (t / (2.0 * gamma * m)) * (t / (2.0 * gamma * m)));
+
+    DYNQMD_ASSERT(std::fabs(ratio - 1.0 / gamma) < 1e-5, "Lorentz aspect ratio 1/gamma violated");
+    DYNQMD_ASSERT(std::fabs(sig_perp - exact_perp) < 1e-4, "Transverse dispersion mismatch");
+    std::cout << "[PASS] test_free_aspect_ratio_preservation (ratio=" << ratio
+              << ", 1/gamma=" << 1.0 / gamma << ")\n";
+}
+
+// 2. Verify Pauli kinetic + Fock exchange repulsion for identical spin-aligned protons
+void test_antisymmetrization_pauli_fock() {
+    auto run_pair = [](Species s2, Vec3 sp1, Vec3 sp2, bool antisym) {
+        ModelParams p;
+        p.dt_fm = 0.05;
+        p.sigma0_fm = 1.0;
+        p.enable_antisym = antisym;
+        p.enable_inelastic = false;
+        p.enable_deuteron = false;
+
+        HostBatchState st;
+        st.allocate(1, 2);
+        st.num_slots[0] = 2;
+        st.species[0] = Species::Proton;
+        st.species[1] = s2;
+        const double P0 = 220.0 / HBARC_MEV_FM;
+        const double b = 1.15;
+        st.X[0] = {+0.5 * b, 0.0, -3.0};
+        st.X[1] = {-0.5 * b, 0.0, +3.0};
+        st.P[0] = {0.0, 0.0, +P0};
+        st.P[1] = {0.0, 0.0, -P0};
+        const double A0 = 0.25;
+        st.Ar[0] = SymMat3::identity(A0);
+        st.Ar[1] = SymMat3::identity(A0);
+        st.spin[0] = sp1;
+        st.spin[1] = sp2;
+
+        CpuBatchEngine eng(1, 2, 1);
+        eng.run(st, p, 600);
+        return std::atan2(st.P[0].x, st.P[0].z) * (180.0 / PI);
+    };
+
+    const double th_pn = run_pair(Species::Neutron, {0, 1, 0}, {0, 1, 0}, true);
+    const double th_pp = run_pair(Species::Proton,  {0, 1, 0}, {0, 1, 0}, true);
+    DYNQMD_ASSERT(th_pp > th_pn + 3.0, "Identical p+p must deflect more repulsively than p+n");
+    std::cout << "[PASS] test_antisymmetrization_pauli_fock (theta_pn=" << th_pn
+              << " deg, theta_pp=" << th_pp << " deg)\n";
+}
+
+// 3. Verify spin norm conservation and coherent sigma+omega_0 spin-orbit splitting
+void test_spin_norm_and_spin_orbit_splitting() {
+    auto run_spin = [](double sy) {
+        ModelParams p;
+        p.dt_fm = 0.04;
+        p.enable_antisym = false;
+        p.enable_inelastic = false;
+        p.enable_deuteron = false;
+
+        HostBatchState st;
+        st.allocate(1, 2);
+        st.num_slots[0] = 2;
+        st.species[0] = Species::Proton;
+        st.species[1] = Species::Neutron;
+        const double P0 = 700.0 / HBARC_MEV_FM;
+        st.X[0] = {+0.55, 0.0, -4.0};
+        st.X[1] = {-0.55, 0.0, +4.0};
+        st.P[0] = {0.0, 0.0, +P0};
+        st.P[1] = {0.0, 0.0, -P0};
+        st.spin[0] = {0.0, sy, 0.0};
+        st.spin[1] = {0.0, sy, 0.0};
+
+        CpuBatchEngine eng(1, 2, 1);
+        eng.run(st, p, 240);
+        DYNQMD_ASSERT(std::fabs(st.spin[0].norm() - 1.0) < 1e-10, "Spin Bloch norm drifted");
+        return std::atan2(st.P[0].x, st.P[0].z) * (180.0 / PI);
+    };
+
+    const double th_up = run_spin(+1.0);
+    const double th_dn = run_spin(-1.0);
+    DYNQMD_ASSERT(std::fabs(th_up - th_dn) > 0.25, "Spin-orbit deflection splitting missing");
+    std::cout << "[PASS] test_spin_norm_and_spin_orbit_splitting (up=" << th_up
+              << " deg, down=" << th_dn << " deg)\n";
+}
+
+// 4. Verify 2->1 deuteron spin-triplet selection rule & vacuum freeze-out
+void test_deuteron_2to1_selection_rules() {
+    const Vec3 r{0.8, 0.0, 0.0}, q{0.15, 0.0, 0.0};
+    const double mN = bare_mass_fm_inv(Species::Proton);
+
+    const double p_vac     = deuteron_2to1_prob(r, q, {0, 0, 1}, {0, 0, 1}, mN, 0.85, 0.20);
+    const double p_aligned = deuteron_2to1_prob(r, q, {0, 0, 1}, {0, 0, 1}, mN, 0.85, 18.0);
+    const double p_unpol   = deuteron_2to1_prob(r, q, {0, 0, 0}, {0, 0, 0}, mN, 0.85, 18.0);
+    const double p_opp     = deuteron_2to1_prob(r, q, {0, 0, 1}, {0, 0,-1}, mN, 0.85, 18.0);
+
+    DYNQMD_ASSERT(p_vac < 1e-20, "Vacuum selection rule violated at small sigma_E");
+    DYNQMD_ASSERT(std::fabs(p_unpol / p_aligned - 0.75) < 1e-12, "Unpolarized 3/4 spin weight wrong");
+    DYNQMD_ASSERT(std::fabs(p_opp / p_aligned - 0.50) < 1e-12, "Opposite-spin 1/2 weight wrong");
+    std::cout << "[PASS] test_deuteron_2to1_selection_rules\n";
+}
+
+// 5. Verify exact baryon number B and electric charge Q conservation in batched heavy-ion runs
+void test_batched_heavy_ion_conservation() {
+    ModelParams params;
+    params.dt_fm = 0.10;
+    params.sigma_E_mev = 20.0;
+
+    HostBatchState state;
+    const int32_t B_ev = 8;
+    init_heavy_ion_batch(state, B_ev, 16, 8, 16, 8, 1.10, 1.5, params, 12345ULL);
+
+    CpuBatchEngine eng(B_ev, state.max_particles, 4);
+    eng.run(state, params, 80);
+
+    for (int32_t b = 0; b < B_ev; ++b) {
+        int32_t B_tot = 0, Q_tot = 0;
+        for (int32_t i = 0; i < state.num_slots[b]; ++i) {
+            const Species s = state.species[state.view().idx(b, i)];
+            B_tot += baryon_number(s);
+            Q_tot += electric_charge(s);
+        }
+        DYNQMD_ASSERT(B_tot == 32, "Baryon number conservation violated in event");
+        DYNQMD_ASSERT(Q_tot == 16, "Electric charge conservation violated in event");
+    }
+    const auto obs = CpuBatchEngine::compute_observables(state);
+    std::cout << "[PASS] test_batched_heavy_ion_conservation (<B>=" << obs.mean_baryon_number
+              << ", <Q>=" << obs.mean_charge << ", <Delta>=" << obs.mean_deltas
+              << ", <pi>=" << obs.mean_pions << ", <d>=" << obs.mean_deuterons << ")\n";
+}
+
+int main() {
+    test_free_aspect_ratio_preservation();
+    test_antisymmetrization_pauli_fock();
+    test_spin_norm_and_spin_orbit_splitting();
+    test_deuteron_2to1_selection_rules();
+    test_batched_heavy_ion_conservation();
+    std::cout << "All DynWidthQMD physics & numerical tests passed!\n";
+    return 0;
+}

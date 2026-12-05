@@ -1,0 +1,93 @@
+# DynWidthQMD
+
+**Batched CPU & CUDA Relativistic Dynamic-Width Worldline Quantum Molecular Dynamics**
+
+`DynWidthQMD` is a C++17 / CUDA implementation of Relativistic Quantum Molecular Dynamics with **time-dependent $3\times 3$ complex symmetric Gaussian wave-packet widths**, derived from Kleinert's worldline path integral by maximizing the short-time transition probability $|\langle\psi(t+dt)|U(t+dt,t)|\psi(t)\rangle|^2$ up to $O(dt^2)$.
+
+Inspired by event-batched GPU QMD architectures, `DynWidthQMD` stores `B` independent heavy-ion collision events in a contiguous **Batched Structure-of-Arrays (SoA)** layout and compiles the **exact same `__host__ __device__` physics kernels** for both:
+- **Multi-threaded CPU execution** (`std::thread` parallel event batching on macOS / Linux), and
+- **CUDA GPU execution** (`dim3((N_max + 63)/64, B_events)` 2D grid with `64`-particle `__shared__`-memory tile reduction for $O(N^2)$ mean-field, spin–orbit, Pauli, and Fock pair interactions).
+
+---
+
+## Key Physics Features
+
+1. **Relativistic Worldline Kinematics & $3\times 3$ Tensor Widths (`mat3.hpp`, `physics_kernels.hpp`)**
+   - Strictly conserves baryon number ($B$) and electric charge ($Q$) with subluminal group velocities $|\dot{\mathbf{X}}_i| < c$.
+   - Evolves the 6-component real and imaginary symmetric width matrices $(A_{R,i}, A_{I,i})$ under the relativistic anisotropic inverse-mass tensor $\mathcal{M}_{\mathrm{rel},i}^{*-1} = \frac{1}{E_i^*}(\mathbf{I}_3 - \mathbf{v}_i\mathbf{v}_i^T)$, preserving the Lorentz-contracted aspect ratio $\sigma_\parallel/\sigma_\perp = 1/\gamma$ in vacuum and capturing dynamical relaxation during nuclear stopping.
+   - Computes the $O(dt^2)$ pair-correlation probability-leakage monitor $\Gamma_{\mathrm{leak},i}$ at every step.
+
+2. **Grid-Free Hubbard–Stratonovich RMF (`physics_kernels.hpp`)**
+   - Evaluates attractive scalar ($\sigma$) and repulsive vector ($\omega_\mu$) interactions analytically over dynamic 3D Gaussian overlaps (including NLO $-\nabla^2/m_M^2$ finite-range corrections and a covariant vertex form factor $\Lambda$), eliminating 3D Eulerian meson PDE grids.
+
+3. **Fermionic Antisymmetrization: Nonsingular Pauli Core + 3D Gaussian Fock Exchange (`physics_kernels.hpp`)**
+   - Includes the exact two-fermion phase-space Pauli kinetic potential $V_{\mathrm{Pauli}}(D_{ij}) = \frac{A_0}{m_{\mathrm{eff}}^*}\frac{D_{ij}\eta_{ij}e^{-D_{ij}}}{1-\eta_{ij}e^{-D_{ij}}}$ and closed-form 3D Gaussian Fock exchange $I_{\mathrm{Fock},M}(\mathbf{R}_{ij},\Delta\mathbf{P}_{ij})$, regulating high-energy EoS hardening.
+
+4. **Spin Precession & Coupled Reactions (`reactions.hpp`)**
+   - Evolves baryon spin vectors $\boldsymbol{\zeta}_i(t)$ under coherent $\sigma + \omega_0$ spin–orbit forces and vortical $\nabla\times\bar{\boldsymbol{\omega}}$ fields.
+   - Couples $N + N \leftrightarrow N + \Delta(1232)$ and $\Delta \leftrightarrow N + \pi$ transport with spin-projected ($W_{\mathrm{spin}} = \frac{1}{4}[3 + \boldsymbol{\zeta}_p\cdot\boldsymbol{\zeta}_n]$) direct **$2\leftrightarrow 1$ deuteron coalescence** ($p + n \leftrightarrow d$) enabled by medium energy smearing $\sigma_E(t)$, with automatic dynamical freeze-out once $\sigma_E(t) < E_B = 2.224\text{ MeV}$.
+
+---
+
+## Repository Structure
+
+```text
+DynWidthQMD/
+├── CMakeLists.txt                  # Auto-detects CUDA compiler; builds libdynqmd, CLI, and CTest suite
+├── include/dynqmd/
+│   ├── config.hpp                  # Host/device macros, hadron/cluster species, physical parameters
+│   ├── mat3.hpp                    # Unrolled 6-component 3x3 symmetric matrix & vector operations
+│   ├── state.hpp                   # Batched Structure-of-Arrays (BatchView & HostBatchState)
+│   ├── physics_kernels.hpp         # Shared __host__ __device__ RMF, width ODE, spin-orbit, Pauli & Fock
+│   ├── reactions.hpp               # Stochastic NN<->NDelta, Delta<->Npi, and smeared-energy 2<->1 p+n<->d
+│   ├── cpu_engine.hpp              # Multi-threaded CPU batched RK4 engine & heavy-ion initializer
+│   └── cuda_engine.cuh             # Shared-memory tiled 2D-grid CUDA batched engine interface
+├── src/
+│   ├── cpu_engine.cpp              # CPU batched implementation
+│   ├── cuda_engine.cu              # CUDA batched kernels & device memory management
+│   └── main.cpp                    # CLI driver for batched nucleus-nucleus simulations
+└── tests/
+    └── test_dynqmd.cpp             # Physics & conservation verification test suite
+```
+
+---
+
+## Build & Run
+
+CMake automatically enables the CUDA GPU backend if `nvcc` is found, and falls back cleanly to the multi-threaded CPU backend on macOS/Linux machines without CUDA:
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
+ctest --test-dir build --output-on-failure -V
+```
+
+To force CPU-only or specify a GPU architecture explicitly on a cluster:
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DDYNQMD_ENABLE_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=80
+```
+
+### Example Batched $^{40}\mathrm{Ca} + {}^{40}\mathrm{Ca}$ Simulation
+
+```bash
+./build/dynqmd_cli --events 16 --A1 40 --Z1 20 --A2 40 --Z2 20 --elab 1.60 --b 1.5 --steps 150
+```
+
+```text
+====================================================================
+ DynWidthQMD: Batched Relativistic Dynamic-Width Worldline QMD
+ System : (40,20) + (40,20) at E_lab = 1.6 GeV/A, b = 1.5 fm
+ Batch  : 16 events | Steps: 150 (dt = 0.1 fm/c)
+ Backend: CPU (10 threads)
+====================================================================
+   t[fm/c]       <B>       <Q>       <N>   <Delta>      <pi>       <d>   sig_T[fm]   sig_L[fm]
+      0.00     80.00     40.00     80.00      0.00      0.00      0.00       0.850       0.625
+      5.00     80.00     40.00     80.00      0.00      0.00      0.00       0.893       0.669
+     10.00     80.00     40.00     57.75      9.88      5.38      6.19       0.973       0.735
+     15.00     80.00     40.00     61.12      4.88     25.31      7.00       1.285       0.920
+```
+
+## License
+
+MIT License. Copyright (c) 2026 Oleh Savchuk.

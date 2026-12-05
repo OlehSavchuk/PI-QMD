@@ -1,0 +1,263 @@
+#include "dynqmd/cpu_engine.hpp"
+#include "dynqmd/physics_kernels.hpp"
+#include "dynqmd/reactions.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <thread>
+
+namespace dynqmd {
+
+namespace {
+template <typename Fn>
+void parallel_for_events(int32_t batch_size, int32_t num_threads, Fn&& fn) {
+    if (num_threads <= 1 || batch_size <= 1) {
+        for (int32_t b = 0; b < batch_size; ++b) fn(b);
+        return;
+    }
+    const int32_t n_workers = std::min(batch_size, num_threads);
+    std::vector<std::thread> workers;
+    workers.reserve(static_cast<size_t>(n_workers));
+    for (int32_t t = 0; t < n_workers; ++t) {
+        workers.emplace_back([t, n_workers, batch_size, &fn]() {
+            for (int32_t b = t; b < batch_size; b += n_workers) {
+                fn(b);
+            }
+        });
+    }
+    for (auto& w : workers) w.join();
+}
+} // namespace
+
+CpuBatchEngine::CpuBatchEngine(int32_t batch_size, int32_t max_particles, int32_t num_threads)
+    : batch_size_(batch_size)
+{
+    if (num_threads <= 0) {
+        const unsigned hc = std::thread::hardware_concurrency();
+        num_threads_ = (hc > 0) ? static_cast<int32_t>(hc) : 4;
+    } else {
+        num_threads_ = num_threads;
+    }
+    scratch_.allocate(batch_size, max_particles);
+    const size_t total = static_cast<size_t>(batch_size) * static_cast<size_t>(max_particles);
+    for (int s = 0; s < 4; ++s) {
+        kX_[s].resize(total);
+        kP_[s].resize(total);
+        kAr_[s].resize(total);
+        kAi_[s].resize(total);
+        kspin_[s].resize(total);
+    }
+}
+
+void CpuBatchEngine::evaluate_rhs(BatchView st, DerivView dv, const ModelParams& params) {
+    parallel_for_events(batch_size_, num_threads_, [&](int32_t b) {
+        const int32_t n = st.num_slots[b];
+        std::vector<ParticleTileItem> items(static_cast<size_t>(n));
+        for (int32_t i = 0; i < n; ++i) {
+            items[i] = load_tile_item(st, st.idx(b, i));
+        }
+
+        // Pass 1: self-consistent Hubbard-Stratonovich scalar & vector mean fields
+        for (int32_t i = 0; i < n; ++i) {
+            const int32_t gi = st.idx(b, i);
+            if (items[i].s == Species::Inactive) continue;
+            double sig_sum = 0.0, w0_sum = 0.0;
+            Vec3 wv_sum{};
+            for (int32_t j = 0; j < n; ++j) {
+                if (i == j || items[j].s == Species::Inactive) continue;
+                accumulate_mean_field_pair(items[i], items[j], params, sig_sum, w0_sum, wv_sum);
+            }
+            finalize_mean_field(st, gi, params, sig_sum, w0_sum, wv_sum);
+        }
+
+        // Reload kinetic velocities with updated self-consistent m_eff & omega_vec
+        for (int32_t i = 0; i < n; ++i) {
+            items[i] = load_tile_item(st, st.idx(b, i));
+        }
+
+        // Pass 2: forces, velocity shifts, 3x3 curvature K, spin-orbit, Pauli & Fock
+        for (int32_t i = 0; i < n; ++i) {
+            const int32_t gi = st.idx(b, i);
+            if (items[i].s == Species::Inactive) {
+                finalize_particle_rhs(st, dv, gi, params, {}, {}, {}, {}, 0.0);
+                continue;
+            }
+            Vec3 dv_acc{}, F_acc{}, Omega_acc{};
+            SymMat3 K_acc{};
+            double leak_acc = 0.0;
+            for (int32_t j = 0; j < n; ++j) {
+                if (i == j || items[j].s == Species::Inactive) continue;
+                accumulate_rhs_pair(items[i], items[j], params, dv_acc, F_acc, K_acc, Omega_acc, leak_acc);
+            }
+            finalize_particle_rhs(st, dv, gi, params, dv_acc, F_acc, K_acc, Omega_acc, leak_acc);
+        }
+    });
+}
+
+void CpuBatchEngine::step_rk4(HostBatchState& state, const ModelParams& params) {
+    const double dt = params.dt_fm;
+    const double stage_wt[4] = {0.5 * dt, 0.5 * dt, dt, 0.0};
+
+    scratch_.species   = state.species;
+    scratch_.num_slots = state.num_slots;
+    scratch_.rng_state = state.rng_state;
+    scratch_.m_eff     = state.m_eff;
+    scratch_.omega0    = state.omega0;
+    scratch_.omega_vec = state.omega_vec;
+
+    for (int s = 0; s < 4; ++s) {
+        DerivView dv{kX_[s].data(), kP_[s].data(), kAr_[s].data(), kAi_[s].data(), kspin_[s].data()};
+        if (s == 0) {
+            evaluate_rhs(state.view(), dv, params);
+        } else {
+            evaluate_rhs(scratch_.view(), dv, params);
+        }
+        if (s < 3) {
+            const double h = stage_wt[s];
+            parallel_for_events(batch_size_, num_threads_, [&](int32_t b) {
+                const int32_t n = state.num_slots[b];
+                for (int32_t i = 0; i < n; ++i) {
+                    const int32_t g = state.view().idx(b, i);
+                    scratch_.X[g]    = state.X[g]    + kX_[s][g] * h;
+                    scratch_.P[g]    = state.P[g]    + kP_[s][g] * h;
+                    scratch_.Ar[g]   = state.Ar[g]   + kAr_[s][g] * h;
+                    scratch_.Ai[g]   = state.Ai[g]   + kAi_[s][g] * h;
+                    scratch_.spin[g] = state.spin[g] + kspin_[s][g] * h;
+                }
+            });
+        }
+    }
+
+    // Combine 4th-order Runge-Kutta stages + stochastic inelastic & 2<->1 deuteron step
+    parallel_for_events(batch_size_, num_threads_, [&](int32_t b) {
+        const int32_t n = state.num_slots[b];
+        for (int32_t i = 0; i < n; ++i) {
+            const int32_t g = state.view().idx(b, i);
+            if (state.species[g] == Species::Inactive) continue;
+            const double sp0 = state.spin[g].norm();
+            state.X[g]    += (kX_[0][g] + kX_[1][g] * 2.0 + kX_[2][g] * 2.0 + kX_[3][g]) * (dt / 6.0);
+            state.P[g]    += (kP_[0][g] + kP_[1][g] * 2.0 + kP_[2][g] * 2.0 + kP_[3][g]) * (dt / 6.0);
+            state.Ar[g]   += (kAr_[0][g] + kAr_[1][g] * 2.0 + kAr_[2][g] * 2.0 + kAr_[3][g]) * (dt / 6.0);
+            state.Ai[g]   += (kAi_[0][g] + kAi_[1][g] * 2.0 + kAi_[2][g] * 2.0 + kAi_[3][g]) * (dt / 6.0);
+            state.spin[g] += (kspin_[0][g] + kspin_[1][g] * 2.0 + kspin_[2][g] * 2.0 + kspin_[3][g]) * (dt / 6.0);
+            const double sp1 = state.spin[g].norm();
+            if (sp0 > 1e-12 && sp1 > 1e-12) {
+                state.spin[g] = state.spin[g] * (sp0 / sp1); // Preserve spin Bloch norm exactly
+            }
+        }
+        if (params.enable_inelastic || params.enable_deuteron) {
+            run_event_reactions(state.view(), b, params);
+        }
+    });
+}
+
+void CpuBatchEngine::run(HostBatchState& state, const ModelParams& params, int32_t num_steps) {
+    for (int32_t step = 0; step < num_steps; ++step) {
+        step_rk4(state, params);
+    }
+}
+
+void init_heavy_ion_batch(
+    HostBatchState& state, int32_t batch_size,
+    int32_t A1, int32_t Z1, int32_t A2, int32_t Z2,
+    double E_kin_lab_gev, double b_impact_fm,
+    const ModelParams& params, uint64_t seed)
+{
+    const int32_t max_part = (A1 + A2) * 2 + 32; // Headroom for produced pions
+    state.allocate(batch_size, max_part, seed);
+
+    const double mN_gev = 0.938918;
+    const double E_lab = mN_gev + E_kin_lab_gev;
+    const double s_nn = 2.0 * mN_gev * mN_gev + 2.0 * mN_gev * E_lab;
+    const double E_cm = 0.5 * std::sqrt(s_nn);
+    const double P_cm_gev = std::sqrt(std::max(E_cm * E_cm - mN_gev * mN_gev, 0.0));
+    const double gamma_cm = E_cm / mN_gev;
+    const double v_cm = P_cm_gev / E_cm;
+    const double P_cm_fm = (P_cm_gev * 1000.0) / HBARC_MEV_FM;
+
+    const double R1 = 1.12 * std::cbrt(static_cast<double>(A1));
+    const double R2 = 1.12 * std::cbrt(static_cast<double>(A2));
+    const double z_sep = (R1 + R2) / gamma_cm + 2.8;
+    const double A0 = 1.0 / (4.0 * params.sigma0_fm * params.sigma0_fm);
+    const double pF_fm = 250.0 / HBARC_MEV_FM;
+
+    BatchView vw = state.view();
+    for (int32_t b = 0; b < batch_size; ++b) {
+        uint64_t& rng = vw.rng_state[b];
+        int32_t slot = 0;
+
+        auto place_nucleus = [&](int32_t A, int32_t Z, double R_ws, double sign_z) {
+            for (int32_t k = 0; k < A; ++k) {
+                const int32_t g = vw.idx(b, slot++);
+                vw.species[g] = (k < Z) ? Species::Proton : Species::Neutron;
+                const double r_loc = R_ws * std::cbrt(rng_uniform(rng));
+                const Vec3 u_pos = rng_isotropic_unit(rng) * r_loc;
+                vw.X[g] = {
+                    u_pos.x + 0.5 * sign_z * b_impact_fm,
+                    u_pos.y,
+                    u_pos.z / gamma_cm - sign_z * z_sep
+                };
+                const double p_loc = pF_fm * std::cbrt(rng_uniform(rng));
+                const Vec3 u_mom = rng_isotropic_unit(rng) * p_loc;
+                vw.P[g] = {u_mom.x, u_mom.y, gamma_cm * u_mom.z + sign_z * P_cm_fm};
+
+                const Vec3 v_beam{0.0, 0.0, sign_z * v_cm};
+                vw.Ar[g] = SymMat3::lorentz_contracted(A0, v_beam, gamma_cm);
+                vw.Ai[g] = {};
+                vw.spin[g] = rng_isotropic_unit(rng);
+                vw.m_eff[g] = bare_mass_fm_inv(vw.species[g]);
+            }
+        };
+
+        place_nucleus(A1, Z1, R1, +1.0);
+        place_nucleus(A2, Z2, R2, -1.0);
+        vw.num_slots[b] = slot;
+    }
+}
+
+BatchObservables CpuBatchEngine::compute_observables(const HostBatchState& state) {
+    BatchObservables obs{};
+    if (state.batch_size <= 0) return obs;
+
+    int64_t n_baryons_for_width = 0;
+    for (int32_t b = 0; b < state.batch_size; ++b) {
+        const int32_t n = state.num_slots[b];
+        for (int32_t i = 0; i < n; ++i) {
+            const size_t g = static_cast<size_t>(b) * static_cast<size_t>(state.max_particles) + static_cast<size_t>(i);
+            const Species s = state.species[g];
+            if (s == Species::Inactive) continue;
+
+            obs.mean_baryon_number += static_cast<double>(baryon_number(s));
+            obs.mean_charge        += static_cast<double>(electric_charge(s));
+            obs.mean_leak_rate     += state.leak_rate[g];
+
+            if (is_nucleon(s))          obs.mean_nucleons  += 1.0;
+            else if (is_delta(s))       obs.mean_deltas    += 1.0;
+            else if (is_pion(s))        obs.mean_pions     += 1.0;
+            else if (s == Species::Deuteron) obs.mean_deuterons += 1.0;
+
+            if (baryon_number(s) > 0) {
+                const SymMat3 Sig = state.Ar[g].inv() * 0.25;
+                obs.mean_sigma_trans += std::sqrt(0.5 * (Sig.xx + Sig.yy));
+                obs.mean_sigma_long  += std::sqrt(Sig.zz > 0.0 ? Sig.zz : 0.0);
+                ++n_baryons_for_width;
+            }
+        }
+    }
+
+    const double invB = 1.0 / static_cast<double>(state.batch_size);
+    obs.mean_baryon_number *= invB;
+    obs.mean_charge        *= invB;
+    obs.mean_nucleons      *= invB;
+    obs.mean_deltas        *= invB;
+    obs.mean_pions         *= invB;
+    obs.mean_deuterons     *= invB;
+    obs.mean_leak_rate     *= invB;
+    if (n_baryons_for_width > 0) {
+        obs.mean_sigma_trans /= static_cast<double>(n_baryons_for_width);
+        obs.mean_sigma_long  /= static_cast<double>(n_baryons_for_width);
+    }
+    return obs;
+}
+
+} // namespace dynqmd

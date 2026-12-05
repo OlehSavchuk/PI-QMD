@@ -1,0 +1,271 @@
+#include "dynqmd/cuda_engine.cuh"
+#include "dynqmd/physics_kernels.hpp"
+#include "dynqmd/reactions.hpp"
+
+#include <cuda_runtime.h>
+#include <stdexcept>
+#include <string>
+
+#define DYNQMD_CUDA_CHECK(call)                                                        \
+    do {                                                                               \
+        cudaError_t err__ = (call);                                                    \
+        if (err__ != cudaSuccess) {                                                    \
+            throw std::runtime_error(std::string("CUDA error: ") +                     \
+                                     cudaGetErrorString(err__));                       \
+        }                                                                              \
+    } while (0)
+
+namespace dynqmd {
+
+namespace {
+
+constexpr int TILE_SIZE = 64;
+
+// Pass 1: 2D batched shared-memory tiled Hubbard-Stratonovich mean-field accumulation
+__global__ void batched_mean_field_kernel(BatchView st, ModelParams params) {
+    __shared__ ParticleTileItem sh_tile[TILE_SIZE];
+
+    const int32_t b = static_cast<int32_t>(blockIdx.y);
+    if (b >= st.batch_size) return;
+
+    const int32_t n = st.num_slots[b];
+    const int32_t i = static_cast<int32_t>(blockIdx.x * TILE_SIZE + threadIdx.x);
+    const bool valid_i = (i < n);
+    const int32_t gi = valid_i ? st.idx(b, i) : 0;
+
+    ParticleTileItem my_item{};
+    if (valid_i) my_item = load_tile_item(st, gi);
+
+    double sig_sum = 0.0, w0_sum = 0.0;
+    Vec3 wv_sum{};
+
+    const int32_t num_tiles = (n + TILE_SIZE - 1) / TILE_SIZE;
+    for (int32_t t = 0; t < num_tiles; ++t) {
+        const int32_t j_load = t * TILE_SIZE + static_cast<int32_t>(threadIdx.x);
+        sh_tile[threadIdx.x] = (j_load < n) ? load_tile_item(st, st.idx(b, j_load)) : ParticleTileItem{};
+        __syncthreads();
+
+        if (valid_i && my_item.s != Species::Inactive) {
+            const int32_t tile_limit = (t * TILE_SIZE + TILE_SIZE < n) ? TILE_SIZE : (n - t * TILE_SIZE);
+            for (int32_t k = 0; k < tile_limit; ++k) {
+                const int32_t j = t * TILE_SIZE + k;
+                if (j != i && sh_tile[k].s != Species::Inactive) {
+                    accumulate_mean_field_pair(my_item, sh_tile[k], params, sig_sum, w0_sum, wv_sum);
+                }
+            }
+        }
+        __syncthreads();
+    }
+
+    if (valid_i) {
+        finalize_mean_field(st, gi, params, sig_sum, w0_sum, wv_sum);
+    }
+}
+
+// Pass 2: 2D batched shared-memory tiled forces, 3x3 width ODE, spin-orbit, Pauli & Fock
+__global__ void batched_rhs_kernel(BatchView st, DerivView dv, ModelParams params) {
+    __shared__ ParticleTileItem sh_tile[TILE_SIZE];
+
+    const int32_t b = static_cast<int32_t>(blockIdx.y);
+    if (b >= st.batch_size) return;
+
+    const int32_t n = st.num_slots[b];
+    const int32_t i = static_cast<int32_t>(blockIdx.x * TILE_SIZE + threadIdx.x);
+    const bool valid_i = (i < n);
+    const int32_t gi = valid_i ? st.idx(b, i) : 0;
+
+    ParticleTileItem my_item{};
+    if (valid_i) my_item = load_tile_item(st, gi);
+
+    Vec3 dv_acc{}, F_acc{}, Omega_acc{};
+    SymMat3 K_acc{};
+    double leak_acc = 0.0;
+
+    const int32_t num_tiles = (n + TILE_SIZE - 1) / TILE_SIZE;
+    for (int32_t t = 0; t < num_tiles; ++t) {
+        const int32_t j_load = t * TILE_SIZE + static_cast<int32_t>(threadIdx.x);
+        sh_tile[threadIdx.x] = (j_load < n) ? load_tile_item(st, st.idx(b, j_load)) : ParticleTileItem{};
+        __syncthreads();
+
+        if (valid_i && my_item.s != Species::Inactive) {
+            const int32_t tile_limit = (t * TILE_SIZE + TILE_SIZE < n) ? TILE_SIZE : (n - t * TILE_SIZE);
+            for (int32_t k = 0; k < tile_limit; ++k) {
+                const int32_t j = t * TILE_SIZE + k;
+                if (j != i && sh_tile[k].s != Species::Inactive) {
+                    accumulate_rhs_pair(my_item, sh_tile[k], params, dv_acc, F_acc, K_acc, Omega_acc, leak_acc);
+                }
+            }
+        }
+        __syncthreads();
+    }
+
+    if (valid_i) {
+        finalize_particle_rhs(st, dv, gi, params, dv_acc, F_acc, K_acc, Omega_acc, leak_acc);
+    }
+}
+
+__global__ void rk4_stage_kernel(BatchView base, BatchView scratch, DerivView k, double h) {
+    const int32_t idx = static_cast<int32_t>(blockIdx.x * blockDim.x + threadIdx.x);
+    const int32_t total = base.batch_size * base.max_particles;
+    if (idx >= total) return;
+    scratch.species[idx]   = base.species[idx];
+    scratch.X[idx]         = base.X[idx]    + k.dX[idx] * h;
+    scratch.P[idx]         = base.P[idx]    + k.dP[idx] * h;
+    scratch.Ar[idx]        = base.Ar[idx]   + k.dAr[idx] * h;
+    scratch.Ai[idx]        = base.Ai[idx]   + k.dAi[idx] * h;
+    scratch.spin[idx]      = base.spin[idx] + k.dspin[idx] * h;
+    scratch.m_eff[idx]     = base.m_eff[idx];
+    scratch.omega0[idx]    = base.omega0[idx];
+    scratch.omega_vec[idx] = base.omega_vec[idx];
+}
+
+__global__ void rk4_combine_kernel(
+    BatchView st, DerivView k0, DerivView k1, DerivView k2, DerivView k3, double dt)
+{
+    const int32_t idx = static_cast<int32_t>(blockIdx.x * blockDim.x + threadIdx.x);
+    const int32_t total = st.batch_size * st.max_particles;
+    if (idx >= total || st.species[idx] == Species::Inactive) return;
+
+    const double w = dt / 6.0;
+    const double sp0 = st.spin[idx].norm();
+    st.X[idx]    += (k0.dX[idx] + k1.dX[idx] * 2.0 + k2.dX[idx] * 2.0 + k3.dX[idx]) * w;
+    st.P[idx]    += (k0.dP[idx] + k1.dP[idx] * 2.0 + k2.dP[idx] * 2.0 + k3.dP[idx]) * w;
+    st.Ar[idx]   += (k0.dAr[idx] + k1.dAr[idx] * 2.0 + k2.dAr[idx] * 2.0 + k3.dAr[idx]) * w;
+    st.Ai[idx]   += (k0.dAi[idx] + k1.dAi[idx] * 2.0 + k2.dAi[idx] * 2.0 + k3.dAi[idx]) * w;
+    st.spin[idx] += (k0.dspin[idx] + k1.dspin[idx] * 2.0 + k2.dspin[idx] * 2.0 + k3.dspin[idx]) * w;
+    const double sp1 = st.spin[idx].norm();
+    if (sp0 > 1e-12 && sp1 > 1e-12) {
+        st.spin[idx] = st.spin[idx] * (sp0 / sp1);
+    }
+}
+
+__global__ void batched_reactions_kernel(BatchView st, ModelParams params) {
+    const int32_t b = static_cast<int32_t>(blockIdx.x * blockDim.x + threadIdx.x);
+    if (b >= st.batch_size) return;
+    run_event_reactions(st, b, params);
+}
+
+void alloc_device_batch(BatchView& v, int32_t B, int32_t N_max) {
+    v.batch_size = B;
+    v.max_particles = N_max;
+    const size_t tot = static_cast<size_t>(B) * static_cast<size_t>(N_max);
+    DYNQMD_CUDA_CHECK(cudaMalloc(&v.species,   tot * sizeof(Species)));
+    DYNQMD_CUDA_CHECK(cudaMalloc(&v.X,         tot * sizeof(Vec3)));
+    DYNQMD_CUDA_CHECK(cudaMalloc(&v.P,         tot * sizeof(Vec3)));
+    DYNQMD_CUDA_CHECK(cudaMalloc(&v.Ar,        tot * sizeof(SymMat3)));
+    DYNQMD_CUDA_CHECK(cudaMalloc(&v.Ai,        tot * sizeof(SymMat3)));
+    DYNQMD_CUDA_CHECK(cudaMalloc(&v.spin,      tot * sizeof(Vec3)));
+    DYNQMD_CUDA_CHECK(cudaMalloc(&v.m_eff,     tot * sizeof(double)));
+    DYNQMD_CUDA_CHECK(cudaMalloc(&v.omega0,    tot * sizeof(double)));
+    DYNQMD_CUDA_CHECK(cudaMalloc(&v.omega_vec, tot * sizeof(Vec3)));
+    DYNQMD_CUDA_CHECK(cudaMalloc(&v.leak_rate, tot * sizeof(double)));
+    DYNQMD_CUDA_CHECK(cudaMalloc(&v.num_slots, static_cast<size_t>(B) * sizeof(int32_t)));
+    DYNQMD_CUDA_CHECK(cudaMalloc(&v.rng_state, static_cast<size_t>(B) * sizeof(uint64_t)));
+}
+
+void free_device_batch(BatchView& v) {
+    cudaFree(v.species); cudaFree(v.X); cudaFree(v.P);
+    cudaFree(v.Ar); cudaFree(v.Ai); cudaFree(v.spin);
+    cudaFree(v.m_eff); cudaFree(v.omega0); cudaFree(v.omega_vec);
+    cudaFree(v.leak_rate); cudaFree(v.num_slots); cudaFree(v.rng_state);
+    v = {};
+}
+
+} // namespace
+
+CudaBatchEngine::CudaBatchEngine(int32_t batch_size, int32_t max_particles)
+    : batch_size_(batch_size), max_particles_(max_particles)
+{
+    alloc_device_batch(d_state_, batch_size, max_particles);
+    alloc_device_batch(d_scratch_, batch_size, max_particles);
+    const size_t tot = static_cast<size_t>(batch_size) * static_cast<size_t>(max_particles);
+    for (int s = 0; s < 4; ++s) {
+        DYNQMD_CUDA_CHECK(cudaMalloc(&d_k_[s].dX,    tot * sizeof(Vec3)));
+        DYNQMD_CUDA_CHECK(cudaMalloc(&d_k_[s].dP,    tot * sizeof(Vec3)));
+        DYNQMD_CUDA_CHECK(cudaMalloc(&d_k_[s].dAr,   tot * sizeof(SymMat3)));
+        DYNQMD_CUDA_CHECK(cudaMalloc(&d_k_[s].dAi,   tot * sizeof(SymMat3)));
+        DYNQMD_CUDA_CHECK(cudaMalloc(&d_k_[s].dspin, tot * sizeof(Vec3)));
+    }
+}
+
+CudaBatchEngine::~CudaBatchEngine() {
+    free_device_batch(d_state_);
+    free_device_batch(d_scratch_);
+    for (int s = 0; s < 4; ++s) {
+        cudaFree(d_k_[s].dX); cudaFree(d_k_[s].dP);
+        cudaFree(d_k_[s].dAr); cudaFree(d_k_[s].dAi); cudaFree(d_k_[s].dspin);
+    }
+}
+
+void CudaBatchEngine::upload(const HostBatchState& h) {
+    const size_t tot = static_cast<size_t>(batch_size_) * static_cast<size_t>(max_particles_);
+    DYNQMD_CUDA_CHECK(cudaMemcpy(d_state_.species,   h.species.data(),   tot * sizeof(Species),  cudaMemcpyHostToDevice));
+    DYNQMD_CUDA_CHECK(cudaMemcpy(d_state_.X,         h.X.data(),         tot * sizeof(Vec3),     cudaMemcpyHostToDevice));
+    DYNQMD_CUDA_CHECK(cudaMemcpy(d_state_.P,         h.P.data(),         tot * sizeof(Vec3),     cudaMemcpyHostToDevice));
+    DYNQMD_CUDA_CHECK(cudaMemcpy(d_state_.Ar,        h.Ar.data(),        tot * sizeof(SymMat3),  cudaMemcpyHostToDevice));
+    DYNQMD_CUDA_CHECK(cudaMemcpy(d_state_.Ai,        h.Ai.data(),        tot * sizeof(SymMat3),  cudaMemcpyHostToDevice));
+    DYNQMD_CUDA_CHECK(cudaMemcpy(d_state_.spin,      h.spin.data(),      tot * sizeof(Vec3),     cudaMemcpyHostToDevice));
+    DYNQMD_CUDA_CHECK(cudaMemcpy(d_state_.m_eff,     h.m_eff.data(),     tot * sizeof(double),   cudaMemcpyHostToDevice));
+    DYNQMD_CUDA_CHECK(cudaMemcpy(d_state_.omega0,    h.omega0.data(),    tot * sizeof(double),   cudaMemcpyHostToDevice));
+    DYNQMD_CUDA_CHECK(cudaMemcpy(d_state_.omega_vec, h.omega_vec.data(), tot * sizeof(Vec3),     cudaMemcpyHostToDevice));
+    DYNQMD_CUDA_CHECK(cudaMemcpy(d_state_.leak_rate, h.leak_rate.data(), tot * sizeof(double),   cudaMemcpyHostToDevice));
+    DYNQMD_CUDA_CHECK(cudaMemcpy(d_state_.num_slots, h.num_slots.data(), static_cast<size_t>(batch_size_) * sizeof(int32_t),  cudaMemcpyHostToDevice));
+    DYNQMD_CUDA_CHECK(cudaMemcpy(d_state_.rng_state, h.rng_state.data(), static_cast<size_t>(batch_size_) * sizeof(uint64_t), cudaMemcpyHostToDevice));
+    DYNQMD_CUDA_CHECK(cudaMemcpy(d_scratch_.num_slots, h.num_slots.data(), static_cast<size_t>(batch_size_) * sizeof(int32_t), cudaMemcpyHostToDevice));
+}
+
+void CudaBatchEngine::download(HostBatchState& h) const {
+    const size_t tot = static_cast<size_t>(batch_size_) * static_cast<size_t>(max_particles_);
+    DYNQMD_CUDA_CHECK(cudaMemcpy(h.species.data(),   d_state_.species,   tot * sizeof(Species),  cudaMemcpyDeviceToHost));
+    DYNQMD_CUDA_CHECK(cudaMemcpy(h.X.data(),         d_state_.X,         tot * sizeof(Vec3),     cudaMemcpyDeviceToHost));
+    DYNQMD_CUDA_CHECK(cudaMemcpy(h.P.data(),         d_state_.P,         tot * sizeof(Vec3),     cudaMemcpyDeviceToHost));
+    DYNQMD_CUDA_CHECK(cudaMemcpy(h.Ar.data(),        d_state_.Ar,        tot * sizeof(SymMat3),  cudaMemcpyDeviceToHost));
+    DYNQMD_CUDA_CHECK(cudaMemcpy(h.Ai.data(),        d_state_.Ai,        tot * sizeof(SymMat3),  cudaMemcpyDeviceToHost));
+    DYNQMD_CUDA_CHECK(cudaMemcpy(h.spin.data(),      d_state_.spin,      tot * sizeof(Vec3),     cudaMemcpyDeviceToHost));
+    DYNQMD_CUDA_CHECK(cudaMemcpy(h.m_eff.data(),     d_state_.m_eff,     tot * sizeof(double),   cudaMemcpyDeviceToHost));
+    DYNQMD_CUDA_CHECK(cudaMemcpy(h.omega0.data(),    d_state_.omega0,    tot * sizeof(double),   cudaMemcpyDeviceToHost));
+    DYNQMD_CUDA_CHECK(cudaMemcpy(h.omega_vec.data(), d_state_.omega_vec, tot * sizeof(Vec3),     cudaMemcpyDeviceToHost));
+    DYNQMD_CUDA_CHECK(cudaMemcpy(h.leak_rate.data(), d_state_.leak_rate, tot * sizeof(double),   cudaMemcpyDeviceToHost));
+    DYNQMD_CUDA_CHECK(cudaMemcpy(h.num_slots.data(), d_state_.num_slots, static_cast<size_t>(batch_size_) * sizeof(int32_t),  cudaMemcpyDeviceToHost));
+    DYNQMD_CUDA_CHECK(cudaMemcpy(h.rng_state.data(), d_state_.rng_state, static_cast<size_t>(batch_size_) * sizeof(uint64_t), cudaMemcpyDeviceToHost));
+}
+
+void CudaBatchEngine::step_rk4(const ModelParams& params) {
+    const dim3 grid2d((max_particles_ + TILE_SIZE - 1) / TILE_SIZE, batch_size_);
+    const dim3 block2d(TILE_SIZE);
+    const int32_t tot = batch_size_ * max_particles_;
+    const int32_t grid1d = (tot + 255) / 256;
+    const double dt = params.dt_fm;
+    const double stage_wt[4] = {0.5 * dt, 0.5 * dt, dt, 0.0};
+
+    DYNQMD_CUDA_CHECK(cudaMemcpy(d_scratch_.num_slots, d_state_.num_slots,
+                                 static_cast<size_t>(batch_size_) * sizeof(int32_t), cudaMemcpyDeviceToDevice));
+
+    for (int s = 0; s < 4; ++s) {
+        BatchView cur = (s == 0) ? d_state_ : d_scratch_;
+        batched_mean_field_kernel<<<grid2d, block2d>>>(cur, params);
+        batched_rhs_kernel<<<grid2d, block2d>>>(cur, d_k_[s], params);
+        if (s < 3) {
+            rk4_stage_kernel<<<grid1d, 256>>>(d_state_, d_scratch_, d_k_[s], stage_wt[s]);
+        }
+    }
+    rk4_combine_kernel<<<grid1d, 256>>>(d_state_, d_k_[0], d_k_[1], d_k_[2], d_k_[3], dt);
+    if (params.enable_inelastic || params.enable_deuteron) {
+        const int32_t grid_ev = (batch_size_ + 63) / 64;
+        batched_reactions_kernel<<<grid_ev, 64>>>(d_state_, params);
+    }
+}
+
+void CudaBatchEngine::run(HostBatchState& host_state, const ModelParams& params, int32_t num_steps) {
+    upload(host_state);
+    for (int32_t step = 0; step < num_steps; ++step) step_rk4(params);
+    DYNQMD_CUDA_CHECK(cudaDeviceSynchronize());
+    download(host_state);
+}
+
+bool CudaBatchEngine::is_available() {
+    int count = 0;
+    return (cudaGetDeviceCount(&count) == cudaSuccess) && (count > 0);
+}
+
+} // namespace dynqmd

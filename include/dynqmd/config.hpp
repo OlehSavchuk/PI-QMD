@@ -1,0 +1,99 @@
+#pragma once
+
+#include <cmath>
+#include <cstdint>
+
+#if defined(__CUDACC__)
+#define DYNQMD_HD __host__ __device__ __forceinline__
+#define DYNQMD_DEVICE __device__ __forceinline__
+#else
+#define DYNQMD_HD inline
+#define DYNQMD_DEVICE inline
+#endif
+
+namespace dynqmd {
+
+constexpr double HBARC_MEV_FM = 197.3269804;
+constexpr double PI = 3.14159265358979323846;
+
+// Hadron and composite cluster worldline species
+enum class Species : int32_t {
+    Inactive = 0,
+    Proton   = 1,
+    Neutron  = 2,
+    DeltaPP  = 3,
+    DeltaP   = 4,
+    Delta0   = 5,
+    DeltaM   = 6,
+    PionP    = 7,
+    Pion0    = 8,
+    PionM    = 9,
+    Deuteron = 10
+};
+
+DYNQMD_HD int32_t baryon_number(Species s) {
+    switch (s) {
+        case Species::Proton:
+        case Species::Neutron:
+        case Species::DeltaPP:
+        case Species::DeltaP:
+        case Species::Delta0:
+        case Species::DeltaM:
+            return 1;
+        case Species::Deuteron:
+            return 2;
+        default:
+            return 0;
+    }
+}
+
+DYNQMD_HD int32_t electric_charge(Species s) {
+    switch (s) {
+        case Species::DeltaPP:  return +2;
+        case Species::Proton:
+        case Species::DeltaP:
+        case Species::PionP:
+        case Species::Deuteron: return +1;
+        case Species::DeltaM:
+        case Species::PionM:    return -1;
+        default:                return 0;
+    }
+}
+
+DYNQMD_HD double bare_mass_fm_inv(Species s) {
+    switch (s) {
+        case Species::Proton:
+        case Species::Neutron:  return 938.918 / HBARC_MEV_FM;
+        case Species::DeltaPP:
+        case Species::DeltaP:
+        case Species::Delta0:
+        case Species::DeltaM:   return 1232.0 / HBARC_MEV_FM;
+        case Species::PionP:
+        case Species::Pion0:
+        case Species::PionM:    return 138.04 / HBARC_MEV_FM;
+        case Species::Deuteron: return (2.0 * 938.918 - 2.22457) / HBARC_MEV_FM;
+        default:                return 938.918 / HBARC_MEV_FM;
+    }
+}
+
+struct ModelParams {
+    double dt_fm          = 0.10;   // RK4 time step [fm/c]
+    double sigma0_fm      = 0.85;   // Rest-frame nucleon RMS width [fm]
+    double m_sigma_mev    = 550.0;  // Scalar sigma mass [MeV]
+    double m_omega_mev    = 783.0;  // Vector omega mass [MeV]
+    double V_sigma_mev    = 145.0;  // Two-body scalar coupling strength [MeV]
+    double mu_sigma_fm2   = 0.30;   // Scalar Gaussian range [fm^-2]
+    double V_omega_mev    = 210.0;  // Two-body vector coupling strength [MeV]
+    double mu_omega_fm2   = 0.72;   // Vector Gaussian range [fm^-2]
+    double lambda_ff_gev  = 2.05;   // Covariant meson-nucleon vertex cutoff [GeV]
+    double sigma_E_mev    = 18.0;   // Energy smearing for 2<->1 deuteron coalescence [MeV]
+    bool dynamic_widths   = true;   // Evolve 3x3 complex symmetric width A_i(t)
+    bool enable_rmf       = true;   // Relativistic sigma-omega worldline interactions
+    bool enable_hs_nlo    = true;   // Include -laplacian/m_M^2 Hubbard-Stratonovich NLO
+    bool enable_antisym   = true;   // Include Pauli kinetic + Gaussian Fock exchange
+    bool enable_spin      = true;   // Evolve spin precession + coherent sigma+omega_0 L.S
+    bool enable_inelastic = true;   // Enable NN<->NDelta and Delta<->Npi transitions
+    bool enable_deuteron  = true;   // Enable spin-projected 2<->1 p+n<->d coalescence
+};
+
+} // namespace dynqmd

@@ -1,0 +1,50 @@
+#pragma once
+
+#include <cstdint>
+#include <vector>
+#include "dynqmd/config.hpp"
+#include "dynqmd/state.hpp"
+
+namespace dynqmd {
+
+struct BatchObservables {
+    double mean_baryon_number = 0.0;
+    double mean_charge        = 0.0;
+    double mean_nucleons      = 0.0;
+    double mean_deltas        = 0.0;
+    double mean_pions         = 0.0;
+    double mean_deuterons     = 0.0;
+    double mean_sigma_trans   = 0.0;
+    double mean_sigma_long    = 0.0;
+    double mean_leak_rate     = 0.0;
+};
+
+// Initialize a batch of B heavy-ion collision events (A1, Z1) + (A2, Z2) at E_lab [GeV/nucleon]
+void init_heavy_ion_batch(
+    HostBatchState& state, int32_t batch_size,
+    int32_t A1, int32_t Z1, int32_t A2, int32_t Z2,
+    double E_kin_lab_gev, double b_impact_fm,
+    const ModelParams& params, uint64_t seed = 20261205ULL);
+
+class CpuBatchEngine {
+public:
+    CpuBatchEngine(int32_t batch_size, int32_t max_particles, int32_t num_threads = 0);
+
+    void step_rk4(HostBatchState& state, const ModelParams& params);
+    void run(HostBatchState& state, const ModelParams& params, int32_t num_steps);
+    static BatchObservables compute_observables(const HostBatchState& state);
+
+    int32_t num_threads() const { return num_threads_; }
+
+private:
+    int32_t batch_size_  = 0;
+    int32_t num_threads_ = 1;
+
+    HostBatchState scratch_;
+    std::vector<Vec3>    kX_[4], kP_[4], kspin_[4];
+    std::vector<SymMat3> kAr_[4], kAi_[4];
+
+    void evaluate_rhs(BatchView st, DerivView dv, const ModelParams& params);
+};
+
+} // namespace dynqmd

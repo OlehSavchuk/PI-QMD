@@ -1,0 +1,88 @@
+#pragma once
+
+#include <vector>
+#include "dynqmd/config.hpp"
+#include "dynqmd/mat3.hpp"
+
+namespace dynqmd {
+
+// Raw-pointer view passed to both CPU threads and CUDA __global__ kernels
+struct BatchView {
+    int32_t batch_size    = 0;
+    int32_t max_particles = 0;
+
+    Species*  species   = nullptr;
+    Vec3*     X         = nullptr;
+    Vec3*     P         = nullptr;
+    SymMat3*  Ar        = nullptr;
+    SymMat3*  Ai        = nullptr;
+    Vec3*     spin      = nullptr;
+    double*   m_eff     = nullptr;
+    double*   omega0    = nullptr;
+    Vec3*     omega_vec = nullptr;
+    double*   leak_rate = nullptr;
+    int32_t*  num_slots = nullptr;
+    uint64_t* rng_state = nullptr;
+
+    DYNQMD_HD int32_t idx(int32_t b, int32_t i) const {
+        return b * max_particles + i;
+    }
+};
+
+struct DerivView {
+    Vec3*    dX    = nullptr;
+    Vec3*    dP    = nullptr;
+    SymMat3* dAr   = nullptr;
+    SymMat3* dAi   = nullptr;
+    Vec3*    dspin = nullptr;
+};
+
+struct HostBatchState {
+    int32_t batch_size    = 0;
+    int32_t max_particles = 0;
+
+    std::vector<Species>  species;
+    std::vector<Vec3>     X;
+    std::vector<Vec3>     P;
+    std::vector<SymMat3>  Ar;
+    std::vector<SymMat3>  Ai;
+    std::vector<Vec3>     spin;
+    std::vector<double>   m_eff;
+    std::vector<double>   omega0;
+    std::vector<Vec3>     omega_vec;
+    std::vector<double>   leak_rate;
+    std::vector<int32_t>  num_slots;
+    std::vector<uint64_t> rng_state;
+
+    void allocate(int32_t B, int32_t N_max, uint64_t base_seed = 20261205ULL) {
+        batch_size = B;
+        max_particles = N_max;
+        const size_t total = static_cast<size_t>(B) * static_cast<size_t>(N_max);
+        species.assign(total, Species::Inactive);
+        X.assign(total, Vec3{});
+        P.assign(total, Vec3{});
+        Ar.assign(total, SymMat3::identity(0.25));
+        Ai.assign(total, SymMat3{});
+        spin.assign(total, Vec3{});
+        m_eff.assign(total, bare_mass_fm_inv(Species::Proton));
+        omega0.assign(total, 0.0);
+        omega_vec.assign(total, Vec3{});
+        leak_rate.assign(total, 0.0);
+        num_slots.assign(static_cast<size_t>(B), 0);
+        rng_state.resize(static_cast<size_t>(B));
+        for (int32_t b = 0; b < B; ++b) {
+            rng_state[b] = base_seed + 0x9E3779B97F4A7C15ULL * static_cast<uint64_t>(b + 1);
+        }
+    }
+
+    BatchView view() {
+        return {
+            batch_size, max_particles,
+            species.data(), X.data(), P.data(), Ar.data(), Ai.data(), spin.data(),
+            m_eff.data(), omega0.data(), omega_vec.data(), leak_rate.data(),
+            num_slots.data(), rng_state.data()
+        };
+    }
+};
+
+} // namespace dynqmd
