@@ -252,10 +252,16 @@ BatchObservables CpuBatchEngine::compute_observables(const HostBatchState& state
             obs.mean_charge        += static_cast<double>(electric_charge(s));
             obs.mean_leak_rate     += state.leak_rate[g];
 
-            if (is_nucleon(s))          obs.mean_nucleons  += 1.0;
-            else if (is_delta(s))       obs.mean_deltas    += 1.0;
-            else if (is_pion(s))        obs.mean_pions     += 1.0;
-            else if (s == Species::Deuteron) obs.mean_deuterons += 1.0;
+            if (s == Species::Proton)        { obs.mean_nucleons += 1.0; obs.mean_protons  += 1.0; }
+            else if (s == Species::Neutron)  { obs.mean_nucleons += 1.0; obs.mean_neutrons += 1.0; }
+            else if (is_delta(s))              obs.mean_deltas        += 1.0;
+            else if (is_pion(s))               obs.mean_pions         += 1.0;
+            else if (s == Species::Deuteron)   obs.mean_deuterons     += 1.0;
+            else if (s == Species::Triton)     obs.mean_tritons       += 1.0;
+            else if (s == Species::Helium3)    obs.mean_helium3       += 1.0;
+            else if (s == Species::Helium4)    obs.mean_helium4       += 1.0;
+            else if (s == Species::Helium4Star || s == Species::Helium5 || s == Species::Lithium5)
+                obs.mean_excited_clust += 1.0;
 
             if (B > 0) {
                 const SymMat3 Sig = state.Ar[g].inv() * 0.25;
@@ -278,9 +284,15 @@ BatchObservables CpuBatchEngine::compute_observables(const HostBatchState& state
     obs.mean_baryon_number *= invB;
     obs.mean_charge        *= invB;
     obs.mean_nucleons      *= invB;
+    obs.mean_protons       *= invB;
+    obs.mean_neutrons      *= invB;
     obs.mean_deltas        *= invB;
     obs.mean_pions         *= invB;
     obs.mean_deuterons     *= invB;
+    obs.mean_tritons       *= invB;
+    obs.mean_helium3       *= invB;
+    obs.mean_helium4       *= invB;
+    obs.mean_excited_clust *= invB;
     obs.mean_leak_rate     *= invB;
     if (n_baryons_for_width > 0) {
         obs.mean_sigma_trans /= static_cast<double>(n_baryons_for_width);
@@ -291,7 +303,7 @@ BatchObservables CpuBatchEngine::compute_observables(const HostBatchState& state
 }
 
 std::vector<FlowBin> compute_flow_rapidity_profile(
-    const HostBatchState& state, double E_kin_lab_gev, int32_t n_bins, double pT_min_mev)
+    const HostBatchState& state, double E_kin_lab_gev, int32_t n_bins, double pT_min_mev, int32_t mass_filter)
 {
     const double mN_gev = 0.938918;
     const double E_lab = mN_gev + E_kin_lab_gev;
@@ -315,13 +327,16 @@ std::vector<FlowBin> compute_flow_rapidity_profile(
         for (int32_t i = 0; i < state.num_slots[b]; ++i) {
             const size_t g = static_cast<size_t>(b) * static_cast<size_t>(state.max_particles) + static_cast<size_t>(i);
             const Species s = state.species[g];
-            const int32_t wt = baryon_number(s);
-            if (wt <= 0) continue;
+            const int32_t B_num = baryon_number(s);
+            if (B_num <= 0) continue;
+            if (mass_filter > 0 && B_num != mass_filter) continue;
+            if (mass_filter == 1 && s != Species::Proton) continue; // Free proton p (Z=1, A=1) when filter=1
+            const int32_t wt = (mass_filter > 0) ? 1 : B_num;
 
             const Vec3& P = state.P[g];
             const double pT2 = P.x * P.x + P.y * P.y;
             const double pT = std::sqrt(pT2);
-            if (pT / static_cast<double>(wt) < pT_cut_fm) continue;
+            if (pT / static_cast<double>(B_num) < pT_cut_fm) continue;
 
             const double m0 = bare_mass_fm_inv(s);
             const double E = std::sqrt(P.norm2() + m0 * m0);

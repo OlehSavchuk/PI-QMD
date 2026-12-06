@@ -105,7 +105,7 @@ PIQMD_HD void accumulate_mean_field_pair(
     const double Vs0 = (params.V_sigma_mev / HBARC_MEV_FM) * static_cast<double>(Bj);
     const double Vw0 = (params.V_omega_mev / HBARC_MEV_FM) * static_cast<double>(Bj);
 
-    const double m0_j = bare_mass_fm_inv(pj.s) * (pj.s == Species::Deuteron ? 0.5 : 1.0);
+    const double m0_j = bare_mass_fm_inv(pj.s);
     const double E0_j = std::sqrt(pj.P.norm2() + m0_j * m0_j);
     const Vec3 v0_j = pj.P * (1.0 / E0_j);
     const double scalar_wt = m0_j / E0_j;

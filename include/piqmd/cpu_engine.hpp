@@ -11,9 +11,15 @@ struct BatchObservables {
     double mean_baryon_number = 0.0;
     double mean_charge        = 0.0;
     double mean_nucleons      = 0.0;
+    double mean_protons       = 0.0;
+    double mean_neutrons      = 0.0;
     double mean_deltas        = 0.0;
     double mean_pions         = 0.0;
     double mean_deuterons     = 0.0;
+    double mean_tritons       = 0.0;
+    double mean_helium3       = 0.0;
+    double mean_helium4       = 0.0;
+    double mean_excited_clust = 0.0; // <4He* + 5He + 5Li>
     double mean_sigma_trans   = 0.0;
     double mean_sigma_long    = 0.0;
     double mean_leak_rate     = 0.0;
@@ -32,7 +38,8 @@ struct FlowBin {
 };
 
 std::vector<FlowBin> compute_flow_rapidity_profile(
-    const HostBatchState& state, double E_kin_lab_gev, int32_t n_bins = 10, double pT_min_mev = 60.0);
+    const HostBatchState& state, double E_kin_lab_gev, int32_t n_bins = 10,
+    double pT_min_mev = 60.0, int32_t mass_filter = 0);
 
 // Initialize a batch of B heavy-ion collision events (A1, Z1) + (A2, Z2) at E_lab [GeV/nucleon]
 void init_heavy_ion_batch(

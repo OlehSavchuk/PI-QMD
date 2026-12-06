@@ -26,9 +26,15 @@ enum class Species : int32_t {
     Delta0   = 5,
     DeltaM   = 6,
     PionP    = 7,
-    Pion0    = 8,
-    PionM    = 9,
-    Deuteron = 10
+    Pion0       = 8,
+    PionM       = 9,
+    Deuteron    = 10,
+    Triton      = 11,
+    Helium3     = 12,
+    Helium4     = 13,
+    Helium4Star = 14, // Excited 4He* (~21.0 MeV, Gamma=0.84 MeV -> t+p, 3He+n)
+    Helium5     = 15, // Unbound 5He(3/2-) (+0.80 MeV above 4He+n, Gamma=0.65 MeV)
+    Lithium5    = 16  // Unbound 5Li(3/2-) (+1.97 MeV above 4He+p, Gamma=1.23 MeV)
 };
 
 PIQMD_HD int32_t baryon_number(Species s) {
@@ -42,6 +48,15 @@ PIQMD_HD int32_t baryon_number(Species s) {
             return 1;
         case Species::Deuteron:
             return 2;
+        case Species::Triton:
+        case Species::Helium3:
+            return 3;
+        case Species::Helium4:
+        case Species::Helium4Star:
+            return 4;
+        case Species::Helium5:
+        case Species::Lithium5:
+            return 5;
         default:
             return 0;
     }
@@ -49,30 +64,42 @@ PIQMD_HD int32_t baryon_number(Species s) {
 
 PIQMD_HD int32_t electric_charge(Species s) {
     switch (s) {
-        case Species::DeltaPP:  return +2;
+        case Species::Lithium5:    return +3;
+        case Species::DeltaPP:
+        case Species::Helium3:
+        case Species::Helium4:
+        case Species::Helium4Star:
+        case Species::Helium5:     return +2;
         case Species::Proton:
         case Species::DeltaP:
         case Species::PionP:
-        case Species::Deuteron: return +1;
+        case Species::Deuteron:
+        case Species::Triton:      return +1;
         case Species::DeltaM:
-        case Species::PionM:    return -1;
-        default:                return 0;
+        case Species::PionM:       return -1;
+        default:                   return 0;
     }
 }
 
 PIQMD_HD double bare_mass_fm_inv(Species s) {
     switch (s) {
         case Species::Proton:
-        case Species::Neutron:  return 938.918 / HBARC_MEV_FM;
+        case Species::Neutron:     return 938.918 / HBARC_MEV_FM;
         case Species::DeltaPP:
         case Species::DeltaP:
         case Species::Delta0:
-        case Species::DeltaM:   return 1232.0 / HBARC_MEV_FM;
+        case Species::DeltaM:      return 1232.0 / HBARC_MEV_FM;
         case Species::PionP:
         case Species::Pion0:
-        case Species::PionM:    return 138.04 / HBARC_MEV_FM;
-        case Species::Deuteron: return (2.0 * 938.918 - 2.22457) / HBARC_MEV_FM;
-        default:                return 938.918 / HBARC_MEV_FM;
+        case Species::PionM:       return 138.04 / HBARC_MEV_FM;
+        case Species::Deuteron:    return (2.0 * 938.918 - 2.22457) / HBARC_MEV_FM;
+        case Species::Triton:      return (3.0 * 938.918 - 8.4818) / HBARC_MEV_FM;
+        case Species::Helium3:     return (3.0 * 938.918 - 7.7180) / HBARC_MEV_FM;
+        case Species::Helium4:     return (4.0 * 938.918 - 28.2957) / HBARC_MEV_FM;
+        case Species::Helium4Star: return (4.0 * 938.918 - 7.2860) / HBARC_MEV_FM;
+        case Species::Helium5:     return (5.0 * 938.918 - 27.4980) / HBARC_MEV_FM;
+        case Species::Lithium5:    return (5.0 * 938.918 - 26.3310) / HBARC_MEV_FM;
+        default:                   return 938.918 / HBARC_MEV_FM;
     }
 }
 
@@ -97,6 +124,7 @@ struct ModelParams {
     bool enable_elastic_nn = true;  // Pauli-blocked short-range hard-core NN->NN scattering
     bool enable_inelastic = true;   // Enable NN<->NDelta and Delta<->Npi transitions
     bool enable_deuteron  = true;   // Enable spin-projected 2<->1 p+n<->d coalescence
+    bool enable_light_clusters = true; // Enable t, 3He, 4He, and excited 4He*/5He/5Li channels
 };
 
 } // namespace piqmd

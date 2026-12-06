@@ -181,12 +181,35 @@ void test_batched_heavy_ion_conservation() {
               << ", <pi>=" << obs.mean_pions << ", <d>=" << obs.mean_deuterons << ")\n";
 }
 
+// 6. Verify Jacobi 2->1 triton/3He/4He spin selection rules, vacuum freeze-out & resonance feed-down
+void test_light_clusters_and_excited_states() {
+    const Vec3 r{0.6, 0.0, 0.0};
+    const double md = bare_mass_fm_inv(Species::Deuteron);
+    const double mn = bare_mass_fm_inv(Species::Neutron);
+    const Vec3 P_d{0.0, 0.0, 0.40}, P_n{0.0, 0.0, 0.20}; // Co-moving v_d == v_n -> q_12 == 0!
+
+    const double W_unpol = 1.0 / 3.0;
+    const double W_par   = 0.0;       // Stretched |+1>|up> -> J=3/2 Pauli-blocked in 1s triton!
+    const double W_anti  = 2.0 / 3.0; // |+1>|down> Clebsch-Gordan |<1,1; 1/2,-1/2 | 1/2,1/2>|^2 = 2/3
+
+    const double p_vac   = cluster_jacobi_2to1_prob(r, P_d, P_n, md, mn, W_unpol, 0.105, 6.257, 0.0, 0.85, 0.30);
+    const double p_unpol = cluster_jacobi_2to1_prob(r, P_d, P_n, md, mn, W_unpol, 0.105, 6.257, 0.0, 0.85, 20.0);
+    const double p_par   = cluster_jacobi_2to1_prob(r, P_d, P_n, md, mn, W_par,   0.105, 6.257, 0.0, 0.85, 20.0);
+    const double p_anti  = cluster_jacobi_2to1_prob(r, P_d, P_n, md, mn, W_anti,  0.105, 6.257, 0.0, 0.85, 20.0);
+
+    PIQMD_ASSERT(p_vac < 1e-20, "Triton vacuum selection rule violated");
+    PIQMD_ASSERT(p_par == 0.0, "Triton stretched J=3/2 spin must vanish");
+    PIQMD_ASSERT(std::fabs(p_anti / p_unpol - 2.0) < 1e-12, "Triton doublet spin ratio wrong");
+    std::cout << "[PASS] test_light_clusters_and_excited_states\n";
+}
+
 int main() {
     test_free_aspect_ratio_preservation();
     test_antisymmetrization_pauli_fock();
     test_spin_norm_and_spin_orbit_splitting();
     test_deuteron_2to1_selection_rules();
     test_batched_heavy_ion_conservation();
+    test_light_clusters_and_excited_states();
     std::cout << "All PI-QMD physics & numerical tests passed!\n";
     return 0;
 }

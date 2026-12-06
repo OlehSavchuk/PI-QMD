@@ -1,5 +1,6 @@
 #include "piqmd/config.hpp"
 #include "piqmd/cpu_engine.hpp"
+#include "piqmd/reactions.hpp"
 #if defined(PIQMD_USE_CUDA)
 #include "piqmd/cuda_engine.cuh"
 #endif
@@ -25,6 +26,7 @@ int main(int argc, char** argv) {
     bool prefer_gpu = true;
     bool print_flow = false;
     std::string flow_csv_path;
+    std::string cluster_flow_csv_path;
     std::string traj_csv_path;
     int32_t dump_every = 2;
     ModelParams params;
@@ -49,8 +51,9 @@ int main(int argc, char** argv) {
         else if (arg == "--no-fock")  params.enable_antisym = false;
         else if (arg == "--no-el")    params.enable_elastic_nn = false;
         else if (arg == "--flow")       print_flow    = true;
-        else if (arg == "--flow-csv")   { flow_csv_path = next_s(); print_flow = true; }
-        else if (arg == "--dump-traj")  traj_csv_path = next_s();
+        else if (arg == "--flow-csv")         { flow_csv_path = next_s(); print_flow = true; }
+        else if (arg == "--cluster-flow-csv") { cluster_flow_csv_path = next_s(); print_flow = true; }
+        else if (arg == "--dump-traj")        traj_csv_path = next_s();
         else if (arg == "--dump-every") dump_every    = std::max(1, next_i());
         else if (arg == "--help" || arg == "-h") {
             std::cout << "Usage: pi-qmd [--events B] [--A1 A1 --Z1 Z1 --A2 A2 --Z2 Z2]\n"
@@ -110,14 +113,17 @@ int main(int argc, char** argv) {
         traj_ofs.open(traj_csv_path);
         traj_ofs << "frame,t_fm,id,species,x,y,z,px,py,pz,sxx,sxz,szz,spin_x,spin_y,spin_z\n";
         obs_ofs.open(traj_csv_path + ".obs.csv");
-        obs_ofs << "frame,t_fm,N,Delta,pi,d,sig_T,sig_L\n";
+        obs_ofs << "frame,t_fm,N,p,n,Delta,pi,d,t,He3,He4,Astar,sig_T,sig_L\n";
     }
     int32_t dump_frame = 0;
     auto dump_snapshot = [&](double t_cur) {
         if (!traj_ofs.is_open()) return;
         const auto obs = CpuBatchEngine::compute_observables(state);
         obs_ofs << dump_frame << "," << t_cur << "," << obs.mean_nucleons << ","
+                << obs.mean_protons << "," << obs.mean_neutrons << ","
                 << obs.mean_deltas << "," << obs.mean_pions << "," << obs.mean_deuterons << ","
+                << obs.mean_tritons << "," << obs.mean_helium3 << "," << obs.mean_helium4 << ","
+                << obs.mean_excited_clust << ","
                 << obs.mean_sigma_trans << "," << obs.mean_sigma_long << "\n";
         for (int32_t i = 0; i < state.num_slots[0]; ++i) {
             const Species sp = state.species[i];
@@ -163,12 +169,20 @@ int main(int argc, char** argv) {
 
     const auto t1 = std::chrono::steady_clock::now();
     const double sec = std::chrono::duration<double>(t1 - t0).count();
+    const auto pre_obs = CpuBatchEngine::compute_observables(state);
+    for (int32_t b = 0; b < batch_size; ++b) {
+        decay_excited_clusters_event(state.view(), b, params.sigma0_fm);
+    }
     const auto final_obs = CpuBatchEngine::compute_observables(state);
     std::cout << "--------------------------------------------------------------------\n"
               << std::setprecision(3) << " Wall time: " << sec << " s  ("
               << (batch_size / (sec > 1e-9 ? sec : 1e-9)) << " events/s)"
               << "  |  Stopping var_xz = " << final_obs.var_xz
-              << "  |  <pi + Delta> = " << (final_obs.mean_pions + final_obs.mean_deltas) << "\n";
+              << "  |  <pi + Delta> = " << (final_obs.mean_pions + final_obs.mean_deltas) << "\n"
+              << " Light nuclei (post-feeddown from <A*>=" << pre_obs.mean_excited_clust << "):"
+              << " <p>=" << final_obs.mean_protons << " <n>=" << final_obs.mean_neutrons
+              << " <d>=" << final_obs.mean_deuterons << " <t>=" << final_obs.mean_tritons
+              << " <3He>=" << final_obs.mean_helium3 << " <4He>=" << final_obs.mean_helium4 << "\n";
 
     if (print_flow) {
         // FOPI standard scaled transverse 4-velocity cut u_t0 > 0.4 -> pT/A >= 0.4 * P_cm
@@ -206,6 +220,21 @@ int main(int argc, char** argv) {
             for (const auto& b : bins) {
                 ofs << b.y0_center << "," << b.v1 << "," << b.v1_err << ","
                     << b.v2 << "," << b.v2_err << "," << b.count << "\n";
+            }
+        }
+        if (!cluster_flow_csv_path.empty()) {
+            const auto fp  = compute_flow_rapidity_profile(state, E_lab_gev, 8, 55.0, 1);
+            const auto fd  = compute_flow_rapidity_profile(state, E_lab_gev, 8, 55.0, 2);
+            const auto f3  = compute_flow_rapidity_profile(state, E_lab_gev, 8, 55.0, 3);
+            const auto f4  = compute_flow_rapidity_profile(state, E_lab_gev, 8, 55.0, 4);
+            std::ofstream cfs(cluster_flow_csv_path);
+            cfs << "y0,v1_p,e1_p,v2_p,e2_p,n_p,v1_d,e1_d,v2_d,e2_d,n_d,v1_A3,e1_A3,v2_A3,e2_A3,n_A3,v1_He4,e1_He4,v2_He4,e2_He4,n_He4\n";
+            for (size_t k = 0; k < fp.size(); ++k) {
+                cfs << fp[k].y0_center << ","
+                    << fp[k].v1 << "," << fp[k].v1_err << "," << fp[k].v2 << "," << fp[k].v2_err << "," << fp[k].count << ","
+                    << fd[k].v1 << "," << fd[k].v1_err << "," << fd[k].v2 << "," << fd[k].v2_err << "," << fd[k].count << ","
+                    << f3[k].v1 << "," << f3[k].v1_err << "," << f3[k].v2 << "," << f3[k].v2_err << "," << f3[k].count << ","
+                    << f4[k].v1 << "," << f4[k].v1_err << "," << f4[k].v2 << "," << f4[k].v2_err << "," << f4[k].count << "\n";
             }
         }
     }

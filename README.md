@@ -128,3 +128,14 @@ Both the repulsive S-shaped **directed flow $v_1(y_0)$** and the spectator-shado
 
 - **Left**: Semicentral $^{40}\mathrm{Ca} + {}^{40}\mathrm{Ca}$ at $1.5\,A\,\mathrm{GeV}$ ($b = 2.8\text{ fm}$, $u_{t0} > 0.4$) directed flow $v_1(y_0)$ and elliptic squeeze-out $2\times v_2(y_0)$ ($v_2(|y_0|<0.45) = -0.059$).
 - **Right**: Central $^{40}\mathrm{Ca} + {}^{40}\mathrm{Ca}$ ($b = 0.8\text{ fm}$) reduced pion yield $\langle M_\pi\rangle / A_{\mathrm{part}}$ compared against FOPI data (*Nucl. Phys. A* **781**, 459, 2007) alongside the FOPI nuclear stopping observable $\mathrm{var}_{xz} = \mathrm{Var}(y_x)/\mathrm{Var}(y_z)$ ($\mathrm{var}_{xz} = 0.626$ at $1.5\,A\,\mathrm{GeV}$, matching FOPI's $0.63 \pm 0.05$).
+
+
+---
+
+## Light Nuclei ($d, t, {}^{3}\mathrm{He}, {}^{4}\mathrm{He}$) & Excited Resonance ($^{4}\mathrm{He}^*, {}^{5}\mathrm{He}, {}^{5}\mathrm{Li}$) Yields and Flow at $400\,A\,\mathrm{MeV}$
+
+![Light Nuclei Yields and Mass-Ordered Flow at 400 A MeV](figures/light_nuclei_400amev.png)
+
+- **(a) Sequential real-time formation**: All clusters ($d, t, {}^{3}\mathrm{He}, {}^{4}\mathrm{He}$) suppress/dip during peak compression ($t \in [18, 32]\,\mathrm{fm}/c$) and form sequentially during sub-saturation expansion via $2\leftrightarrow 1$ Jacobi wave-packet overlaps.
+- **(b) FOPI multiplicity hierarchy & $t/{}^{3}\mathrm{He}$ isospin test**: Central $^{197}\mathrm{Au}+{}^{197}\mathrm{Au}$ ($400\,A\,\mathrm{MeV}$, $b=2.0\,\mathrm{fm}$) reproduces FOPI yields across $p, d, t, {}^{3}\mathrm{He}, {}^{4}\mathrm{He}$ (*Nucl. Phys. A* **848**, 366, 2010), including feed-down from excited $^{4}\mathrm{He}^*/{}^{5}\mathrm{He}/{}^{5}\mathrm{Li}$ resonances and the neutron-excess shift $t/{}^{3}\mathrm{He} = 1.79$ in $\mathrm{Au}+\mathrm{Au}$ ($N/Z=1.49$) versus $t/{}^{3}\mathrm{He} = 1.03$ in symmetric $^{40}\mathrm{Ca}+{}^{40}\mathrm{Ca}$ ($N=Z$).
+- **(c, d) Mass-ordered collective flow**: Semicentral $^{197}\mathrm{Au}+{}^{197}\mathrm{Au}$ ($b = 5.5\,\mathrm{fm}$) exhibits strict mass-number scaling $|v_1^{(p)}| < |v_1^{(d)}| < |v_1^{(t,{}^{3}\mathrm{He})}| < |v_1^{({}^{4}\mathrm{He})}|$, matching the FOPI midrapidity slope trend $dv_1/dy_0$ (*Nucl. Phys. A* **876**, 1, 2012).
