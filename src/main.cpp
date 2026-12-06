@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <string>
@@ -22,25 +23,31 @@ int main(int argc, char** argv) {
     int32_t steps = 120;
     int32_t num_threads = 0;
     bool prefer_gpu = true;
+    bool print_flow = false;
+    std::string flow_csv_path;
     ModelParams params;
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
         auto next_i = [&]() { return (i + 1 < argc) ? std::atoi(argv[++i]) : 0; };
         auto next_d = [&]() { return (i + 1 < argc) ? std::atof(argv[++i]) : 0.0; };
-        if (arg == "--events")        batch_size  = next_i();
-        else if (arg == "--A1")       A1          = next_i();
-        else if (arg == "--Z1")       Z1          = next_i();
-        else if (arg == "--A2")       A2          = next_i();
-        else if (arg == "--Z2")       Z2          = next_i();
-        else if (arg == "--elab")     E_lab_gev   = next_d();
-        else if (arg == "--b")        b_fm        = next_d();
-        else if (arg == "--steps")    steps       = next_i();
-        else if (arg == "--dt")       params.dt_fm = next_d();
-        else if (arg == "--threads")  num_threads = next_i();
-        else if (arg == "--cpu")      prefer_gpu  = false;
+        auto next_s = [&]() { return (i + 1 < argc) ? std::string(argv[++i]) : std::string{}; };
+        if (arg == "--events")        batch_size    = next_i();
+        else if (arg == "--A1")       A1            = next_i();
+        else if (arg == "--Z1")       Z1            = next_i();
+        else if (arg == "--A2")       A2            = next_i();
+        else if (arg == "--Z2")       Z2            = next_i();
+        else if (arg == "--elab")     E_lab_gev     = next_d();
+        else if (arg == "--b")        b_fm          = next_d();
+        else if (arg == "--steps")    steps         = next_i();
+        else if (arg == "--dt")       params.dt_fm  = next_d();
+        else if (arg == "--threads")  num_threads   = next_i();
+        else if (arg == "--cpu")      prefer_gpu    = false;
         else if (arg == "--fixed-w")  params.dynamic_widths = false;
         else if (arg == "--no-fock")  params.enable_antisym = false;
+        else if (arg == "--no-el")    params.enable_elastic_nn = false;
+        else if (arg == "--flow")     print_flow    = true;
+        else if (arg == "--flow-csv") { flow_csv_path = next_s(); print_flow = true; }
         else if (arg == "--help" || arg == "-h") {
             std::cout << "Usage: dynqmd_cli [--events B] [--A1 A1 --Z1 Z1 --A2 A2 --Z2 Z2]\n"
                       << "                  [--elab GeV/A] [--b fm] [--steps N] [--dt fm]\n"
@@ -90,12 +97,21 @@ int main(int argc, char** argv) {
                   << std::setw(12) << obs.mean_sigma_long << "\n";
     };
 
-    auto medium_sigma_E = [](double t_cur) {
-        // Zero in cold incoming nuclei -> peaks during overlap -> cools below E_B at freeze-out
-        const double rise = (t_cur > 4.0) ? ((t_cur - 4.0) / 2.5) : 0.0;
+    const double mN_gev = 0.938918;
+    const double s_nn = 2.0 * mN_gev * mN_gev + 2.0 * mN_gev * (mN_gev + E_lab_gev);
+    const double E_cm = 0.5 * std::sqrt(s_nn);
+    const double v_cm = std::sqrt(std::max(E_cm * E_cm - mN_gev * mN_gev, 1e-6)) / E_cm;
+    const double R_sum = 1.12 * (std::cbrt(static_cast<double>(A1)) + std::cbrt(static_cast<double>(A2)));
+    const double t_overlap = (0.5 * R_sum / (E_cm / mN_gev) + 0.8) / v_cm;
+
+    auto medium_sigma_E = [t_overlap](double t_cur) {
+        // Zero in cold incoming nuclei -> turns on during expansion -> cools below E_B at freeze-out
+        const double t_on = 1.45 * t_overlap;
+        const double t_pk = 2.05 * t_overlap;
+        const double rise = (t_cur > t_on) ? ((t_cur - t_on) / (0.35 * t_overlap + 1.0)) : 0.0;
         const double env  = (rise * rise) / (1.0 + rise * rise);
-        const double cool = (t_cur > 7.5) ? std::exp(-(t_cur - 7.5) / 4.5) : 1.0;
-        return 22.0 * env * cool;
+        const double cool = (t_cur > t_pk) ? std::exp(-(t_cur - t_pk) / (0.50 * t_overlap + 1.5)) : 1.0;
+        return 14.0 * env * cool;
     };
 
     print_row(0.0);
@@ -130,5 +146,45 @@ int main(int argc, char** argv) {
     std::cout << "--------------------------------------------------------------------\n"
               << std::setprecision(3) << " Wall time: " << sec << " s  ("
               << (batch_size / (sec > 1e-9 ? sec : 1e-9)) << " events/s)\n";
+
+    if (print_flow) {
+        // FOPI standard scaled transverse 4-velocity cut u_t0 > 0.4 -> pT/A >= 0.4 * P_cm
+        const double p_cm_mev = std::sqrt(std::max(E_cm * E_cm - mN_gev * mN_gev, 0.0)) * 1000.0;
+        const double pT_fopi_mev = std::max(80.0, 0.40 * p_cm_mev);
+        const auto bins = compute_flow_rapidity_profile(state, E_lab_gev, 10, pT_fopi_mev);
+        double s_xy = 0.0, s_xx = 0.0, v2_num = 0.0, v2_den = 0.0;
+        std::cout << "--------------------------------------------------------------------\n"
+                  << " Collective Flow Profile (FOPI cut u_t0 >= 0.4, pT/A >= "
+                  << std::fixed << std::setprecision(1) << pT_fopi_mev << " MeV/c):\n"
+                  << "      y0          v1      +/- err          v2      +/- err     count\n";
+        for (const auto& b : bins) {
+            std::cout << std::fixed << std::setprecision(3)
+                      << std::setw(8) << b.y0_center
+                      << std::setw(12) << b.v1 << std::setw(13) << b.v1_err
+                      << std::setw(12) << b.v2 << std::setw(13) << b.v2_err
+                      << std::setw(10) << b.count << "\n";
+            if (std::fabs(b.y0_center) < 0.65 && b.count > 0) {
+                s_xy += static_cast<double>(b.count) * b.y0_center * b.v1;
+                s_xx += static_cast<double>(b.count) * b.y0_center * b.y0_center;
+            }
+            if (std::fabs(b.y0_center) < 0.45 && b.count > 0) {
+                v2_num += static_cast<double>(b.count) * b.v2;
+                v2_den += static_cast<double>(b.count);
+            }
+        }
+        const double slope = (s_xx > 1e-9) ? (s_xy / s_xx) : 0.0;
+        const double v2_mid = (v2_den > 0.0) ? (v2_num / v2_den) : 0.0;
+        std::cout << " -> Midrapidity slope dv1/dy0 = " << std::showpos << slope
+                  << "  |  Midrapidity v2(|y0|<0.45) = " << v2_mid << std::noshowpos << "\n";
+
+        if (!flow_csv_path.empty()) {
+            std::ofstream ofs(flow_csv_path);
+            ofs << "y0,v1,v1_err,v2,v2_err,count\n";
+            for (const auto& b : bins) {
+                ofs << b.y0_center << "," << b.v1 << "," << b.v1_err << ","
+                    << b.v2 << "," << b.v2_err << "," << b.count << "\n";
+            }
+        }
+    }
     return 0;
 }

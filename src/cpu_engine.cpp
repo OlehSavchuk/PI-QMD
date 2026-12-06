@@ -121,6 +121,7 @@ void CpuBatchEngine::step_rk4(HostBatchState& state, const ModelParams& params) 
                     scratch_.X[g]    = state.X[g]    + kX_[s][g] * h;
                     scratch_.P[g]    = state.P[g]    + kP_[s][g] * h;
                     scratch_.Ar[g]   = state.Ar[g]   + kAr_[s][g] * h;
+                    enforce_spd_width(scratch_.Ar[g]);
                     scratch_.Ai[g]   = state.Ai[g]   + kAi_[s][g] * h;
                     scratch_.spin[g] = state.spin[g] + kspin_[s][g] * h;
                 }
@@ -138,6 +139,7 @@ void CpuBatchEngine::step_rk4(HostBatchState& state, const ModelParams& params) 
             state.X[g]    += (kX_[0][g] + kX_[1][g] * 2.0 + kX_[2][g] * 2.0 + kX_[3][g]) * (dt / 6.0);
             state.P[g]    += (kP_[0][g] + kP_[1][g] * 2.0 + kP_[2][g] * 2.0 + kP_[3][g]) * (dt / 6.0);
             state.Ar[g]   += (kAr_[0][g] + kAr_[1][g] * 2.0 + kAr_[2][g] * 2.0 + kAr_[3][g]) * (dt / 6.0);
+            enforce_spd_width(state.Ar[g]);
             state.Ai[g]   += (kAi_[0][g] + kAi_[1][g] * 2.0 + kAi_[2][g] * 2.0 + kAi_[3][g]) * (dt / 6.0);
             state.spin[g] += (kspin_[0][g] + kspin_[1][g] * 2.0 + kspin_[2][g] * 2.0 + kspin_[3][g]) * (dt / 6.0);
             const double sp1 = state.spin[g].norm();
@@ -145,7 +147,7 @@ void CpuBatchEngine::step_rk4(HostBatchState& state, const ModelParams& params) 
                 state.spin[g] = state.spin[g] * (sp0 / sp1); // Preserve spin Bloch norm exactly
             }
         }
-        if (params.enable_inelastic || params.enable_deuteron) {
+        if (params.enable_elastic_nn || params.enable_inelastic || params.enable_deuteron) {
             run_event_reactions(state.view(), b, params);
         }
     });
@@ -177,9 +179,10 @@ void init_heavy_ion_batch(
 
     const double R1 = 1.12 * std::cbrt(static_cast<double>(A1));
     const double R2 = 1.12 * std::cbrt(static_cast<double>(A2));
-    const double z_sep = (R1 + R2) / gamma_cm + 2.8;
+    // Half-distance from z=0 so the two Lorentz-contracted nuclei start 1.6 fm apart surface-to-surface
+    const double z_sep = 0.5 * (R1 + R2) / gamma_cm + 0.8;
     const double A0 = 1.0 / (4.0 * params.sigma0_fm * params.sigma0_fm);
-    const double pF_fm = 250.0 / HBARC_MEV_FM;
+    const double pF_fm = 220.0 / HBARC_MEV_FM;
 
     BatchView vw = state.view();
     for (int32_t b = 0; b < batch_size; ++b) {
@@ -187,20 +190,28 @@ void init_heavy_ion_batch(
         int32_t slot = 0;
 
         auto place_nucleus = [&](int32_t A, int32_t Z, double R_ws, double sign_z) {
+            const int32_t start_slot = slot;
+            Vec3 mean_pos{}, mean_mom{};
             for (int32_t k = 0; k < A; ++k) {
                 const int32_t g = vw.idx(b, slot++);
                 vw.species[g] = (k < Z) ? Species::Proton : Species::Neutron;
                 const double r_loc = R_ws * std::cbrt(rng_uniform(rng));
                 const Vec3 u_pos = rng_isotropic_unit(rng) * r_loc;
-                vw.X[g] = {
-                    u_pos.x + 0.5 * sign_z * b_impact_fm,
-                    u_pos.y,
-                    u_pos.z / gamma_cm - sign_z * z_sep
-                };
                 const double p_loc = pF_fm * std::cbrt(rng_uniform(rng));
                 const Vec3 u_mom = rng_isotropic_unit(rng) * p_loc;
-                vw.P[g] = {u_mom.x, u_mom.y, gamma_cm * u_mom.z + sign_z * P_cm_fm};
-
+                vw.X[g] = u_pos;
+                vw.P[g] = u_mom;
+                mean_pos += u_pos;
+                mean_mom += u_mom;
+            }
+            mean_pos = mean_pos * (1.0 / static_cast<double>(A));
+            mean_mom = mean_mom * (1.0 / static_cast<double>(A));
+            for (int32_t k = 0; k < A; ++k) {
+                const int32_t g = vw.idx(b, start_slot + k);
+                const Vec3 up = vw.X[g] - mean_pos;
+                const Vec3 um = vw.P[g] - mean_mom;
+                vw.X[g] = {up.x + 0.5 * sign_z * b_impact_fm, up.y, up.z / gamma_cm - sign_z * z_sep};
+                vw.P[g] = {um.x, um.y, gamma_cm * um.z + sign_z * P_cm_fm};
                 const Vec3 v_beam{0.0, 0.0, sign_z * v_cm};
                 vw.Ar[g] = SymMat3::lorentz_contracted(A0, v_beam, gamma_cm);
                 vw.Ai[g] = {};
@@ -258,6 +269,73 @@ BatchObservables CpuBatchEngine::compute_observables(const HostBatchState& state
         obs.mean_sigma_long  /= static_cast<double>(n_baryons_for_width);
     }
     return obs;
+}
+
+std::vector<FlowBin> compute_flow_rapidity_profile(
+    const HostBatchState& state, double E_kin_lab_gev, int32_t n_bins, double pT_min_mev)
+{
+    const double mN_gev = 0.938918;
+    const double E_lab = mN_gev + E_kin_lab_gev;
+    const double s_nn = 2.0 * mN_gev * mN_gev + 2.0 * mN_gev * E_lab;
+    const double E_cm = 0.5 * std::sqrt(s_nn);
+    const double P_cm = std::sqrt(std::max(E_cm * E_cm - mN_gev * mN_gev, 0.0));
+    const double y_beam = 0.5 * std::log((E_cm + P_cm) / (E_cm - P_cm));
+    const double pT_cut_fm = pT_min_mev / HBARC_MEV_FM;
+
+    const double y0_min = -1.25, y0_max = +1.25;
+    const double dy0 = (y0_max - y0_min) / static_cast<double>(n_bins);
+
+    std::vector<FlowBin> bins(static_cast<size_t>(n_bins));
+    std::vector<double> sum_v1_sq(static_cast<size_t>(n_bins), 0.0);
+    std::vector<double> sum_v2_sq(static_cast<size_t>(n_bins), 0.0);
+    for (int32_t k = 0; k < n_bins; ++k) {
+        bins[k].y0_center = y0_min + (k + 0.5) * dy0;
+    }
+
+    for (int32_t b = 0; b < state.batch_size; ++b) {
+        for (int32_t i = 0; i < state.num_slots[b]; ++i) {
+            const size_t g = static_cast<size_t>(b) * static_cast<size_t>(state.max_particles) + static_cast<size_t>(i);
+            const Species s = state.species[g];
+            const int32_t wt = baryon_number(s);
+            if (wt <= 0) continue;
+
+            const Vec3& P = state.P[g];
+            const double pT2 = P.x * P.x + P.y * P.y;
+            const double pT = std::sqrt(pT2);
+            if (pT / static_cast<double>(wt) < pT_cut_fm) continue;
+
+            const double m0 = bare_mass_fm_inv(s);
+            const double E = std::sqrt(P.norm2() + m0 * m0);
+            const double y = 0.5 * std::log((E + P.z) / (E - P.z));
+            const double y0 = y / (y_beam > 1e-9 ? y_beam : 1.0);
+
+            const int32_t bin = static_cast<int32_t>(std::floor((y0 - y0_min) / dy0));
+            if (bin < 0 || bin >= n_bins) continue;
+
+            const double c1 = P.x / pT;
+            const double c2 = (P.x * P.x - P.y * P.y) / pT2;
+            bins[bin].v1 += wt * c1;
+            bins[bin].v2 += wt * c2;
+            sum_v1_sq[bin] += wt * c1 * c1;
+            sum_v2_sq[bin] += wt * c2 * c2;
+            bins[bin].count += wt;
+        }
+    }
+
+    for (int32_t k = 0; k < n_bins; ++k) {
+        const int64_t n = bins[k].count;
+        if (n > 0) {
+            bins[k].v1 /= static_cast<double>(n);
+            bins[k].v2 /= static_cast<double>(n);
+            if (n > 1) {
+                const double var1 = std::max(0.0, sum_v1_sq[k] / n - bins[k].v1 * bins[k].v1);
+                const double var2 = std::max(0.0, sum_v2_sq[k] / n - bins[k].v2 * bins[k].v2);
+                bins[k].v1_err = std::sqrt(var1 / static_cast<double>(n));
+                bins[k].v2_err = std::sqrt(var2 / static_cast<double>(n));
+            }
+        }
+    }
+    return bins;
 }
 
 } // namespace dynqmd

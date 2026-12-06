@@ -111,6 +111,9 @@ DYNQMD_HD double nn_ndelta_path_integral_rate(
 
     const double s_inv = (Ei + Ej) * (Ei + Ej) - (P_i + P_j).norm2();
     const double sqrt_s = (s_inv > 0.0) ? std::sqrt(s_inv) : 0.0;
+    const double m_pi_fm = 138.04 / HBARC_MEV_FM;
+    // Enforce absolute N + N + pi kinematic threshold for forward Delta(1232) excitation
+    if (forward_excitation && sqrt_s < m_eff_i + m_eff_j + m_pi_fm) return 0.0;
     const double dm_ND = (1232.0 - 938.918) / HBARC_MEV_FM;
     const double thresh = forward_excitation ? (m_eff_i + m_eff_j + dm_ND) : (m_eff_i + m_eff_j);
 
@@ -153,18 +156,39 @@ DYNQMD_HD void sample_two_body_out_momenta(
     const Vec3 p_in_cm = P_i + beta * (((gamma - 1.0) * bp / (b2 > 1e-12 ? b2 : 1.0)) - gamma * Ei);
     const Vec3 dir_in = (p_in_cm.norm() > 1e-9) ? (p_in_cm * (1.0 / p_in_cm.norm())) : rng_isotropic_unit(rng);
 
-    // Forward-peaked scattering angle weighted by exp[-|p_in* - p_out*|^2 / 2(A0 + mu_pi)]
-    const double q_width = std::sqrt(2.0 * (A0 + 0.50));
-    const double mix = (q_width / (p_out_cm + q_width)) * rng_uniform(rng);
-    const Vec3 dir_rand = rng_isotropic_unit(rng);
-    Vec3 dir_out = dir_in * (1.0 - mix) + dir_rand * mix;
-    dir_out = dir_out * (1.0 / (dir_out.norm() > 1e-12 ? dir_out.norm() : 1.0));
+    Vec3 dir_out = rng_isotropic_unit(rng);
+    if (A0 > 0.0) {
+        // Forward-peaked scattering angle weighted by exp[-|p_in* - p_out*|^2 / 2(A0 + mu_pi)]
+        const double q_width = std::sqrt(2.0 * (A0 + 0.50));
+        const double mix = (q_width / (p_out_cm + q_width)) * rng_uniform(rng);
+        dir_out = dir_in * (1.0 - mix) + dir_out * mix;
+        dir_out = dir_out * (1.0 / (dir_out.norm() > 1e-12 ? dir_out.norm() : 1.0));
+    }
 
     const Vec3 p3_cm = dir_out * p_out_cm;
     const double E3_cm = std::sqrt(p_out_cm * p_out_cm + m_out_i * m_out_i);
     const double bp3 = beta.dot(p3_cm);
     P_i = p3_cm + beta * (((gamma - 1.0) * bp3 / (b2 > 1e-12 ? b2 : 1.0)) + gamma * E3_cm);
     P_j = P_tot - P_i; // Exact 3-momentum conservation P'_3 + P'_4 = P_1 + P_2!
+}
+
+// Compute Gaussian phase-space occupancy f_a = sum_{k != i,j} |<phi'_a | phi_k>|^2 (Eq. 84)
+DYNQMD_HD double pauli_phase_space_occ(
+    const BatchView& st, int32_t b, int32_t skip_i, int32_t skip_j,
+    Species sa, const Vec3& Xa, const Vec3& Pa_cand, const Vec3& spin_a, double A0)
+{
+    double occ = 0.0;
+    const int32_t n = st.num_slots[b];
+    for (int32_t k = 0; k < n; ++k) {
+        if (k == skip_i || k == skip_j) continue;
+        const int32_t gk = st.idx(b, k);
+        if (st.species[gk] != sa) continue;
+        const double eta = 0.5 * (1.0 + spin_a.dot(st.spin[gk]));
+        if (eta <= 1e-6) continue;
+        const double D = A0 * (Xa - st.X[gk]).norm2() + (Pa_cand - st.P[gk]).norm2() / (4.0 * A0);
+        if (D < 25.0) occ += eta * std::exp(-D);
+    }
+    return (occ < 1.0) ? occ : 1.0;
 }
 
 // Per-event stochastic step: Delta <-> N+pi, NN <-> NDelta, and 2<->1 p+n <-> d
@@ -248,14 +272,17 @@ DYNQMD_HD void run_event_reactions(
         }
     }
 
-    // 2. Binary reactions: p + n -> d (2->1 smeared energy) and N + N <-> N + Delta
+    // 2. Binary reactions: p + n -> d (2->1 smeared energy), NN <-> NDelta, and elastic NN -> NN
     const int32_t n_pairs = st.num_slots[b];
-    for (int32_t i = 0; i < n_pairs; ++i) {
+    bool used_slot[1024] = {false};
+    for (int32_t i = 0; i < n_pairs && i < 1024; ++i) {
+        if (used_slot[i]) continue;
         const int32_t gi = st.idx(b, i);
         const Species si = st.species[gi];
         if (si == Species::Inactive) continue;
 
-        for (int32_t j = i + 1; j < n_pairs; ++j) {
+        for (int32_t j = i + 1; j < n_pairs && j < 1024; ++j) {
+            if (used_slot[j]) continue;
             const int32_t gj = st.idx(b, j);
             const Species sj = st.species[gj];
             if (sj == Species::Inactive) continue;
@@ -307,6 +334,42 @@ DYNQMD_HD void run_event_reactions(
                     st.Ar[gi] = SymMat3::lorentz_contracted(A0, st.P[gi] * (1.0 / Ei_new), Ei_new / st.m_eff[gi]);
                     st.Ar[gj] = SymMat3::lorentz_contracted(A0, st.P[gj] * (1.0 / Ej_new), Ej_new / st.m_eff[gj]);
                     break;
+                }
+            }
+
+            // (c) Pauli-blocked short-range elastic NN -> NN hard-core scattering
+            if (params.enable_elastic_nn && is_nucleon(si) && is_nucleon(sj)) {
+                const double Ei = std::sqrt(st.P[gi].norm2() + st.m_eff[gi] * st.m_eff[gi]);
+                const double Ej = std::sqrt(st.P[gj].norm2() + st.m_eff[gj] * st.m_eff[gj]);
+                const Vec3 v_rel = st.P[gi] * (1.0 / Ei) - st.P[gj] * (1.0 / Ej);
+                const double vr = v_rel.norm();
+                const double rv = R.dot(v_rel);
+                // Trigger once on incoming approach (-vr^2 * dt <= R . v_rel <= 0)
+                if (vr > 0.08 && rv <= 0.0 && rv >= -vr * vr * dt) {
+                    const double r_long = rv / vr;
+                    const double b2_pair = R2 - r_long * r_long;
+                    // Empirical Cugnon energy-dependent NN elastic cross section (rising at low T_rel -> spectator shadowing!)
+                    const double s_pair = (Ei + Ej) * (Ei + Ej) - (st.P[gi] + st.P[gj]).norm2();
+                    const double T_lab_gev = std::max(0.015, (s_pair * HBARC_MEV_FM * HBARC_MEV_FM * 1e-6 - 4.0 * 0.8815) / (2.0 * 0.9389));
+                    const double sig_mb = (si == sj)
+                        ? (22.0 + 1.8 / (0.045 + T_lab_gev))
+                        : (31.0 + 5.2 / (0.040 + T_lab_gev));
+                    const double sig_fm2 = 0.1 * std::min(sig_mb, 135.0);
+                    if (b2_pair >= 0.0 && b2_pair < sig_fm2 / PI) {
+                        Vec3 Pi_cand = st.P[gi], Pj_cand = st.P[gj];
+                        // Full 4pi isotropic CM scattering for short-range S-wave hard core (A0 = -1)
+                        sample_two_body_out_momenta(Pi_cand, Pj_cand, st.m_eff[gi], st.m_eff[gj],
+                                                    st.m_eff[gi], st.m_eff[gj], -1.0, rng);
+                        const double fi = pauli_phase_space_occ(st, b, i, j, si, st.X[gi], Pi_cand, st.spin[gi], A0);
+                        const double fj = pauli_phase_space_occ(st, b, i, j, sj, st.X[gj], Pj_cand, st.spin[gj], A0);
+                        if (rng_uniform(rng) < (1.0 - fi) * (1.0 - fj)) {
+                            st.P[gi] = Pi_cand;
+                            st.P[gj] = Pj_cand;
+                            used_slot[i] = true;
+                            used_slot[j] = true;
+                            break;
+                        }
+                    }
                 }
             } else if (params.enable_inelastic &&
                        ((is_nucleon(si) && is_delta(sj)) || (is_delta(si) && is_nucleon(sj))))

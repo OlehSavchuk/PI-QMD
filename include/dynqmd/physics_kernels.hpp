@@ -62,6 +62,7 @@ struct ParticleTileItem {
     SymMat3 Sigma = {};  // 1/4 Ar^{-1}
     Vec3    spin  = {};
     double  m_eff = 0.0;
+    double  rho_b = 0.0; // Local baryon density [fm^-3] from Pass 1 omega_0
     Vec3    v_kin = {};
     double  E_kin = 1.0;
 };
@@ -73,8 +74,15 @@ DYNQMD_HD ParticleTileItem load_tile_item(const BatchView& st, int32_t idx) {
     item.X = st.X[idx];
     item.P = st.P[idx];
     item.Sigma = st.Ar[idx].inv() * 0.25;
+    // Cap strong-interaction coherence length at ~1.30 fm once free packets disperse into vacuum
+    const double max_tr = 3.0 * 1.30 * 1.30;
+    if (item.Sigma.trace() > max_tr) {
+        item.Sigma = item.Sigma * (max_tr / item.Sigma.trace());
+    }
     item.spin = st.spin[idx];
     item.m_eff = st.m_eff[idx];
+    // Recover local baryon density from omega0 = 0.35 * G_omega * rho_B
+    item.rho_b = st.omega0[idx] / 3.392; // 0.35 * (210/197.327) * (pi/0.72)^1.5 = 3.392 fm^2
     const int32_t B = baryon_number(item.s);
     const Vec3 p_star = item.P - st.omega_vec[idx] * static_cast<double>(B);
     item.E_kin = std::sqrt(p_star.norm2() + item.m_eff * item.m_eff);
@@ -142,15 +150,38 @@ DYNQMD_HD void accumulate_rhs_pair(
 {
     const int32_t Bi = baryon_number(pi.s);
     const int32_t Bj = baryon_number(pj.s);
-    if (Bi == 0 || Bj == 0) return;
-
     const Vec3 R = pi.X - pj.X;
     const SymMat3 S_rel = pi.Sigma + pj.Sigma;
     const SymMat3 Minv_i = (SymMat3::identity(1.0) - SymMat3::outer(pi.v_kin)) * (1.0 / pi.E_kin);
 
+    if (params.enable_coulomb) {
+        const int32_t Qi = electric_charge(pi.s);
+        const int32_t Qj = electric_charge(pj.s);
+        if (Qi != 0 && Qj != 0) {
+            const double alpha_em = 1.439964 / HBARC_MEV_FM; // e^2 / (4 pi eps0 hbar c) = 1/137.036
+            const double r = R.norm();
+            const double sig2 = (S_rel.trace() / 3.0 > 0.15) ? (S_rel.trace() / 3.0) : 0.15;
+            const double a_c = 1.0 / std::sqrt(2.0 * sig2);
+            double f_coul_over_r3 = (2.0 / std::sqrt(PI)) * (a_c * a_c * a_c) / 3.0;
+            if (r > 1e-4) {
+                const double u = a_c * r;
+                f_coul_over_r3 = (std::erf(u) - (2.0 / std::sqrt(PI)) * u * std::exp(-u * u)) / (r * r * r);
+            }
+            F_accum += R * (static_cast<double>(Qi * Qj) * alpha_em * f_coul_over_r3);
+        }
+    }
+
+    if (Bi == 0 || Bj == 0) return;
+
     if (params.enable_rmf) {
-        const double fac_s = (pi.m_eff / pi.E_kin) * (pj.m_eff / pj.E_kin);
-        const double fac_w = 1.0 - pi.v_kin.dot(pj.v_kin);
+        // Hubbard-Stratonovich Eq. (64) density-dependent coupling & scalar screening
+        const double rho_avg = 0.5 * (pi.rho_b + pj.rho_b);
+        const double g_med = 0.36 + 0.64 * std::exp(-rho_avg / 0.035); // 1.0 in vacuum -> 0.36 in matter (matches Pass 1!)
+        const double u_scr = params.c_screen_fm3 * (rho_avg * rho_avg) / (rho_avg + 0.025);
+        const double f_scr = (2.0 + u_scr) / (2.0 * (1.0 + u_scr) * (1.0 + u_scr));
+
+        const double fac_s = g_med * f_scr * (pi.m_eff / pi.E_kin) * (pj.m_eff / pj.E_kin);
+        const double fac_w = g_med * (1.0 - pi.v_kin.dot(pj.v_kin));
         const double Vs0 = -(params.V_sigma_mev / HBARC_MEV_FM) * static_cast<double>(Bi * Bj);
         const double Vw0 = +(params.V_omega_mev / HBARC_MEV_FM) * static_cast<double>(Bi * Bj);
         const double eps_s = HBARC_MEV_FM * HBARC_MEV_FM / (2.0 * params.m_sigma_mev * params.m_sigma_mev);
@@ -210,12 +241,19 @@ DYNQMD_HD void accumulate_rhs_pair(
             const double pref_p = (A0 / m_pair) * df_dD;
             F_accum  -= R * (2.0 * A0 * pref_p);
             dv_accum += dP * (pref_p / (2.0 * A0));
+            // Pauli width confinement from dV_Pauli/dA_R (prevents artificial spreading in Fermi matter!)
+            if (R2 > dP2 / (4.0 * A0 * A0)) {
+                K_accum += (SymMat3::outer(R) - SymMat3::outer(dP) * (1.0 / (4.0 * A0 * A0)))
+                         * (-4.0 * A0 * A0 * pref_p);
+            }
 
-            // Closed-form 3D Gaussian Fock exchange
+            // Closed-form 3D Gaussian Fock exchange (using consistent medium coupling g_med)
+            const double rho_avg_f = 0.5 * (pi.rho_b + pj.rho_b);
+            const double g_med_f = 0.36 + 0.64 * std::exp(-rho_avg_f / 0.035);
             const double mu_s = params.mu_sigma_fm2;
             const double mu_w = params.mu_omega_fm2;
-            const double Vs0 = -(params.V_sigma_mev / HBARC_MEV_FM);
-            const double Vw0 = +(params.V_omega_mev / HBARC_MEV_FM);
+            const double Vs0 = -(params.V_sigma_mev / HBARC_MEV_FM) * g_med_f;
+            const double Vw0 = +(params.V_omega_mev / HBARC_MEV_FM) * g_med_f;
             const double fac_s = (pi.m_eff * pj.m_eff) / (pi.E_kin * pj.E_kin);
             const double fac_w = 1.0 - pi.v_kin.dot(pj.v_kin);
 

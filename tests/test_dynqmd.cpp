@@ -64,7 +64,9 @@ void test_antisymmetrization_pauli_fock() {
         ModelParams p;
         p.dt_fm = 0.05;
         p.sigma0_fm = 1.0;
+        p.enable_coulomb = false;
         p.enable_antisym = antisym;
+        p.enable_elastic_nn = false;
         p.enable_inelastic = false;
         p.enable_deuteron = false;
 
@@ -102,7 +104,9 @@ void test_spin_norm_and_spin_orbit_splitting() {
     auto run_spin = [](double sy) {
         ModelParams p;
         p.dt_fm = 0.04;
+        p.enable_coulomb = false;
         p.enable_antisym = false;
+        p.enable_elastic_nn = false;
         p.enable_inelastic = false;
         p.enable_deuteron = false;
 

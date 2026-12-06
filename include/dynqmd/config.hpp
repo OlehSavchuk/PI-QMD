@@ -86,12 +86,15 @@ struct ModelParams {
     double V_omega_mev    = 210.0;  // Two-body vector coupling strength [MeV]
     double mu_omega_fm2   = 0.72;   // Vector Gaussian range [fm^-2]
     double lambda_ff_gev  = 2.05;   // Covariant meson-nucleon vertex cutoff [GeV]
+    double c_screen_fm3   = 2.00;   // HS scalar screening calibrated to K0 ~ 230 MeV saturation EoS
     double sigma_E_mev    = 18.0;   // Energy smearing for 2<->1 deuteron coalescence [MeV]
     bool dynamic_widths   = true;   // Evolve 3x3 complex symmetric width A_i(t)
     bool enable_rmf       = true;   // Relativistic sigma-omega worldline interactions
+    bool enable_coulomb   = true;   // Smeared Gaussian Coulomb repulsion between charged hadrons
     bool enable_hs_nlo    = true;   // Include -laplacian/m_M^2 Hubbard-Stratonovich NLO
     bool enable_antisym   = true;   // Include Pauli kinetic + Gaussian Fock exchange
     bool enable_spin      = true;   // Evolve spin precession + coherent sigma+omega_0 L.S
+    bool enable_elastic_nn = true;  // Pauli-blocked short-range hard-core NN->NN scattering
     bool enable_inelastic = true;   // Enable NN<->NDelta and Delta<->Npi transitions
     bool enable_deuteron  = true;   // Enable spin-projected 2<->1 p+n<->d coalescence
 };

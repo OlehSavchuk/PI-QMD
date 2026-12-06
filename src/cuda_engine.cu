@@ -112,6 +112,7 @@ __global__ void rk4_stage_kernel(BatchView base, BatchView scratch, DerivView k,
     scratch.X[idx]         = base.X[idx]    + k.dX[idx] * h;
     scratch.P[idx]         = base.P[idx]    + k.dP[idx] * h;
     scratch.Ar[idx]        = base.Ar[idx]   + k.dAr[idx] * h;
+    enforce_spd_width(scratch.Ar[idx]);
     scratch.Ai[idx]        = base.Ai[idx]   + k.dAi[idx] * h;
     scratch.spin[idx]      = base.spin[idx] + k.dspin[idx] * h;
     scratch.m_eff[idx]     = base.m_eff[idx];
@@ -131,6 +132,7 @@ __global__ void rk4_combine_kernel(
     st.X[idx]    += (k0.dX[idx] + k1.dX[idx] * 2.0 + k2.dX[idx] * 2.0 + k3.dX[idx]) * w;
     st.P[idx]    += (k0.dP[idx] + k1.dP[idx] * 2.0 + k2.dP[idx] * 2.0 + k3.dP[idx]) * w;
     st.Ar[idx]   += (k0.dAr[idx] + k1.dAr[idx] * 2.0 + k2.dAr[idx] * 2.0 + k3.dAr[idx]) * w;
+    enforce_spd_width(st.Ar[idx]);
     st.Ai[idx]   += (k0.dAi[idx] + k1.dAi[idx] * 2.0 + k2.dAi[idx] * 2.0 + k3.dAi[idx]) * w;
     st.spin[idx] += (k0.dspin[idx] + k1.dspin[idx] * 2.0 + k2.dspin[idx] * 2.0 + k3.dspin[idx]) * w;
     const double sp1 = st.spin[idx].norm();
@@ -250,7 +252,7 @@ void CudaBatchEngine::step_rk4(const ModelParams& params) {
         }
     }
     rk4_combine_kernel<<<grid1d, 256>>>(d_state_, d_k_[0], d_k_[1], d_k_[2], d_k_[3], dt);
-    if (params.enable_inelastic || params.enable_deuteron) {
+    if (params.enable_elastic_nn || params.enable_inelastic || params.enable_deuteron) {
         const int32_t grid_ev = (batch_size_ + 63) / 64;
         batched_reactions_kernel<<<grid_ev, 64>>>(d_state_, params);
     }

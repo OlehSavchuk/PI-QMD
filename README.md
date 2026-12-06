@@ -91,3 +91,19 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DDYNQMD_ENABLE_CUDA=ON -DCMAKE_C
 ## License
 
 MIT License. Copyright (c) 2026 Oleh Savchuk.
+
+---
+
+## Collective Flow Benchmark: $^{197}\mathrm{Au} + {}^{197}\mathrm{Au}$ at $250\,A\,\mathrm{MeV}$
+
+Running semicentral $^{197}\mathrm{Au} + {}^{197}\mathrm{Au}$ ($b = 5.8\text{ fm}$) with the FOPI scaled transverse 4-velocity cut ($u_{t0} > 0.4$):
+
+```bash
+./build/dynqmd_cli --events 32 --A1 197 --Z1 79 --A2 197 --Z2 79 \
+                   --elab 0.25 --b 5.8 --dt 0.35 --steps 125 --flow --flow-csv flow_250.csv
+python3 scripts/plot_flow_250amev.py flow_250.csv figures/flow_auau_250amev.png
+```
+
+![Au+Au 250 AMeV Directed and Elliptic Flow](figures/flow_auau_250amev.png)
+
+Both the repulsive S-shaped **directed flow $v_1(y_0)$** and the spectator-shadowed out-of-plane **midrapidity squeeze-out $v_2(y_0) < 0$** ($v_2(|y_0|<0.45) = -0.072$, crossing zero near $|y_0| \approx 0.7$ to positive in-plane spectator bounce) are reproduced.

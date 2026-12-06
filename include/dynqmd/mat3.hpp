@@ -135,4 +135,20 @@ DYNQMD_HD SymMat3 sym_sandwich(const SymMat3& A, const SymMat3& M) {
     return sym_triple_sum(A, M, A) * 0.5;
 }
 
+// Clamp symmetric 3x3 width matrix Ar to remain strictly positive-definite [a_min, a_max]
+DYNQMD_HD void enforce_spd_width(SymMat3& Ar, double a_min = 0.02, double a_max = 4.0) {
+    if (!(Ar.xx > a_min)) Ar.xx = a_min;
+    if (!(Ar.yy > a_min)) Ar.yy = a_min;
+    if (!(Ar.zz > a_min)) Ar.zz = a_min;
+    if (Ar.xx > a_max) Ar.xx = a_max;
+    if (Ar.yy > a_max) Ar.yy = a_max;
+    if (Ar.zz > a_max) Ar.zz = a_max;
+    if (!(Ar.det() > a_min * a_min * a_min * 0.25)) {
+        Ar.xy *= 0.5; Ar.xz *= 0.5; Ar.yz *= 0.5;
+        if (!(Ar.det() > a_min * a_min * a_min * 0.25)) {
+            Ar.xy = 0.0; Ar.xz = 0.0; Ar.yz = 0.0;
+        }
+    }
+}
+
 } // namespace dynqmd

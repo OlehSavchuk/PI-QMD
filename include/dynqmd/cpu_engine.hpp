@@ -17,7 +17,21 @@ struct BatchObservables {
     double mean_sigma_trans   = 0.0;
     double mean_sigma_long    = 0.0;
     double mean_leak_rate     = 0.0;
+    double v1_slope_midrap    = 0.0; // dv1/dy0 for |y0| < 0.5
+    double v2_midrap          = 0.0; // <(px^2 - py^2)/pT^2> for |y0| < 0.4
 };
+
+struct FlowBin {
+    double  y0_center = 0.0;
+    double  v1        = 0.0;
+    double  v1_err    = 0.0;
+    double  v2        = 0.0;
+    double  v2_err    = 0.0;
+    int64_t count     = 0;
+};
+
+std::vector<FlowBin> compute_flow_rapidity_profile(
+    const HostBatchState& state, double E_kin_lab_gev, int32_t n_bins = 10, double pT_min_mev = 60.0);
 
 // Initialize a batch of B heavy-ion collision events (A1, Z1) + (A2, Z2) at E_lab [GeV/nucleon]
 void init_heavy_ion_batch(
