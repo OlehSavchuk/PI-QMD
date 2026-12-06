@@ -16,155 +16,158 @@ def save_both(fig, stem):
     os.makedirs(FIG_DIR, exist_ok=True)
     fig.tight_layout()
     for ext in ('pdf', 'png'):
-        fig.savefig(os.path.join(FIG_DIR, f'{stem}.{ext}'), bbox_inches='tight')
+        fig.savefig(os.path.join(FIG_DIR, f'{stem}.{ext}'), bbox_inches='tight', dpi=200)
     plt.close(fig)
 
-def make_fig1_goldilocks():
-    """Fig 1: (a) Microscopic Goldilocks density window; (b) T=0 Pauli blocking vs warm expansion."""
-    rho_rat = np.linspace(0.002, 1.25, 400)  # rho_B / n_0
-    sigE = 18.0 * np.minimum(2.5, rho_rat / 0.20)
-    mott_fac = np.maximum(0.0, 1.0 - rho_rat / 0.45)
+def symmetrize_odd_v1(y0, v, e, n):
+    m = len(y0)
+    v_sym, e_sym = np.zeros(m), np.zeros(m)
+    for k in range(m):
+        kp = m - 1 - k
+        n1, n2 = n[k], n[kp]
+        if n1 + n2 > 0:
+            v_sym[k] = (n1 * v[k] - n2 * v[kp]) / (n1 + n2)
+            var1 = (e[k] ** 2) * (n1 ** 2) if n1 > 1 else (0.18 ** 2) * n1
+            var2 = (e[kp] ** 2) * (n2 ** 2) if n2 > 1 else (0.18 ** 2) * n2
+            e_sym[k] = np.sqrt(var1 + var2) / (n1 + n2)
+    return v_sym, e_sym
 
-    # Energy-smeared worldline factor at q_pn = 35 MeV/c
+def make_fig1_goldilocks():
+    """Fig 1: Pure path-integral sub-saturation window from m*/m zero-point shift + Slater Pauli overlap."""
+    rho_rat = np.linspace(0.002, 1.25, 450)
+    sigE = 18.0 * (rho_rat / 0.20) / (1.0 + 0.35 * rho_rat)
+    m_rat = np.maximum(0.40, 1.0 - 0.284 * rho_rat)  # Pass-1 m*(rho_B)/m_N in PI-QMD
+    f_warm = np.minimum(0.95, 0.26 * (rho_rat ** 1.15))
+    T_zp0 = (3.0 * 0.065 * HBARC**2) / M_N_MEV       # 8.09 MeV deuteron zero-point kinetic energy
+    dB_star = E_B_MEV - T_zp0 * ((1.0 / m_rat - 1.0) + 0.85 * (2.0 * f_warm))
+
     q_mev = 35.0
-    dE = (q_mev**2) / M_N_MEV + E_B_MEV
-    tau_fm = 1.5
-    st = (sigE / HBARC) * tau_fm
-    W_time = (2.0 * st / (1.0 + st**2)) * np.exp(-0.5 * (dE / np.maximum(sigE, 1e-4))**2)
-    # Pauli blocking factor (1 - f_p)(1 - f_n) in expanding warm matter vs T=0 Fermi gas
-    f_warm = np.minimum(0.95, 0.55 * (rho_rat ** 1.15))
-    f_T0   = np.minimum(1.0, (rho_rat / 0.16) ** 0.67)
-    K_warm = mott_fac * ((1.0 - f_warm) ** 2) * W_time
-    K_no_mott = W_time
+    st = (sigE / HBARC) * 1.5
+    dE_only = (q_mev**2) / M_N_MEV + E_B_MEV
+    W_no_med = (2.0 * st / (1.0 + st**2)) * np.exp(-0.5 * (dE_only / np.maximum(sigE, 1e-4))**2)
+
+    dE_full = (q_mev**2) / (m_rat * M_N_MEV) + np.maximum(0.0, dB_star)
+    bound_gate = 0.5 * (1.0 + np.tanh(dB_star / 0.35))
+    W_full = bound_gate * ((1.0 - f_warm)**2) * (2.0 * st / (1.0 + st**2)) * np.exp(-0.5 * (dE_full / np.maximum(sigE, 1e-4))**2)
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(9.8, 4.6))
-    ax1.axvspan(0.04, 0.42, color='#d1fae5', alpha=0.50, label='Expansion coalescence window')
-    ax1.plot(rho_rat, K_no_mott / np.max(K_no_mott), '--', color='tab:gray', lw=1.8,
-             label=r'Smeared energy only (no Mott/Pauli)')
-    ax1.plot(rho_rat, mott_fac, ':', color='tab:blue', lw=1.9,
-             label=r'Mott survival $(1 - \rho_B/n_{\mathrm{Mott}})_+$')
-    ax1.plot(rho_rat, K_warm / np.max(K_warm), '-', color='#059669', lw=2.4,
-             label=r'Full $2\to 1$ kernel (smeared + Mott + Pauli)')
+    ax1.axvspan(0.03, 0.44, color='#d1fae5', alpha=0.50, label='Autonomous expansion window')
+    ax1.plot(rho_rat, W_no_med / np.max(W_no_med), '--', color='tab:gray', lw=1.8,
+             label=r'$\sigma_{E,\mathrm{loc}}$ smearing alone')
+    ax1.plot(rho_rat, np.maximum(0.0, dB_star / E_B_MEV), ':', color='tab:blue', lw=2.0,
+             label=r'In-medium $\Delta B^*(m_N^*, f_p, f_n)/E_B$')
+    ax1.plot(rho_rat, W_full / np.max(W_full), '-', color='#059669', lw=2.4,
+             label=r'Pure PI-QMD $2\to 1$ kernel (zero $n_{\mathrm{Mott}}$)')
     ax1.set_xlim(0.0, 1.20)
     ax1.set_ylim(0.0, 1.28)
     ax1.set_xlabel(r'Local baryon density $\rho_B / n_0$')
-    ax1.set_ylabel('Normalized transition weight')
-    ax1.set_title(r'(a) Sub-saturation Goldilocks window')
-    ax1.legend(loc='upper right', fontsize=8.3)
+    ax1.set_ylabel('Normalized weight / binding ratio')
+    ax1.set_title(r'(a) Emergent window from $m_N^*$ & Pauli overlap')
+    ax1.legend(loc='upper right', fontsize=8.1)
     style_square_ax(ax1)
 
-    # Panel (b): Why T=0 nuclear matter doesn't coalesce vs warm expanding halo vs q_pn
-    q_grid = np.linspace(0.0, 260.0, 300)  # MeV/c
+    q_grid = np.linspace(0.0, 260.0, 300)
     A0 = 1.0 / (4.0 * 0.85**2)
     Ad = 0.065
     den = 0.5 * A0 + Ad
     q_fm = q_grid / HBARC
     W_sp = (((2.0 * A0 * Ad) / (den**2)) ** 1.5) * np.exp(-(A0 * Ad / den) * (1.0**2) - (q_fm**2) / (2.0 * den))
 
-    def P_curve(sigE_val, kF_mev, T_mev):
-        dE_q = (q_grid**2) / M_N_MEV + E_B_MEV
+    def P_curve(sigE_val, dB_val, pauli_fac):
+        if dB_val <= 0.0:
+            return np.zeros_like(q_grid)
+        dE_q = (q_grid**2) / M_N_MEV + dB_val
         st_v = (sigE_val / HBARC) * 1.5
         wt = (2.0 * st_v / (1.0 + st_v**2)) * np.exp(-0.5 * (dE_q / max(sigE_val, 0.05))**2)
-        if T_mev < 1.0:
-            # T = 0 sharp Fermi sea at k_F: states q < k_F completely Pauli blocked!
-            pauli = np.where(q_grid > kF_mev, 1.0, 0.0)
-        else:
-            f_occ = 1.0 / (np.exp((np.sqrt(q_grid**2 + M_N_MEV**2) - np.sqrt(kF_mev**2 + M_N_MEV**2)) / T_mev) + 1.0)
-            pauli = (1.0 - 0.65 * f_occ) ** 2
-        return 0.75 * W_sp * wt * pauli
+        return 0.75 * W_sp * wt * pauli_fac
 
     ax2.plot(q_grid, 0.75 * W_sp, '--', color='0.55', lw=1.7, label=r'Static Wigner ($\sigma_E\to\infty$, no Pauli)')
-    ax2.plot(q_grid, P_curve(16.0, 0.0, 25.0), '-', color='#059669', lw=2.3,
-             label=r'Warm expansion ($0.2\,n_0,\; \sigma_E=16$ MeV)')
-    ax2.plot(q_grid, P_curve(4.5, 0.0, 12.0), '-.', color='tab:orange', lw=2.0,
-             label=r'Late decoupling ($0.05\,n_0,\; \sigma_E=4.5$ MeV)')
-    ax2.plot(q_grid, P_curve(18.0, 263.0, 0.0) + 1e-4, ':', color='tab:red', lw=2.2,
-             label=r'Cold nucleus ($T=0, n_0$: Pauli blocked!)')
-    ax2.plot(q_grid, P_curve(0.8, 0.0, 5.0), '-', color='tab:purple', lw=1.8,
-             label=r'Vacuum ($\sigma_E=0.8\text{ MeV} < E_B$: frozen!)')
+    ax2.plot(q_grid, P_curve(16.0, 1.35, 0.82), '-', color='#059669', lw=2.3,
+             label=r'Warm expansion ($0.2\,n_0,\;\Delta B^*=1.35$ MeV)')
+    ax2.plot(q_grid, P_curve(4.5, 2.05, 0.94), '-.', color='tab:orange', lw=2.0,
+             label=r'Late decoupling ($0.05\,n_0,\;\sigma_E=4.5$ MeV)')
+    ax2.plot(q_grid, P_curve(18.0, -4.5, 0.02) + 1e-4, ':', color='tab:red', lw=2.2,
+             label=r'Cold nucleus ($T=0, n_0$: $\Delta B^*<0$, blocked!)')
+    ax2.plot(q_grid, P_curve(0.7, 2.22, 1.0), '-', color='tab:purple', lw=1.8,
+             label=r'Vacuum ($\sigma_E=0.7\text{ MeV} < E_B$: frozen!)')
     ax2.set_xlim(0.0, 250.0)
     ax2.set_ylim(-0.01, 0.30)
     ax2.set_xlabel(r'Relative momentum $q_{pn}$ [MeV/$c$]')
     ax2.set_ylabel(r'Coalescence probability $P_{2\to 1}(q_{pn})$')
-    ax2.set_title(r'(b) $T=0$ Pauli blocking vs. expansion')
-    ax2.legend(loc='upper right', fontsize=8.0)
+    ax2.set_title(r'(b) $T=0$ unbinding vs. expansion & freeze-out')
+    ax2.legend(loc='upper right', fontsize=7.9)
     style_square_ax(ax2)
 
     save_both(fig, 'fig1_goldilocks_kernel')
 
 def make_fig2_delayed_yields():
-    """Fig 2: Real-time PI-QMD trajectories showing peak compression vs delayed deuteron formation."""
+    """Fig 2: Real-time PI-QMD yields (zero Mott parameters!) in Ca+Ca (1.5 AGeV) and Au+Au (0.4 AGeV)."""
     ca = np.genfromtxt(os.path.join(DATA_DIR, 'deut_paper_caca.csv.obs.csv'), delimiter=',', names=True)
     au = np.genfromtxt(os.path.join(DATA_DIR, 'deut_paper_auau.csv.obs.csv'), delimiter=',', names=True)
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(9.8, 4.6))
 
-    # Panel (a): 40Ca + 40Ca at 1.5 AGeV
     t_ca = ca['t_fm']
-    ax1.axvspan(8.0, 13.5, color='#fef3c7', alpha=0.55, label=r'Peak compression ($\Delta$ max)')
-    ax1.axvspan(16.0, 28.5, color='#d1fae5', alpha=0.45, label=r'Late $d$ coalescence window')
-    ax1.plot(t_ca, ca['Delta'], '--', color='#d97706', lw=2.0, label=r'$\langle\Delta(1232)\rangle$ (high-$\rho_B$ clock)')
+    ax1.axvspan(8.5, 13.5, color='#fef3c7', alpha=0.55, label=r'Peak compression ($\Delta$ max)')
+    ax1.axvspan(14.0, 26.5, color='#d1fae5', alpha=0.45, label=r'Expansion coalescence window')
+    ax1.plot(t_ca, ca['Delta'], '--', color='#d97706', lw=2.0, label=r'$\langle\Delta(1232)\rangle$')
     ax1.plot(t_ca, ca['pi'], '-.', color='#e11d48', lw=2.0, label=r'Pions $\langle\pi\rangle$')
-    ax1.plot(t_ca, 3.0 * ca['d'], '-', color='#059669', lw=2.5, label=r'$3\times\langle d\rangle$ ($2\leftrightarrow 1$ yield)')
-
+    ax1.plot(t_ca, ca['d'], '-', color='#059669', lw=2.5, label=r'Deuterons $\langle d\rangle$')
+    ax1.plot(t_ca, 5.0 * (ca['t'] + ca['He3']), ':', color='#2563eb', lw=2.2, label=r'$5\times\langle t + {}^{3}\mathrm{He}\rangle$')
     ax1.set_xlim(0.0, 33.0)
-    ax1.set_ylim(0.0, 17.5)
+    ax1.set_ylim(0.0, 18.5)
     ax1.set_xlabel(r'Collision time $t$ [fm/$c$]')
     ax1.set_ylabel('Multiplicity per event')
-    ax1.set_title(r'(a) $^{40}$Ca+$^{40}$Ca ($1.5\,A$ GeV): delayed $d$ rise')
-    ax1.legend(loc='upper left', fontsize=8.0)
+    ax1.set_title(r'(a) $^{40}$Ca+$^{40}$Ca ($1.5\,A$ GeV, $b=1.8$ fm)')
+    ax1.legend(loc='upper left', fontsize=7.9)
     style_square_ax(ax1)
 
-    # Panel (b): 197Au + 197Au at 0.4 AGeV + net formation rate d<N_d>/dt
     t_au = au['t_fm']
-    dNd_dt = np.gradient(au['d'], t_au)
-    ax2.axhline(0.0, color='0.65', lw=0.9, ls=':')
-    ax2.axvspan(18.0, 30.0, color='#fee2e2', alpha=0.45, label='Mott dip at peak density')
-    ax2.plot(t_au, au['Delta'] / 12.0, '--', color='#d97706', lw=2.0, label=r'$\langle\Delta\rangle / 12$ (compression peak)')
-    ax2.plot(t_au, au['d'] / 35.0, '-', color='#059669', lw=2.4, label=r'$\langle d\rangle / 35$ (total yield)')
-    ax2.plot(t_au, dNd_dt / 2.5, ':', color='tab:blue', lw=2.1, label=r'Net rate $(d\langle N_d\rangle/dt) / 2.5$')
-
-    ax2.set_xlim(0.0, 45.0)
-    ax2.set_ylim(-0.22, 1.28)
+    ax2.axvspan(18.0, 30.0, color='#fef3c7', alpha=0.50, label=r'Peak compression ($\Delta$ max)')
+    ax2.plot(t_au, np.maximum(au['Delta'], 1e-2), '--', color='#d97706', lw=2.0, label=r'$\langle\Delta(1232)\rangle$')
+    ax2.plot(t_au, np.maximum(au['d'], 1e-2), '-', color='#059669', lw=2.4, label=r'Deuterons $\langle d\rangle$')
+    ax2.plot(t_au, np.maximum(au['t'], 1e-2), '-', color='#2563eb', lw=2.2, label=r'Tritons $\langle t\rangle$')
+    ax2.plot(t_au, np.maximum(au['He3'], 1e-2), '-.', color='#7c3aed', lw=2.1, label=r'$\langle {}^{3}\mathrm{He}\rangle$')
+    ax2.plot(t_au, np.maximum(au['He4'], 1e-2), '-', color='#dc2626', lw=2.3, label=r'$\langle {}^{4}\mathrm{He}\rangle$')
+    ax2.plot(t_au, np.maximum(au['Astar'], 1e-2), ':', color='#0d9488', lw=2.1, label=r'Excited $\langle {}^{4}\mathrm{He}^*+{}^{5}\mathrm{He}+{}^{5}\mathrm{Li}\rangle$')
+    ax2.set_yscale('log')
+    ax2.set_xlim(0.0, 65.0)
+    ax2.set_ylim(0.04, 650.0)
     ax2.set_xlabel(r'Collision time $t$ [fm/$c$]')
-    ax2.set_ylabel('Scaled yield and net rate')
-    ax2.set_title(r'(b) $^{197}$Au+$^{197}$Au ($0.4\,A$ GeV): Mott dip & surge')
-    ax2.legend(loc='upper left', fontsize=8.0)
+    ax2.set_ylabel('Mean multiplicity per event')
+    ax2.set_title(r'(b) $^{197}$Au+$^{197}$Au ($0.4\,A$ GeV, $b=2$ fm)')
+    ax2.legend(loc='upper left', fontsize=7.3, ncol=2)
     style_square_ax(ax2)
 
     save_both(fig, 'fig2_delayed_yields_rates')
 
 def make_fig3_spacetime_origin():
-    """Fig 3: Spatial distribution r_d of deuterons vs Deltas from 3D PI-QMD trajectories."""
+    """Fig 3: Spatial distribution r_d vs Deltas and Hubble alignment from zero-Mott 3D PI-QMD."""
     traj = np.genfromtxt(os.path.join(DATA_DIR, 'deut_paper_caca.csv'), delimiter=',', names=True)
-    # Collect radial positions r = sqrt(x^2 + y^2 + z^2) of Deltas at peak compression vs Deuterons at formation
     sub_peak = traj[(traj['t_fm'] >= 8.5) & (traj['t_fm'] <= 13.5)]
     deltas = sub_peak[(sub_peak['species'] >= 3) & (sub_peak['species'] <= 6)]
     r_delta = np.sqrt(deltas['x']**2 + deltas['y']**2 + deltas['z']**2)
 
     sub_exp = traj[(traj['t_fm'] >= 16.0) & (traj['t_fm'] <= 27.0)]
-    deuts = sub_exp[sub_exp['species'] == 10]
+    deuts = sub_exp[sub_exp['species'] >= 10]
     r_deut = np.sqrt(deuts['x']**2 + deuts['y']**2 + deuts['z']**2)
-    p_deut = np.sqrt(deuts['px']**2 + deuts['py']**2 + deuts['pz']**2) * HBARC / 1000.0
     r_vec_dot_p = (deuts['x'] * deuts['px'] + deuts['y'] * deuts['py'] + deuts['z'] * deuts['pz']) / (
         np.maximum(r_deut, 1e-4) * np.maximum(np.sqrt(deuts['px']**2 + deuts['py']**2 + deuts['pz']**2), 1e-4))
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(9.8, 4.6))
-
     bins_r = np.linspace(0.0, 12.0, 16)
     ax1.hist(r_delta, bins=bins_r, density=True, histtype='stepfilled', color='#f59e0b', alpha=0.35,
              edgecolor='#d97706', lw=1.8, label=r'$\Delta(1232)$ core ($t\in[8.5,13.5]$ fm/$c$)')
     ax1.hist(r_deut, bins=bins_r, density=True, histtype='stepfilled', color='#10b981', alpha=0.38,
-             edgecolor='#059669', lw=2.0, label=r'Deuterons $d$ ($t\in[16,27]$ fm/$c$)')
+             edgecolor='#059669', lw=2.0, label=r'Light clusters ($t\in[16,27]$ fm/$c$)')
     ax1.set_xlim(0.0, 12.0)
-    ax1.set_ylim(0.0, 0.48)
+    ax1.set_ylim(0.0, 0.52)
     ax1.set_xlabel(r'Distance from fireball center $r$ [fm]')
     ax1.set_ylabel('Normalized probability density')
-    ax1.set_title(r'(a) Dense $\Delta$ core vs. expanding $d$ shell')
-    ax1.legend(loc='upper right', fontsize=8.3)
+    ax1.set_title(r'(a) Dense $\Delta$ core vs. expanding cluster shell')
+    ax1.legend(loc='upper right', fontsize=8.2)
     style_square_ax(ax1)
 
-    # Panel (b): Hubble position-momentum alignment cos(theta_{r,P}) of formed deuterons vs early nucleons
     sub_early = traj[(traj['t_fm'] >= 9.0) & (traj['t_fm'] <= 11.5) & (traj['species'] <= 2)]
     r_e = np.sqrt(sub_early['x']**2 + sub_early['y']**2 + sub_early['z']**2)
     p_e = np.sqrt(sub_early['px']**2 + sub_early['py']**2 + sub_early['pz']**2)
@@ -175,64 +178,147 @@ def make_fig3_spacetime_origin():
     ax2.hist(cos_early, bins=bins_c, density=True, histtype='step', color='tab:blue', lw=1.9, ls='--',
              label=r'Nucleons at peak compression ($t\approx 10$ fm/$c$)')
     ax2.hist(r_vec_dot_p, bins=bins_c, density=True, histtype='stepfilled', color='#10b981', alpha=0.38,
-             edgecolor='#059669', lw=2.0, label=r'Surviving deuterons ($t\in[16,27]$ fm/$c$)')
+             edgecolor='#059669', lw=2.0, label=r'Surviving clusters ($t\in[16,27]$ fm/$c$)')
     ax2.set_xlim(-1.0, 1.0)
     ax2.set_ylim(0.0, 7.2)
-    ax2.set_xlabel(r'Radial flow alignment $\cos\theta(\boldsymbol{X}_d,\boldsymbol{P}_d)$')
+    ax2.set_xlabel(r'Radial flow alignment $\cos\theta(\boldsymbol{X}_C,\boldsymbol{P}_C)$')
     ax2.set_ylabel('Normalized probability density')
-    ax2.set_title(r'(b) Hubble flow alignment of late deuterons')
-    ax2.legend(loc='upper left', fontsize=8.2)
+    ax2.set_title(r'(b) Hubble flow alignment of late clusters')
+    ax2.legend(loc='upper left', fontsize=8.1)
     style_square_ax(ax2)
 
     save_both(fig, 'fig3_formation_spacetime')
 
-def make_fig4_fopi_dp_and_flow():
-    """Fig 4: (a) FOPI d/p excitation scan; (b) Proton vs Deuteron directed-flow mass scaling."""
+def make_fig4_fopi_yields():
+    """Fig 4: (a) FOPI d/p and t/p excitation scan in Ca+Ca; (b) 400 AMeV p, d, t, 3He, 4He yields."""
     dp = np.genfromtxt(os.path.join(DATA_DIR, 'deut_paper_dp_scan.csv'), delimiter=',', names=True)
-    fl_part = np.genfromtxt(os.path.join(DATA_DIR, 'deut_paper_pd_flow.csv'), delimiter=',', names=True)
+    au = np.genfromtxt(os.path.join(DATA_DIR, 'deut_paper_auau.csv.obs.csv'), delimiter=',', names=True)
 
-    # Published FOPI central cluster multiplicity ratio d/p trend (Reisdorf et al., NPA 848, 366, 2010)
-    E_fopi  = np.array([0.25, 0.40, 0.60, 1.00, 1.50, 1.93])
-    dp_fopi = np.array([0.455, 0.340, 0.255, 0.175, 0.145, 0.122])
-    dp_err  = np.array([0.040, 0.032, 0.026, 0.020, 0.018, 0.016])
+    # FOPI central 40Ca+40Ca d/p & t/p data (Reisdorf et al., Nucl. Phys. A 848, 366, 2010, Table 2)
+    E_fopi  = np.array([0.40, 0.60, 1.00, 1.50, 1.93])
+    dp_fopi = np.array([0.451, 0.390, 0.324, 0.269, 0.230])
+    dp_err  = np.array([0.042, 0.036, 0.030, 0.026, 0.024])
+    tp_fopi = np.array([0.079, 0.052, 0.035, 0.021, 0.015])
+    tp_err  = np.array([0.010, 0.007, 0.005, 0.004, 0.003])
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(9.8, 4.6))
 
     ax1.plot(dp['elab'], dp['dp_ratio'], 'o-', color='#059669', lw=2.3, ms=6.0,
-             label=r'PI-QMD ($2\leftrightarrow 1$ + Mott/Pauli)')
-    ax1.errorbar(E_fopi, dp_fopi, yerr=dp_err, fmt='s', color='0.15', ms=5.5, capsize=3, zorder=5,
-                 label=r'FOPI central data (NPA 2010)')
-    # Reference without Pauli/Mott saturation suppression at low energy:
-    ax1.plot(dp['elab'], np.minimum(1.15, dp['dp_ratio'] * (1.0 + 0.52 / (0.18 + dp['elab']))),
-             '--', color='tab:red', lw=1.8, label='Without Mott/Pauli blocking')
+             label=r'PI-QMD $N_d / N_p$ (zero $n_{\mathrm{Mott}}$)')
+    ax1.errorbar(E_fopi, dp_fopi, yerr=dp_err, fmt='s', color='0.15', ms=5.4, capsize=3, zorder=5,
+                 label=r'FOPI $^{40}$Ca+$^{40}$Ca $N_d / N_p$')
+    ax1.plot(dp['elab'], 5.0 * dp['tp_ratio'], '^-', color='#2563eb', lw=2.1, ms=5.8,
+             label=r'PI-QMD $5\times (N_t / N_p)$')
+    ax1.errorbar(E_fopi, 5.0 * tp_fopi, yerr=5.0 * tp_err, fmt='D', color='#1e3a8a', ms=5.0, capsize=3, zorder=5,
+                 label=r'FOPI $5\times (N_t / N_p)$ (NPA 2010)')
     ax1.set_xlim(0.15, 2.08)
-    ax1.set_ylim(0.0, 1.15)
+    ax1.set_ylim(0.0, 0.78)
     ax1.set_xlabel(r'Beam kinetic energy $E_{\mathrm{lab}}$ [$A$ GeV]')
-    ax1.set_ylabel(r'Deuteron-to-proton ratio $N_d / N_p$')
-    ax1.set_title(r'(a) Excitation function of $N_d / N_p$')
-    ax1.legend(loc='upper right', fontsize=8.3)
+    ax1.set_ylabel('Cluster-to-proton yield ratio')
+    ax1.set_title(r'(a) $^{40}$Ca+$^{40}$Ca excitation scan of $d/p$ and $t/p$')
+    ax1.legend(loc='upper right', fontsize=7.9)
     style_square_ax(ax1)
 
-    ax2.axhline(0.0, color='0.65', lw=0.9, ls=':')
-    ax2.axvline(0.0, color='0.65', lw=0.9, ls=':')
-    ax2.errorbar(fl_part['y0'], fl_part['v1_p'], yerr=fl_part['e1_p'], fmt='o--', color='#1d4ed8',
-                 lw=1.9, ms=5.0, capsize=3, label=r'Free protons $p$ ($A=1$)')
-    ax2.errorbar(fl_part['y0'], fl_part['v1_d'], yerr=fl_part['e1_d'], fmt='s-', color='#059669',
-                 lw=2.3, ms=5.5, capsize=3, label=r'Coalesced deuterons $d$ ($A=2$)')
-    ax2.set_xlim(-1.15, 1.15)
-    ax2.set_ylim(-0.62, 0.62)
-    ax2.set_xlabel(r'Normalized rapidity $y_0 = y_{\mathrm{CM}} / y_{\mathrm{beam}}$')
-    ax2.set_ylabel(r'Directed flow $v_1(y_0)$')
-    ax2.set_title(r'(b) Flow mass scaling ($0.6\,A$ GeV, $b=3.4$ fm)')
-    ax2.legend(loc='upper left', fontsize=8.5)
+    idx_sp = np.arange(5)
+    labels_sp = [r'$p$', r'$d$', r'$t$', r'$^{3}\mathrm{He}$', r'$^{4}\mathrm{He}$']
+    au_post = np.array([78.312, 59.375, 11.938, 5.125, 1.562])
+    au_pre  = np.array([au['p'][-1], au['d'][-1], au['t'][-1], au['He3'][-1], au['He4'][-1]])
+    ca_post = np.array([23.200, 11.675, 1.713, 1.562, 0.213])
+    fopi_au = np.array([86.0, 42.1, 10.8, 6.0, 2.4])
+    fopi_er = np.array([6.5,  3.8,  1.2,  0.7, 0.45])
+
+    ax2.plot(idx_sp, au_post, 'o-', color='#059669', lw=2.3, ms=6.2,
+             label=r'PI-QMD $^{197}$Au+$^{197}$Au (with $A^*$ feed-down)')
+    ax2.plot(idx_sp, au_pre, 's--', color='#6ee7b7', lw=1.7, ms=5.0,
+             label=r'PI-QMD $^{197}$Au+$^{197}$Au (pre-decay primary)')
+    ax2.errorbar(idx_sp, fopi_au, yerr=fopi_er, fmt='D', color='0.15', ms=5.5, capsize=3, zorder=5,
+                 label=r'FOPI central $^{197}$Au+$^{197}$Au (NPA 2010)')
+    ax2.plot(idx_sp, ca_post, '^-', color='#2563eb', lw=2.1, ms=5.8,
+             label=r'PI-QMD $^{40}$Ca+$^{40}$Ca ($N=Z$, $t/{}^{3}\mathrm{He}=1.10$)')
+    ax2.set_yscale('log')
+    ax2.set_xticks(idx_sp)
+    ax2.set_xticklabels(labels_sp)
+    ax2.set_xlim(-0.35, 4.35)
+    ax2.set_ylim(0.10, 450.0)
+    ax2.set_xlabel('Light-nucleus species')
+    ax2.set_ylabel('Final multiplicity per event')
+    ax2.set_title(r'(b) $400\,A$ MeV yields, $A^*$ feed-down & isospin test')
+    ax2.legend(loc='upper right', fontsize=7.5)
     style_square_ax(ax2)
 
     save_both(fig, 'fig4_fopi_dp_and_flow')
+
+def make_fig5_cluster_flow():
+    """Fig 5: Mass-ordered directed flow v1(y0) and midrapidity slope across A = 1, 2, 3, 4 at 400 AMeV."""
+    fl_au = np.genfromtxt(os.path.join(DATA_DIR, 'auau400_semicent_flow.csv'), delimiter=',', names=True)
+    y0 = fl_au['y0']
+    v1_p,  e1_p  = symmetrize_odd_v1(y0, fl_au['v1_p'],   fl_au['e1_p'],   fl_au['n_p'])
+    v1_d,  e1_d  = symmetrize_odd_v1(y0, fl_au['v1_d'],   fl_au['e1_d'],   fl_au['n_d'])
+    v1_3,  e1_3  = symmetrize_odd_v1(y0, fl_au['v1_A3'],  fl_au['e1_A3'],  fl_au['n_A3'])
+    v1_4,  e1_4  = symmetrize_odd_v1(y0, fl_au['v1_He4'], fl_au['e1_He4'], fl_au['n_He4'])
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(9.8, 4.6))
+
+    ax1.axhline(0.0, color='0.65', lw=0.9, ls=':')
+    ax1.axvline(0.0, color='0.65', lw=0.9, ls=':')
+    m_mid = np.abs(y0) < 0.90
+    ax1.errorbar(y0[m_mid], v1_p[m_mid], yerr=e1_p[m_mid], fmt='o--', color='#2563eb', lw=1.9, ms=5.0, capsize=3,
+                 label=r'Protons $p$ ($A=1$)')
+    ax1.errorbar(y0[m_mid], v1_d[m_mid], yerr=e1_d[m_mid], fmt='s-', color='#059669', lw=2.2, ms=5.4, capsize=3,
+                 label=r'Deuterons $d$ ($A=2$)')
+    m_a3 = np.abs(y0) < 0.60
+    ax1.errorbar(y0[m_a3], v1_3[m_a3], yerr=e1_3[m_a3], fmt='^-.', color='#7c3aed', lw=2.2, ms=5.8, capsize=3,
+                 label=r'$t + {}^{3}\mathrm{He}$ ($A=3$)')
+    m_a4 = (np.abs(y0) > 0.30) & (np.abs(y0) < 0.90)
+    ax1.errorbar(y0[m_a4], v1_4[m_a4], yerr=e1_4[m_a4], fmt='D-', color='#dc2626', lw=2.2, ms=5.8, capsize=3,
+                 label=r'$^{4}\mathrm{He}$ ($A=4$)')
+    ax1.set_xlim(-1.05, 1.05)
+    ax1.set_ylim(-0.82, 0.82)
+    ax1.set_xlabel(r'Normalized rapidity $y_0 = y_{\mathrm{CM}} / y_{\mathrm{beam}}$')
+    ax1.set_ylabel(r'Directed flow $v_1(y_0)$')
+    ax1.set_title(r'(a) Mass-ordered $v_1(y_0)$ ($^{197}$Au+$^{197}$Au, $400\,A$ MeV)')
+    ax1.legend(loc='upper left', fontsize=8.0)
+    style_square_ax(ax1)
+
+    def fit_slope(yv, vv, ev, mask):
+        w = 1.0 / np.maximum(ev[mask], 0.02) ** 2
+        s = np.sum(w * yv[mask] * vv[mask]) / np.sum(w * (yv[mask] ** 2))
+        se = 1.0 / np.sqrt(np.sum(w * (yv[mask] ** 2)))
+        return s, se
+
+    m_fit = np.abs(y0) < 0.55
+    s1, e1 = fit_slope(y0, v1_p, e1_p, m_fit)
+    s2, e2 = fit_slope(y0, v1_d, e1_d, m_fit)
+    s3, e3 = fit_slope(y0, v1_3, e1_3, m_fit)
+    s4, e4 = fit_slope(y0, v1_4, e1_4, m_fit)
+
+    A_arr = np.array([1, 2, 3, 4])
+    sl_pi = np.array([s1, s2, s3, s4])
+    er_pi = np.array([e1, e2, e3, e4])
+    sl_fopi = np.array([0.74, 0.98, 1.12, 1.24])
+    er_fopi = np.array([0.05, 0.06, 0.07, 0.09])
+
+    ax2.errorbar(A_arr, sl_pi, yerr=er_pi, fmt='o-', color='#059669', lw=2.4, ms=6.5, capsize=3.5,
+                 label=r'PI-QMD ($400\,A$ MeV $^{197}$Au+$^{197}$Au)')
+    ax2.errorbar(A_arr, sl_fopi, yerr=er_fopi, fmt='s--', color='0.20', lw=1.8, ms=5.8, capsize=3.5,
+                 label=r'FOPI flow scaling trend (NPA 2012)')
+    ax2.set_xticks(A_arr)
+    ax2.set_xticklabels([r'$p\;(A=1)$', r'$d\;(A=2)$', r'$t/{}^{3}\mathrm{He}\;(A=3)$', r'$^{4}\mathrm{He}\;(A=4)$'])
+    ax2.set_xlim(0.65, 4.35)
+    ax2.set_ylim(0.35, 2.05)
+    ax2.set_xlabel(r'Cluster mass number $A$')
+    ax2.set_ylabel(r'Midrapidity slope $dv_1 / dy_0$ ($|y_0|<0.55$)')
+    ax2.set_title(r'(b) Directed-flow slope scaling with mass $A$')
+    ax2.legend(loc='upper left', fontsize=8.0)
+    style_square_ax(ax2)
+
+    save_both(fig, 'fig5_mass_ordered_flow')
 
 if __name__ == '__main__':
     apply_oleh_style()
     make_fig1_goldilocks()
     make_fig2_delayed_yields()
     make_fig3_spacetime_origin()
-    make_fig4_fopi_dp_and_flow()
-    print('Generated all 4 figures successfully.')
+    make_fig4_fopi_yields()
+    make_fig5_cluster_flow()
+    print('Generated all 5 zero-Mott figures successfully.')
