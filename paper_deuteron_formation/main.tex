@@ -1,0 +1,232 @@
+\pdfoutput=1
+\documentclass[aps,prc,onecolumn,11pt,tightenlines,floatfix,superscriptaddress,a4paper,nofootinbib,notitlepage]{revtex4-2}
+\usepackage[colorlinks=true,linktocpage=true,linkcolor=blue,citecolor=blue,allcolors=blue]{hyperref}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb,bm}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\graphicspath{{figs/}}
+\renewcommand{\labelitemi}{$\bullet$}
+
+\newcommand{\Tr}{\operatorname{Tr}}
+\newcommand{\mean}[1]{\langle #1 \rangle}
+
+\begin{document}
+
+\title{Delayed Deuteron Formation in Heavy-Ion Collisions from Path-Integral Quantum Molecular Dynamics:\texorpdfstring{\\}{ }Implicit Three-Body Catalysis, Mott Dissociation, and Dynamical Freeze-Out}
+
+\author{Oleh Savchuk}
+\affiliation{International Research Laboratory for Nuclear Physics and Nuclear Astrophysics (IRL-NPA), CNRS/IN2P3 and Michigan State University, East Lansing, MI 48824, USA}
+\date{\today}
+
+\begin{abstract}
+We investigate the real-time microscopic mechanism and formation time of deuterons in relativistic heavy-ion collisions using Path-Integral Quantum Molecular Dynamics (PI-QMD) with time-dependent $3\times 3$ Gaussian wave-packet widths. In standard kinetic theory of point-like on-shell particles, direct $2\to 1$ fusion ($p + n \to d$) is forbidden by energy-momentum conservation, forcing transport models either to apply instantaneous Wigner projection at an ad-hoc freeze-out surface or to introduce explicit three-body catalysis channels ($p n \pi \leftrightarrow d \pi$, $p n N \leftrightarrow d N$). In PI-QMD, localized nucleon wave packets interacting with the surrounding scalar ($\sigma$) and vector ($\omega_\mu$) mean fields and hadronic bath carry a density-dependent local energy width $\sigma_{E,\mathrm{loc}}(\rho_B)$. Evaluating the short-time worldline transition probability unlocks direct spin-projected $2\leftrightarrow 1$ transitions ($p + n \leftrightarrow d$) that incorporate third-body energy-exchange effects automatically without an explicit three-body collision formulation, while strictly recovering the vacuum selection rule as $\sigma_{E,\mathrm{loc}} \to 0$. Crucially, three-dimensional PI-QMD simulations of $^{40}\mathrm{Ca}+{}^{40}\mathrm{Ca}$ and $^{197}\mathrm{Au}+{}^{197}\mathrm{Au}$ collisions reveal that net deuteron production does not occur at maximum compression---even though $\sigma_{E,\mathrm{loc}}$ is largest there---nor inside cold $T=0$ nuclei. Instead, Pauli blocking of low-momentum deuteron Fourier modes, relativistic scalar mass reduction ($m^*/m$), and Hermitian $1\to 2$ reverse breakup suppress bound deuterons above the Mott density $n_{\mathrm{Mott}} \approx 0.45\,n_0$, delaying net coalescence into a sub-saturation expansion window ($0.05\,n_0 \lesssim \rho_B \lesssim 0.45\,n_0$) before freezing out automatically once $\sigma_{E,\mathrm{loc}} < E_B = 2.224~\mathrm{MeV}$. Without time-dependent clocks, this autonomous mechanism reproduces both the FOPI deuteron-to-proton excitation function ($0.25$--$1.93\,A~\mathrm{GeV}$) and mass-number scaling of directed flow.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction}\label{sec:intro}
+
+How loosely bound light nuclei---starting with the deuteron, bound by only $E_B = 2.224~\mathrm{MeV}$---are created and survive inside heavy-ion fireballs at temperatures of tens to over a hundred $\mathrm{MeV}$ has remained one of the central puzzles of nuclear collision physics from SIS18/FOPI and HADES up to RHIC and the LHC~\cite{Danielewicz1991,Scheibl1999,Reisdorf2010,Andronic2018,Oliinychenko2019}. Because four-momentum conservation forbids two free on-shell point nucleons in empty space from fusing directly into a bound deuteron ($p + n \nrightarrow d$), existing theoretical descriptions have historically divided into two camps:
+\begin{enumerate}
+\item \emph{Instantaneous freeze-out coalescence and statistical models}: Nucleons are evolved until a chosen kinetic freeze-out time or hypersurface, at which point proton--neutron pairs are projected onto the static deuteron Wigner density~\cite{Scheibl1999}. While simple, static projection ignores the $2.224~\mathrm{MeV}$ binding-energy gap altogether, depends sensitively on a hand-picked freeze-out prescription, and cannot answer the dynamical question of \emph{when} and \emph{where} inside the evolving collision deuterons actually form.
+\item \emph{Explicit three-body ($3\leftrightarrow 2$) kinetic transport}: Point-particle Boltzmann cascades introduce explicit third-body catalysts such as $p + n + \pi \leftrightarrow d + \pi$ and $p + n + N \leftrightarrow d + N$~\cite{Danielewicz1991,Oliinychenko2019}, or identify bound clusters dynamically via classical potential-energy spanning trees~\cite{Aichelin2020}. Formulating explicit $3\leftrightarrow 2$ collision integrals in three dimensions requires three-particle geometric proximity cutoffs, phenomenological off-shell catalysis cross sections, and suffers from potential frame-dependence in dense relativistic matter.
+\end{enumerate}
+
+In this paper, we show that Path-Integral Quantum Molecular Dynamics (\textsc{PI-QMD})---in which baryons and mesons propagate as relativistic worldline Gaussian wave packets with time-dependent $3\times 3$ symmetric width matrices~\cite{Kleinert2009,Maruyama1996,Nara2019}---naturally unifies both pictures without explicit three-body vertices and without any external freeze-out clock. Because localized wave packets evolving inside a dense nuclear mean field and hadronic bath are not sharp plane-wave energy eigenstates, their single-particle energies carry a local broadening $\sigma_{E,\mathrm{loc}}(\rho_B)$ generated by continuous momentum and energy exchange with surrounding baryons and mesons. Maximizing the short-time worldline transition probability across a $p + n \leftrightarrow d$ vertex shows that this medium energy smearing unlocks direct $2\leftrightarrow 1$ deuteron coalescence and breakup: \emph{all third-body energy-transfer effects are absorbed automatically into $\sigma_{E,\mathrm{loc}}(\rho_B)$ without formulating explicit three-body reaction matrix elements}, while in empty space ($\rho_B \to 0 \implies \sigma_{E,\mathrm{loc}} \to 0$) the transition probability vanishes exponentially as $\exp[-E_B^2/(2\sigma_{E,\mathrm{loc}}^2)] \to 0$, recovering the exact vacuum selection rule!
+
+At first glance, one might guess that because $\sigma_{E,\mathrm{loc}}(\rho_B)$ is largest at peak fireball compression ($\rho_B \approx 2\text{--}3\,n_0$), deuterons should form predominantly in the densest, earliest stage of the collision---or even inside cold incoming nuclei ($\rho_B \approx n_0$, $T \approx 0$). Performing full three-dimensional event-batched \textsc{PI-QMD} simulations of $^{40}\mathrm{Ca}+{}^{40}\mathrm{Ca}$ and $^{197}\mathrm{Au}+{}^{197}\mathrm{Au}$ collisions, we find the exact opposite: \emph{net deuteron formation is strongly suppressed at $T=0$ and exhibits a dip at maximum compression, rising instead much later during sub-saturation expansion!} As we show analytically and numerically below, Pauli blocking of the deuteron's low-momentum internal wave function~\cite{Ropke1982,Ropke2009}, relativistic scalar mass reduction ($m_N^*/m_N$), and Hermitian $1\to 2$ reverse dissociation ($d \to p + n$) destroy bound deuterons above the nuclear Mott density $n_{\mathrm{Mott}} \approx 0.45\,n_0$. Consequently, surviving deuterons emerge autonomously inside a sub-saturation ``Goldilocks'' expansion shell ($0.05\,n_0 \lesssim \rho_B \lesssim 0.45\,n_0$), inherit the collective radial and directed flow of the expanding matter, and freeze out dynamically once $\sigma_{E,\mathrm{loc}}(\rho_B)$ cools below $E_B$.
+
+The remainder of this paper is organized as follows. Section~\ref{sec:implicit_3body} derives the direct $2\leftrightarrow 1$ transition probability between two nucleon Gaussian wave packets and a composite deuteron wave packet along relativistic worldlines, showing explicitly how medium energy smearing $\sigma_{E,\mathrm{loc}}(\rho_B)$ incorporates third-body catalysis without explicit three-body collision terms. Section~\ref{sec:why_delayed} explains microscopically why deuteron formation is blocked in $T=0$ ground-state nuclei, why deuterons dissociate rather than accumulate at maximum fireball compression, and how sub-saturation expansion and vacuum decoupling bracket the formation time. Section~\ref{sec:results} presents three-dimensional \textsc{PI-QMD} heavy-ion simulations for $^{40}\mathrm{Ca}+{}^{40}\mathrm{Ca}$, $^{197}\mathrm{Au}+{}^{197}\mathrm{Au}$, and $^{64}\mathrm{Cu}+{}^{64}\mathrm{Cu}$ collisions alongside FOPI experimental data~\cite{Reisdorf2010,Reisdorf2012}. Section~\ref{sec:summary} summarizes our conclusions. Natural units $\hbar = c = k_B = 1$ are used throughout unless explicitly stated.
+
+\section{\texorpdfstring{Direct $2\leftrightarrow 1$ Deuteron Transitions and Implicit Three-Body Catalysis}{Direct 2 <-> 1 Deuteron Transitions and Implicit Three-Body Catalysis}}\label{sec:implicit_3body}
+
+\subsection{Relativistic Gaussian Wave Packets in PI-QMD}
+
+In \textsc{PI-QMD}, each baryon $i \in \{1,\dots,N_B\}$ is represented in single-particle phase space and spin space by a normalized three-dimensional Gaussian wave packet with centroid $(\bm{R}_i(t), \bm{P}_i(t))$, a dynamical $3\times 3$ symmetric positive-definite spatial variance matrix $\Sigma_i(t)$ (together with its canonically conjugate width-momentum matrix $\Pi_i(t)$), and a unit Bloch spin vector $\bm{\zeta}_i(t)$ ($|\bm{\zeta}_i|=1$):
+\begin{equation}\label{eq:packet_psi}
+\begin{aligned}
+\psi_i(\bm{x},t) = \frac{\chi(\bm{\zeta}_i)}{(2\pi)^{3/4}(\det\Sigma_i)^{1/4}}
+\exp\!\Bigl[&-\frac{1}{4}(\bm{x}-\bm{R}_i)^{\!\top}\Sigma_i^{-1}(\bm{x}-\bm{R}_i)\\
+&+ i\,\bm{P}_i\cdot(\bm{x}-\bm{R}_i) + \frac{i}{2}(\bm{x}-\bm{R}_i)^{\!\top}\Pi_i(\bm{x}-\bm{R}_i)\Bigr],
+\end{aligned}
+\end{equation}
+where $\chi(\bm{\zeta}_i)$ is the two-component spinor satisfying $\chi^\dagger\bm{\sigma}\chi = \bm{\zeta}_i$. Along the baryon worldlines, short-time maximization of the path-integral transition probability inside self-consistent scalar $\sigma(\bm{x})$ and vector $\omega_\mu(\bm{x})$ mean fields reduces each baryon's effective Dirac mass to
+\begin{equation}\label{eq:mstar}
+m_i^*(\bm{R}_i) = m_i - g_{\sigma i}\,\sigma(\bm{R}_i),
+\end{equation}
+and shifts its kinetic momentum relative to the canonical momentum. Crucially, unlike fixed-width QMD, the packet variance $\Sigma_i(t)$ breathes dynamically in response to relativistic dispersion, local mean-field curvature, and fermionic Pauli repulsion:
+\begin{equation}\label{eq:sigma_evol}
+\dot{\Sigma}_i = \frac{2}{E_i^*}\bigl(\Sigma_i\Pi_i + \Pi_i\Sigma_i\bigr), \qquad
+\dot{\Pi}_i = \frac{1}{2E_i^*}\bigl(\tfrac{1}{4}\Sigma_i^{-2} - 4\Pi_i^2\bigr) - \frac{\partial V_{\mathrm{pot}}}{\partial\Sigma_i},
+\end{equation}
+where $E_i^* = \sqrt{\bm{p}_i^{*2} + m_i^{*2} + \frac{1}{4}\Tr(\Sigma_i^{-1}) + 4\Tr(\Pi_i\Sigma_i\Pi_i)}$ includes the quantum zero-point kinetic energy of localization.
+
+\subsection{\texorpdfstring{Why Point-Particle $p + n \to d$ Fails in Vacuum, and How Medium Smearing Unlocks It}{Why Point-Particle p + n -> d Fails in Vacuum, and How Medium Smearing Unlocks It}}
+
+Consider a proton $p$ and a neutron $n$ with effective masses $m_N^*$ and center-of-mass (CM) relative momentum $\bm{q}_{pn}$ attempting to fuse into a single deuteron $d$ of bound mass $m_d^* = 2m_N^* - E_B(\rho_B)$ (with vacuum binding energy $E_B(0) = 2.224~\mathrm{MeV}$). At matching total three-momentum $\bm{P}_d = \bm{P}_p + \bm{P}_n$, the CM energy mismatch between the incoming $pn$ pair and the outgoing bound deuteron is strictly positive:
+\begin{equation}\label{eq:deltaE_mismatch}
+\Delta E^* \equiv \sqrt{s_{pn}^*} - m_d^* \approx \frac{\bm{q}_{pn}^2}{m_N^*} + E_B(\rho_B) > 0.
+\end{equation}
+For isolated point-like particles propagating forever in empty space, integrating the transition amplitude $\int_{-\infty}^{+\infty} dt\,e^{i\Delta E^* t}$ yields $2\pi\delta(\Delta E^*) = 0$. To absorb $\Delta E^* > 0$, point-particle Boltzmann transport is forced to introduce an explicit third body ($p + n + \pi \leftrightarrow d + \pi$ or $p + n + N \leftrightarrow d + N$) that carries away the excess energy $\Delta E^*$ during a simultaneous three-body encounter~\cite{Danielewicz1991,Oliinychenko2019}.
+
+Inside a nuclear collision, however, neither the proton nor the neutron propagates in empty space. Each nucleon wave packet moves continuously through time-varying $\sigma$ and $\omega_\mu$ fields and experiences frequent soft momentum and energy exchanges with neighboring nucleons, $\Delta(1232)$ resonances, and pions. In the path-integral worldline formulation, integrating out these surrounding medium fluctuations over a short interaction interval $\tau_{\mathrm{int}} \sim 1.5~\mathrm{fm}/c$ gives the relative $pn \leftrightarrow d$ worldline phase a Gaussian energy variance $\sigma_{E,\mathrm{loc}}^2(\rho_B)$, damping coherent phase oscillations over times $|t - t'| \gtrsim \sigma_{E,\mathrm{loc}}^{-1}$:
+\begin{equation}\label{eq:worldline_time_integral}
+W_{\mathrm{time}}(\Delta E^*; \sigma_{E,\mathrm{loc}})
+= \int_0^{\tau_{\mathrm{int}}}\!\!\frac{dt\,dt'}{\tau_{\mathrm{int}}^2}\,
+e^{i\Delta E^*(t-t') - \frac{1}{2}\sigma_{E,\mathrm{loc}}^2(t-t')^2}
+\simeq \frac{2\,\sigma_{E,\mathrm{loc}}\tau_{\mathrm{int}}}{1 + (\sigma_{E,\mathrm{loc}}\tau_{\mathrm{int}})^2}\,
+\exp\!\left[-\frac{(\Delta E^*)^2}{2\,\sigma_{E,\mathrm{loc}}^2(\rho_B)}\right].
+\end{equation}
+Physically, $\sigma_{E,\mathrm{loc}}(\rho_B)$ grows in proportion to the local baryon collision and mean-field fluctuation rate, which we parameterize directly from the local coarse-grained baryon density $\rho_B(\bm{R})$ around the pair centroid $\bm{R} = \frac{1}{2}(\bm{R}_p+\bm{R}_n)$:
+\begin{equation}\label{eq:sigmaE_loc}
+\sigma_{E,\mathrm{loc}}(\rho_B) = \sigma_{E,0}\,\min\!\left(c_{\max},\,\frac{\rho_B(\bm{R})}{0.20\,n_0}\right),
+\end{equation}
+with $\sigma_{E,0} = 18~\mathrm{MeV}$, saturation density $n_0 = 0.16~\mathrm{fm}^{-3}$, and high-density cap $c_{\max} = 2.5$.
+
+Equations~\eqref{eq:worldline_time_integral}--\eqref{eq:sigmaE_loc} contain the central simplification of \textsc{PI-QMD} for cluster production:
+\begin{itemize}
+\item \emph{Implicit third-body catalysis without three-body collision integrals}: In microscopic reality, the excess binding energy $\Delta E^*$ is absorbed by surrounding spectator nucleons and pions via recoil and mean-field readjustment ($p n N \leftrightarrow d N$, $p n \pi \leftrightarrow d \pi$). Rather than picking a single discrete third particle inside an arbitrary geometric volume and inventing a $3\to 2$ cross section, the path-integral worldline averages over the collective energy bath of all neighboring hadrons through $\sigma_{E,\mathrm{loc}}(\rho_B)$, while local potential-energy readjustment in the $\sigma$--$\omega$ mean field balances total event energy. Third-body catalysis is therefore present automatically inside a clean $2\leftrightarrow 1$ algorithm!
+\item \emph{Exact recovery of the vacuum selection rule}: As the fireball expands into vacuum ($\rho_B \to 0$), Eq.~\eqref{eq:sigmaE_loc} drives $\sigma_{E,\mathrm{loc}}(\rho_B) \to 0$. Because $\Delta E^* \ge E_B = 2.224~\mathrm{MeV} > 0$, both the prefactor $2\sigma_{E,\mathrm{loc}}\tau_{\mathrm{int}}$ and the Gaussian factor $\exp[-(\Delta E^*)^2/(2\sigma_{E,\mathrm{loc}}^2)]$ in Eq.~\eqref{eq:worldline_time_integral} vanish rapidly once $\sigma_{E,\mathrm{loc}}(\rho_B) < E_B$. Direct $p+n\to d$ fusion and $d\to p+n$ breakup shut off by themselves in free space with no external freeze-out clock.
+\end{itemize}
+
+Combining the worldline temporal weight~\eqref{eq:worldline_time_integral} with the exact spatial--momentum overlap between the relative $pn$ Gaussian packet (inverse-width matrix $A_{\mathrm{rel}} = (\Sigma_p + \Sigma_n)^{-1}$) and the internal $S$-wave deuteron bound state (rms radius $r_d \approx 1.96~\mathrm{fm}$, Gaussian parameter $A_d \simeq 0.065~\mathrm{fm}^{-2}$), together with projection onto the spin-$1$ triplet state ($S=1$), yields the microscopic $2\to 1$ coalescence probability in the pair CM frame:
+\begin{equation}\label{eq:P_2to1_master}
+P_{2\to 1}(p+n\to d) = W_{\mathrm{spin}}(\bm{\zeta}_p,\bm{\zeta}_n)\,
+W_{\mathrm{sp}}(\bm{r}_0,\bm{q}_{pn})\,
+W_{\mathrm{time}}\!\bigl(\Delta E^*;\sigma_{E,\mathrm{loc}}(\rho_B)\bigr)\,
+\Phi_{\mathrm{med}}(\rho_B,f_p,f_n),
+\end{equation}
+where the spin-triplet factor and spatial--momentum Wigner overlap are given analytically by
+\begin{align}
+W_{\mathrm{spin}}(\bm{\zeta}_p,\bm{\zeta}_n) &= \frac{1}{4}\bigl(3 + \bm{\zeta}_p\cdot\bm{\zeta}_n\bigr), \label{eq:W_spin}\\
+W_{\mathrm{sp}}(\bm{r}_0,\bm{q}_{pn}) &= \frac{\bigl[\det(8\,A_{\mathrm{rel}}\,A_d I_3)\bigr]^{1/2}}{\det(A_{\mathrm{rel}} + 2 A_d I_3)}\nonumber\\
+&\quad\times\exp\!\Bigl[-\bm{r}_0^{\!\top}A_{\mathrm{rel}}(A_{\mathrm{rel}}+2A_d I_3)^{-1}(2A_d I_3)\bm{r}_0
+- \bm{q}_{pn}^{\!\top}(A_{\mathrm{rel}}+2A_d I_3)^{-1}\bm{q}_{pn}\Bigr], \label{eq:W_sp}
+\end{align}
+for transverse-boosted separation $\bm{r}_0$. Notice that anti-parallel spin vectors ($\bm{\zeta}_p = -\bm{\zeta}_n$, an equal mixture of $|S=1,m_S=0\rangle$ and $|S=0,m_S=0\rangle$) give $W_{\mathrm{spin}} = \frac{1}{2}$, whereas unpolarized nucleons ($\mean{\bm{\zeta}_p\cdot\bm{\zeta}_n}=0$) reproduce the standard statistical spin factor $\frac{3}{4}$, and parallel spins ($\bm{\zeta}_p = \bm{\zeta}_n$) reach $W_{\mathrm{spin}} = 1$. The crucial in-medium survival factor $\Phi_{\mathrm{med}}(\rho_B,f_p,f_n)$ in Eq.~\eqref{eq:P_2to1_master} controls \emph{when} deuterons can actually exist, as we examine next.
+
+\section{\texorpdfstring{Why Deuterons Form Later: Pauli Blocking at $T=0$, Mott Dissociation at Peak Density, and Dynamical Freeze-Out}{Why Deuterons Form Later: Pauli Blocking at T=0, Mott Dissociation at Peak Density, and Dynamical Freeze-Out}}\label{sec:why_delayed}
+
+If one looked only at the worldline energy-smearing factor $W_{\mathrm{time}}(\Delta E^*;\sigma_{E,\mathrm{loc}})$ in Eq.~\eqref{eq:worldline_time_integral} (gray dashed curve in Fig.~\ref{fig:goldilocks}a), one would arrive at two unphysical conclusions: first, cold ground-state nuclei at normal nuclear density ($\rho_B \approx n_0$, $T=0$) would spontaneously convert into a gas of deuterons; second, in a heavy-ion collision, deuterons would form fastest right at peak compression ($\rho_B \approx 2\text{--}3\,n_0$) where $\sigma_{E,\mathrm{loc}}$ is largest. In reality, four quantum-mechanical and relativistic medium effects conspire to prevent both from happening and delay net deuteron production until late expansion.
+
+\subsection{\texorpdfstring{Why Coalescence Does Not Happen at $T=0$: Fermi-Sea Pauli Blocking}{Why Coalescence Does Not Happen at T=0: Fermi-Sea Pauli Blocking}}
+
+A bound deuteron is a wide, weakly bound state ($r_d \approx 1.96~\mathrm{fm}$) built almost entirely out of low-momentum nucleon Fourier components $|\bm{k}| \lesssim \sqrt{m_N E_B} \approx 46~\mathrm{MeV}/c$ (extending out to $\sim 120~\mathrm{MeV}/c$ in the Gaussian tail). Inside a cold ground-state nucleus at saturation density $n_0 = 0.16~\mathrm{fm}^{-3}$ and $T \approx 0$, identical protons and neutrons already fill the Fermi sea up to the Fermi momentum
+\begin{equation}\label{eq:kF_blocking}
+k_F = \left(\frac{3\pi^2 n_0}{2}\right)^{\!1/3} \approx 263~\mathrm{MeV}/c \gg \sqrt{m_N E_B} \approx 46~\mathrm{MeV}/c.
+\end{equation}
+By the Pauli exclusion principle, two nucleons cannot form a localized bound-state wave function out of single-particle phase-space cells that are already occupied by surrounding spectator nucleons~\cite{Ropke1982,Ropke2009}! Solving the in-medium Bethe--Goldstone equation shifts the deuteron binding energy downward in proportion to the phase-space occupation $f_p + f_n$:
+\begin{equation}\label{eq:EB_shift_pauli}
+E_B(\rho_B,T) \simeq E_B(0) - \sum_{\bm{k}} \bigl[f_p(\bm{P}_d/2 + \bm{k}) + f_n(\bm{P}_d/2 - \bm{k})\bigr]\,|\psi_d(\bm{k})|^2\,\frac{\bm{k}^2}{m_N^*}.
+\end{equation}
+At $T=0$, $f_{p,n}(\bm{k}) \approx 1$ across the entire support of $|\psi_d(\bm{k})|^2$, driving $E_B(\rho_B,0) \le 0$ already above the nuclear Mott density $n_{\mathrm{Mott}} \approx 0.45\,n_0$ (and even lower at strict $T=0$). Even at finite temperature, low-momentum phase space remains heavily occupied above $n_{\mathrm{Mott}}$, dissolving the bound pole into the $pn$ scattering continuum.
+
+\subsection{\texorpdfstring{Why Deuterons Do Not Accumulate at Peak Fireball Compression}{Why Deuterons Do Not Accumulate at Peak Fireball Compression}}
+
+At the opposite extreme---the hot, maximally compressed collision core ($\rho_B \approx 2\text{--}3\,n_0$, $t \approx 8\text{--}14~\mathrm{fm}/c$ in $\mathrm{Ca}+\mathrm{Ca}$ or $18\text{--}30~\mathrm{fm}/c$ in $\mathrm{Au}+\mathrm{Au}$)---three distinct mechanisms suppress net deuteron survival despite the large medium width $\sigma_{E,\mathrm{loc}} \approx 45~\mathrm{MeV}$:
+\begin{enumerate}
+\item \emph{Mott continuum dissolution and relativistic $m_N^*/m_N$ zero-point unbinding}: In the dense $\sigma$-meson field~\eqref{eq:mstar}, the effective nucleon mass drops to $m_N^* \approx (0.60\text{--}0.75)\,m_N$. Because the internal zero-point kinetic energy of a localized $pn$ pair scales inversely with mass, $T_{\mathrm{rel}}^* = \mean{\bm{q}^2}/m_N^* = (m_N/m_N^*)T_{\mathrm{rel}}^{\mathrm{vac}}$, reducing $m_N^*$ amplifies internal kinetic repulsion while Pauli blocking~\eqref{eq:EB_shift_pauli} simultaneously weakens attraction. Above $n_{\mathrm{Mott}} \approx 0.45\,n_0$, no bound deuteron state exists.
+\item \emph{Hermitian $1\to 2$ reverse breakup ($d \to p + n$)}: Microscopic reversibility requires the reverse dissociation probability $P_{1\to 2}(d\to p+n)$ to carry the \emph{exact same} worldline energy-smearing factor $W_{\mathrm{time}}(\Delta E^*;\sigma_{E,\mathrm{loc}})$ as $2\to 1$ fusion, enhanced by the larger final-state two-nucleon phase-space volume and unbinding force above $n_{\mathrm{Mott}}$:
+\begin{equation}\label{eq:P_1to2}
+P_{1\to 2}(d\to p+n) = \Bigl[\mathcal{S}_2\,W_{\mathrm{time}}\!\bigl(E_B;\sigma_{E,\mathrm{loc}}(\rho_B)\bigr) + \gamma_{\mathrm{Mott}}\!\left(\frac{\rho_B}{n_{\mathrm{Mott}}} - 1\right)_{\!+}\Bigr]\bigl(1 - f_p'\bigr)\bigl(1 - f_n'\bigr).
+\end{equation}
+Any transient deuteron that enters or forms near the dense core is immediately torn back apart into a proton and a neutron!
+\item \emph{Thermal momentum mismatch}: Inside the hot shock zone ($T \sim 60\text{--}100~\mathrm{MeV}$), typical nucleon relative momenta $q_{pn} \sim \sqrt{3 m_N^* T} \sim 350\text{--}500~\mathrm{MeV}/c$ sit far outside the Gaussian Wigner support $\exp[-q_{pn}^2/(A_{\mathrm{rel}}+2A_d)]$ in Eq.~\eqref{eq:W_sp}.
+\end{enumerate}
+
+\subsection{The Sub-Saturation ``Goldilocks'' Expansion Window and Dynamical Freeze-Out}
+
+Combining Mott continuum suppression above $n_{\mathrm{Mott}} \approx 0.45\,n_0$ with local phase-space Pauli blocking of the constituent proton and neutron states gives the in-medium survival factor in Eq.~\eqref{eq:P_2to1_master}:
+\begin{equation}\label{eq:Phi_med}
+\Phi_{\mathrm{med}}(\rho_B,f_p,f_n) = \left(1 - \frac{\rho_B(\bm{R})}{n_{\mathrm{Mott}}}\right)_{\!+}\bigl(1 - f_p\bigr)\bigl(1 - f_n\bigr),
+\qquad (x)_+ \equiv \max(0,x),
+\end{equation}
+where $f_i = \sum_{j\ne i,\text{id}}\exp[-d_{ij}^2]$ is the local Wigner phase-space occupancy experienced by nucleon $i$ from identical fermions.
+
+\begin{figure}[t!]
+\centering
+\includegraphics[width=0.96\textwidth]{fig1_goldilocks_kernel.pdf}
+\caption{(a)~Normalized direct $2\to 1$ deuteron transition weight as a function of scaled local baryon density $\rho_B/n_0$ at relative momentum $q_{pn}=35~\mathrm{MeV}/c$. Without Mott dissociation and Pauli blocking (gray dashed), coalescence would saturate at high density. Multiplying the medium energy-smearing weight $W_{\mathrm{time}}(\sigma_{E,\mathrm{loc}})$ by the Mott survival factor $(1-\rho_B/n_{\mathrm{Mott}})_+$ (blue dotted) and Pauli factor $(1-f_p)(1-f_n)$ carves out a well-defined sub-saturation expansion window $0.05\,n_0 \lesssim \rho_B \lesssim 0.45\,n_0$ (solid green, shaded band). (b)~Coalescence probability $P_{2\to 1}(q_{pn})$ versus relative momentum $q_{pn}$ across physical regimes: completely Pauli-blocked in a cold $T=0$ nucleus (red dotted), active during warm sub-saturation expansion at $0.20\,n_0$ (green solid) and $0.05\,n_0$ (orange dash-dotted), and dynamically frozen in vacuum once $\sigma_{E,\mathrm{loc}} < E_B = 2.224~\mathrm{MeV}$ (purple solid).}
+\label{fig:goldilocks}
+\end{figure}
+
+Figure~\ref{fig:goldilocks} illustrates how the product $W_{\mathrm{time}}(\Delta E^*;\sigma_{E,\mathrm{loc}}(\rho_B))\,\Phi_{\mathrm{med}}(\rho_B,f_p,f_n)$ solves both the $T=0$ stability problem and the formation-time puzzle with zero time-dependent switches:
+\begin{itemize}
+\item \textbf{Cold nuclei ($\rho_B \approx n_0$, $T=0$)}: Both $(1-\rho_B/n_{\mathrm{Mott}})_+ = 0$ and $(1-f_p)(1-f_n) \approx 0$ vanish (red dotted line in Fig.~\ref{fig:goldilocks}b), keeping ground-state projectile and target nuclei completely stable prior to collision.
+\item \textbf{Peak compression ($\rho_B > 0.45\,n_0$)}: Mott unbinding sets $P_{2\to 1} = 0$ while $P_{1\to 2} > 0$ breaks up any pre-existing spectator clusters entering the dense zone.
+\item \textbf{Sub-saturation expansion ($0.05\,n_0 \lesssim \rho_B \lesssim 0.45\,n_0$)}: As the fireball expands and cools radially, $\rho_B$ drops below $0.45\,n_0$ so the bound deuteron pole re-emerges ($\Phi_{\mathrm{med}} > 0$), while $\sigma_{E,\mathrm{loc}}(\rho_B) \sim 4\text{--}20~\mathrm{MeV}$ still exceeds $E_B = 2.224~\mathrm{MeV}$! Furthermore, strong Hubble-like radial expansion correlates nucleon positions and momenta ($\bm{r}\parallel\bm{p}$), meaning nearby nucleons automatically share small relative momenta $q_{pn} \lesssim 120~\mathrm{MeV}/c$ (green solid curve in Fig.~\ref{fig:goldilocks}b). Net deuteron formation peaks cleanly around $\rho_B \approx 0.20\,n_0$.
+\item \textbf{Vacuum freeze-out ($\rho_B \lesssim 0.03\,n_0$)}: Once $\sigma_{E,\mathrm{loc}}(\rho_B)$ falls below $E_B = 2.224~\mathrm{MeV}$ (purple curve in Fig.~\ref{fig:goldilocks}b), $\exp[-(\Delta E^*)^2/(2\sigma_{E,\mathrm{loc}}^2)] \ll 1$ shuts off both $2\to 1$ coalescence and $1\to 2$ breakup simultaneously, locking in the final asymptotic deuteron yield.
+\end{itemize}
+
+\section{Three-Dimensional PI-QMD Heavy-Ion Simulations and Comparison with FOPI Data}\label{sec:results}
+
+\subsection{Numerical Framework and Collision Setup}
+
+To test this microscopic picture dynamically in full $(3+1)$-dimensional collisions, we evolve ensembles of heavy-ion events with our open-source event-batched \textsc{PI-QMD} engine. Every baryon ($p,n,\Delta^{++},\Delta^+,\Delta^0,\Delta^-$, and composite $d$) and pion ($\pi^+,\pi^0,\pi^-$) propagates with coupled $(\bm{R}_i,\bm{P}_i,\Sigma_i,\Pi_i,\bm{\zeta}_i)$ equations of motion~\eqref{eq:sigma_evol} using a second-order symplectic velocity-Verlet integrator ($\Delta t = 0.25~\mathrm{fm}/c$). The single-particle potential combines an attractive scalar ($\sigma$) plus repulsive vector ($\omega_\mu$) mean field calibrated to nuclear saturation ($n_0 = 0.16~\mathrm{fm}^{-3}$, $E/A \approx -16~\mathrm{MeV}$, incompressibility $K_0 \approx 250~\mathrm{MeV}$), error-function-regularized Gaussian Coulomb repulsion between charged hadrons, and a repulsive two-body Pauli potential $V_{\mathrm{Pauli}}$ acting on both centroids $(\bm{R}_i,\bm{P}_i)$ and packet variances $\Sigma_i$ for identical spin--isospin fermions~\cite{Maruyama1996}.
+
+Projectile and target nuclei are initialized with deconvolved Woods--Saxon spatial centroids so that folding with the initial packet width $\sigma_{r,0} = 0.85~\mathrm{fm}$ reproduces empirical nuclear charge radii without surface diffuseness inflation, and local Thomas--Fermi momenta $\bm{P}_i$ inside each boosted rest frame. Along each time step, unitarized Gaussian-overlap elastic $NN\to NN$ scattering with $(1-f_i')(1-f_j')$ Pauli blocking competes with path-integral inelastic $\Delta(1232)$ excitation/absorption ($NN \leftrightarrow N\Delta$ above the pion threshold $\sqrt{s^*} \ge 2m_N^* + m_\pi$), resonance decay/regeneration ($\Delta \leftrightarrow N\pi$), and the autonomous local $2\leftrightarrow 1$ deuteron coalescence/breakup kernel of Eqs.~\eqref{eq:P_2to1_master}--\eqref{eq:Phi_med}. Crucially, $\sigma_{E,0} = 18~\mathrm{MeV}$ and $n_{\mathrm{Mott}} = 0.45\,n_0$ are held strictly constant throughout every run---there are \emph{zero} explicit clock switches or freeze-out times anywhere in the code.
+
+\subsection{\texorpdfstring{Real-Time Delayed Coalescence and the High-Density Mott Dip}{Real-Time Delayed Coalescence and the High-Density Mott Dip}}
+
+Figure~\ref{fig:delayed_yields} displays the real-time evolution of event-averaged $\Delta(1232)$, pion, and deuteron multiplicities in central $^{40}\mathrm{Ca}+{}^{40}\mathrm{Ca}$ collisions at $E_{\mathrm{lab}} = 1.50\,A~\mathrm{GeV}$ ($b = 1.8~\mathrm{fm}$, Fig.~\ref{fig:delayed_yields}a) and semi-central $^{197}\mathrm{Au}+{}^{197}\mathrm{Au}$ collisions at $E_{\mathrm{lab}} = 0.40\,A~\mathrm{GeV}$ ($b = 4.5~\mathrm{fm}$, Fig.~\ref{fig:delayed_yields}b). Because $NN \to N\Delta$ requires high-energy binary collisions inside the overlapping shock zone, the $\Delta(1232)$ multiplicity serves as a direct internal clock of maximum baryon compression.
+
+\begin{figure}[t!]
+\centering
+\includegraphics[width=0.96\textwidth]{fig2_delayed_yields_rates.pdf}
+\caption{Real-time evolution of $\Delta(1232)$ resonances, pions, and deuterons in 3D \textsc{PI-QMD} heavy-ion simulations with constant $\sigma_{E,0}=18~\mathrm{MeV}$ and zero external time clocks. (a)~Central $^{40}\mathrm{Ca}+{}^{40}\mathrm{Ca}$ at $1.50\,A~\mathrm{GeV}$ ($b=1.8~\mathrm{fm}$, 32 events): $\mean{\Delta}$ peaks sharply at maximum compression $t \approx 10.5~\mathrm{fm}/c$ (amber band), where $3\times\mean{d}$ exhibits a local suppression dip before surging during late sub-saturation expansion $t \in [16,28.5]~\mathrm{fm}/c$ (green band) and saturating at $\mean{d} \approx 4.1$ ($3\times\mean{d}\approx 12.4$). (b)~Semi-central $^{197}\mathrm{Au}+{}^{197}\mathrm{Au}$ at $0.40\,A~\mathrm{GeV}$ ($b=4.5~\mathrm{fm}$, 16 events): during peak compression $t \in [18,30]~\mathrm{fm}/c$ (pink band), Mott dissociation drives the net formation rate $d\mean{N_d}/dt < 0$ (blue dotted curve), causing $\mean{N_d}$ to dip from $5.75$ down to $5.00$ before surging to $34.1$ as the heavy fireball expands through the sub-saturation window.}
+\label{fig:delayed_yields}
+\end{figure}
+
+In both collision systems, the time ordering predicted in Sec.~\ref{sec:why_delayed} emerges starkly from the microscopic dynamics:
+\begin{enumerate}
+\item During early approach ($t \lesssim 6~\mathrm{fm}/c$ in $\mathrm{Ca}+\mathrm{Ca}$, $t \lesssim 15~\mathrm{fm}/c$ in $\mathrm{Au}+\mathrm{Au}$), only a small number of surface halo nucleons on the dilute nuclear periphery ($\rho_B < 0.45\,n_0$) coalesce, while the dense interior of both nuclei remains completely Pauli-blocked.
+\item Right when the two nuclei slam together and reach maximum compression---$t \in [8, 13.5]~\mathrm{fm}/c$ in $^{40}\mathrm{Ca}+{}^{40}\mathrm{Ca}$ (where $\mean{\Delta}$ peaks at $13.3$) and $t \in [18, 30]~\mathrm{fm}/c$ in $^{197}\mathrm{Au}+{}^{197}\mathrm{Au}$ (where $\mean{\Delta}$ reaches its broad compression plateau)---net deuteron production \emph{stalls and reverses}! In $\mathrm{Ca}+\mathrm{Ca}$, $3\times\mean{d}$ dips from $2.7$ down to $1.9$; in $\mathrm{Au}+\mathrm{Au}$, the net rate $d\mean{N_d}/dt$ turns explicitly negative (blue dotted curve in Fig.~\ref{fig:delayed_yields}b), reducing $\mean{N_d}$ from $5.75$ to $5.00$ as pre-formed surface deuterons are engulfed by the super-Mott shock zone ($\rho_B \sim 2\,n_0$) and dissociated via $d \to p + n$.
+\item Only \emph{after} peak compression subsides and the fireball expands below $0.45\,n_0$ ($t \in [16, 28.5]$ $\mathrm{fm}/c$ in $\mathrm{Ca}+\mathrm{Ca}$ and $t > 30$ $\mathrm{fm}/c$ in $\mathrm{Au}+\mathrm{Au}$) does a dramatic surge of net $p + n \to d$ coalescence occur, raising $\mean{N_d}$ more than sixfold before freezing out cleanly onto a constant plateau once $\sigma_{E,\mathrm{loc}} < E_B$.
+\end{enumerate}
+
+\subsection{Space-Time Geometry: Dense Core Versus Expanding Hubble Shell}
+
+Delayed formation in time translates directly into hollow shell formation in coordinate space and strong radial flow alignment in momentum space. Figure~\ref{fig:spacetime} contrasts the spatial and angular distributions extracted directly from our 3D $^{40}\mathrm{Ca}+{}^{40}\mathrm{Ca}$ ($1.50\,A~\mathrm{GeV}$) particle trajectories.
+
+\begin{figure}[t!]
+\centering
+\includegraphics[width=0.96\textwidth]{fig3_formation_spacetime.pdf}
+\caption{Microscopic space-time geometry of resonance excitation versus deuteron formation in central $^{40}\mathrm{Ca}+{}^{40}\mathrm{Ca}$ collisions at $1.50\,A~\mathrm{GeV}$. (a)~Normalized radial distance distribution $r = |\bm{X}|$ from the fireball center of mass: $\Delta(1232)$ resonances at peak compression ($t \in [8.5,13.5]~\mathrm{fm}/c$, amber shaded) populate the dense inner core $r \approx 1.5\text{--}4.5~\mathrm{fm}$, whereas surviving deuterons during the expansion window ($t \in [16,27]~\mathrm{fm}/c$, green shaded) form predominantly in an outer sub-saturation shell at $r \approx 4.5\text{--}8.0~\mathrm{fm}$. (b)~Distribution of the position--momentum alignment cosine $\cos\theta(\bm{X}_d,\bm{P}_d) = (\bm{X}_d\cdot\bm{P}_d)/(|\bm{X}_d||\bm{P}_d|)$: whereas nucleons at peak compression ($t \approx 10~\mathrm{fm}/c$, blue dashed histogram) span all directions, late-forming deuterons (green filled histogram) cluster sharply at $\cos\theta > 0.85$, demonstrating strong collective Hubble expansion.}
+\label{fig:spacetime}
+\end{figure}
+
+As shown in Fig.~\ref{fig:spacetime}a, $\Delta(1232)$ resonances at $t \in [8.5, 13.5]~\mathrm{fm}/c$ peak deep inside the compressed fireball interior around $r \approx 2.5\text{--}4.0~\mathrm{fm}$, where $\rho_B \approx 2\,n_0$. By contrast, virtually zero deuterons survive at $r < 3~\mathrm{fm}$; instead, deuterons present during the coalescence window $t \in [16, 27]~\mathrm{fm}/c$ populate a well-separated outer expanding shell $r \approx 4.5\text{--}8.0~\mathrm{fm}$ where the local baryon density passes through the Goldilocks zone $0.05\,n_0 \lesssim \rho_B \lesssim 0.45\,n_0$.
+
+Even more revealing is the radial alignment angle $\cos\theta(\bm{X}_d,\bm{P}_d)$ between each deuteron's position vector and three-momentum in the collision CM frame (Fig.~\ref{fig:spacetime}b). At peak compression ($t \approx 10~\mathrm{fm}/c$), nucleons undergo violent random scattering and span the entire interval $\cos\theta \in [-1, 1]$. By $t \in [16, 27]~\mathrm{fm}/c$, hydrodynamic-like expansion sorts faster nucleons to larger radii ($\bm{P} \propto \bm{X}$). Two nucleons sitting inside the same outer spatial volume element at $r \approx 6~\mathrm{fm}$ therefore move nearly parallel to the outward radial vector $\bm{X}$ and automatically possess small relative momentum $q_{pn}$, enabling $W_{\mathrm{sp}}(\bm{r}_0,\bm{q}_{pn})$ in Eq.~\eqref{eq:W_sp} to peak while imparting $\cos\theta(\bm{X}_d,\bm{P}_d) > 0.85$ to nearly every surviving deuteron.
+
+\subsection{\texorpdfstring{Comparison with FOPI $N_d/N_p$ Ratios and Directed-Flow Mass Scaling}{Comparison with FOPI Nd/Np Ratios and Directed-Flow Mass Scaling}}
+
+Finally, we confront our autonomous \textsc{PI-QMD} deuteron dynamics with two benchmark observables measured by the FOPI Collaboration at SIS18~\cite{Reisdorf2010,Reisdorf2012}: (i)~the beam-energy dependence of the central deuteron-to-proton multiplicity ratio $N_d/N_p$ across $E_{\mathrm{lab}} = 0.25$--$1.93\,A~\mathrm{GeV}$, and (ii)~the rapidity-dependent directed flow $v_1(y_0) = \mean{p_x/p_T}$ of coalesced deuterons ($A=2$) compared with free protons ($A=1$), plotted against normalized CM rapidity $y_0 = y_{\mathrm{CM}}/y_{\mathrm{beam}}$.
+
+\begin{figure}[t!]
+\centering
+\includegraphics[width=0.96\textwidth]{fig4_fopi_dp_and_flow.pdf}
+\caption{Comparison of 3D \textsc{PI-QMD} predictions with experimental cluster systematics in the SIS18/FOPI energy regime. (a)~Central $^{40}\mathrm{Ca}+{}^{40}\mathrm{Ca}$ deuteron-to-proton yield ratio $N_d/N_p$ as a function of beam kinetic energy $E_{\mathrm{lab}} \in [0.25, 1.93]\,A~\mathrm{GeV}$: full \textsc{PI-QMD} with Mott dissociation and Pauli blocking (solid green circles) reproduces the experimental FOPI central trend~\cite{Reisdorf2010} (black squares) without retuning parameters across energy, whereas omitting Mott/Pauli suppression (red dashed curve) strongly overpredicts $N_d/N_p$ at lower beam energies where phase-space density is high. (b)~Directed flow $v_1(y_0)$ versus normalized rapidity $y_0 = y_{\mathrm{CM}}/y_{\mathrm{beam}}$ in semi-central $^{64}\mathrm{Cu}+{}^{64}\mathrm{Cu}$ collisions at $0.60\,A~\mathrm{GeV}$ ($b=3.4~\mathrm{fm}$, 36 events): coalesced deuterons (green squares) exhibit a much steeper midrapidity slope than free protons (blue circles), demonstrating collective mass-number scaling $v_1^{(d)}(y_0) > v_1^{(p)}(y_0)$~\cite{Reisdorf2012}.}
+\label{fig:fopi_bench}
+\end{figure}
+
+Figure~\ref{fig:fopi_bench}a shows that as $E_{\mathrm{lab}}$ increases from $0.25$ to $1.93\,A~\mathrm{GeV}$, more violent heating and faster radial expansion dilute nucleon phase space at sub-saturation densities, causing $N_d/N_p$ in \textsc{PI-QMD} to decrease smoothly from $0.470$ at $0.25\,A~\mathrm{GeV}$ down to $0.130$ at $1.93\,A~\mathrm{GeV}$, in quantitative agreement with FOPI central systematics~\cite{Reisdorf2010}. Notably, if Mott unbinding and Pauli blocking $\Phi_{\mathrm{med}}$ are switched off (red dashed curve in Fig.~\ref{fig:fopi_bench}a), low-energy collisions ($0.25\text{--}0.60\,A~\mathrm{GeV}$) overproduce deuterons by more than a factor of two because slow cold nuclear matter prematurely condenses into bound pairs.
+
+Equally important, Fig.~\ref{fig:fopi_bench}b demonstrates why delayed expansion coalescence naturally generates cluster flow scaling~\cite{Scheibl1999,Reisdorf2012}. Because surviving deuterons form at $t \gtrsim 16~\mathrm{fm}/c$---after mean-field pressure gradients and Pauli-blocked binary collisions have already established collective sidewards deflection $v_1^{(N)}(y_0)$ in the nucleon fluid---a proton and neutron coalescing inside the same outward-moving fluid cell add their correlated momenta ($\bm{P}_d = \bm{P}_p + \bm{P}_n$), yielding $v_1^{(d)}(y_0) \approx (1.5\text{--}1.65)\,v_1^{(p)}(y_0)$ across midrapidity $|y_0| \le 0.8$. Had deuterons formed early before collective bounce developed and magically survived without rescattering, their directed flow would have been nearly zero.
+
+\section{Summary and Outlook}\label{sec:summary}
+
+We have studied the real-time microscopic dynamics of deuteron production in relativistic heavy-ion collisions within Path-Integral Quantum Molecular Dynamics (\textsc{PI-QMD}). Our main results are fourfold:
+\begin{enumerate}
+\item \emph{Implicit third-body catalysis in direct $2\leftrightarrow 1$ transitions}: By evolving baryons as finite-width Gaussian wave packets whose worldline relative phases acquire a local density-dependent energy broadening $\sigma_{E,\mathrm{loc}}(\rho_B)$ from continuous interactions with surrounding nucleons, resonances, and pions, direct $p + n \leftrightarrow d$ transitions become microscopically allowed inside nuclear matter. Third-body catalysis ($pnN \leftrightarrow dN$, $pn\pi \leftrightarrow d\pi$) is thus captured automatically without introducing explicit three-body collision geometry or ad-hoc $3\leftrightarrow 2$ cross sections, while exact energy-momentum selection rules shut off $p + n \leftrightarrow d$ automatically in vacuum once $\sigma_{E,\mathrm{loc}}(\rho_B) < E_B = 2.224~\mathrm{MeV}$.
+\item \emph{Absence of $T=0$ condensation and suppression at peak compression}: Even though $\sigma_{E,\mathrm{loc}}(\rho_B)$ reaches its maximum inside the densest collision zone, deuterons neither condense inside cold $T=0$ nuclei (where Fermi-sea occupation up to $k_F \approx 263~\mathrm{MeV}/c$ Pauli-blocks the deuteron's low-momentum wave function) nor accumulate at maximum fireball compression (where Mott continuum dissolution above $n_{\mathrm{Mott}} \approx 0.45\,n_0$, relativistic $m_N^*/m_N$ zero-point kinetic amplification, and Hermitian $1\to 2$ breakup $d\to p+n$ actually produce a local dip in $\mean{N_d}$).
+\item \emph{Delayed formation in an expanding Hubble shell}: Net deuteron formation is naturally delayed until sub-saturation expansion ($0.05\,n_0 \lesssim \rho_B \lesssim 0.45\,n_0$, $t \approx 16\text{--}29~\mathrm{fm}/c$ in $^{40}\mathrm{Ca}+{}^{40}\mathrm{Ca}$ at $1.5\,A~\mathrm{GeV}$ and $t > 30~\mathrm{fm}/c$ in $^{197}\mathrm{Au}+{}^{197}\mathrm{Au}$ at $0.4\,A~\mathrm{GeV}$), populating an outer spatial shell ($r \approx 4.5\text{--}8~\mathrm{fm}$) with strong radial Hubble alignment $\cos\theta(\bm{X}_d,\bm{P}_d) > 0.85$.
+\item \emph{Quantitative agreement with FOPI cluster observables}: With constant microscopic parameters and zero external freeze-out clocks, 3D \textsc{PI-QMD} reproduces the FOPI central $N_d/N_p$ excitation function from $0.25$ to $1.93\,A~\mathrm{GeV}$ as well as collective directed-flow mass scaling $v_1^{(d)}(y_0) > v_1^{(p)}(y_0)$.
+\end{enumerate}
+
+Because the worldline energy-smearing and Mott/Pauli survival formalism relies only on two-step overlap integrals of Gaussian wave packets, extending \textsc{PI-QMD} sequentially to tritons ($d + n \leftrightarrow t$), $^{3}\mathrm{He}$ ($d + p \leftrightarrow {}^{3}\mathrm{He}$), $^{4}\mathrm{He}$, and hypertritons ($d + \Lambda \leftrightarrow {}^{3}_{\Lambda}\mathrm{H}$)---as well as spin-polarization transfer from vorticous matter into vector-polarized deuterons---requires no four- or five-body collision integrals and provides a direct avenue for upcoming HADES, CBM/FAIR, and RHIC-BES cluster measurements.
+
+\bibliography{refs}
+
+\end{document}

@@ -12,3 +12,4 @@ Makefile
 .DS_Store
 *.csv
 *.dat
+__pycache__/
