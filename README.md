@@ -8,6 +8,18 @@ Inspired by event-batched GPU QMD architectures, `PI-QMD` stores `B` independent
 - **Multi-threaded CPU execution** (`std::thread` parallel event batching on macOS / Linux), and
 - **CUDA GPU execution** (`dim3((N_max + 63)/64, B_events)` 2D grid with `64`-particle `__shared__`-memory tile reduction for $O(N^2)$ mean-field, spin–orbit, Pauli, and Fock pair interactions).
 
+### Relativistic $^{40}\mathrm{Ca} + {}^{40}\mathrm{Ca}$ Wave-Packet Collision ($E_{\mathrm{lab}} = 1.5\,A\,\mathrm{GeV}$)
+
+![Ca+Ca Multi-Species Wave-Packet Collision](figures/anim_caca_collision.gif)
+
+*Left*: Live $1\sigma$ $(z,x)$ covariance ellipses exported directly from `./build/pi-qmd` overlaid on the continuous baryon density $\rho_B/n_0$, showing incoming Lorentz-contracted protons (`blue`) and neutrons (`teal`), midrapidity $\Delta(1232)$ excitation (`amber`), radiated pions (`crimson`), and $2\leftrightarrow 1$ coalesced deuterons (`emerald`) freezing out during expansion. *Right*: Synchronized ensemble-averaged hadron and deuteron yields.
+
+### Microscopic $2\to 2$ Wave-Packet Scattering & Pauli–Fock Phase-Space Exclusion
+
+![Microscopic 2->2 Wave-Packet Pauli-Fock Exclusion](figures/anim_pauli_2x2_packets.gif)
+
+*Left*: Low-momentum $2\to 2$ encounter comparing distinguishable $p+n$ (`blue dashed`, passing through the attractive pocket) against identical spin-aligned $p\uparrow + p\uparrow$ (`red solid` $1\sigma$ ellipses + probability density), which bounce off the repulsive Pauli kinetic + Fock exchange barrier. *Right*: Dimensionless phase-space separation $D_{12}(t) = A_0\mathbf{R}_{12}^2 + \Delta\mathbf{P}_{12}^2/(4A_0)$.
+
 ---
 
 ## Key Physics Features

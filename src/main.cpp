@@ -25,6 +25,8 @@ int main(int argc, char** argv) {
     bool prefer_gpu = true;
     bool print_flow = false;
     std::string flow_csv_path;
+    std::string traj_csv_path;
+    int32_t dump_every = 2;
     ModelParams params;
 
     for (int i = 1; i < argc; ++i) {
@@ -46,8 +48,10 @@ int main(int argc, char** argv) {
         else if (arg == "--fixed-w")  params.dynamic_widths = false;
         else if (arg == "--no-fock")  params.enable_antisym = false;
         else if (arg == "--no-el")    params.enable_elastic_nn = false;
-        else if (arg == "--flow")     print_flow    = true;
-        else if (arg == "--flow-csv") { flow_csv_path = next_s(); print_flow = true; }
+        else if (arg == "--flow")       print_flow    = true;
+        else if (arg == "--flow-csv")   { flow_csv_path = next_s(); print_flow = true; }
+        else if (arg == "--dump-traj")  traj_csv_path = next_s();
+        else if (arg == "--dump-every") dump_every    = std::max(1, next_i());
         else if (arg == "--help" || arg == "-h") {
             std::cout << "Usage: pi-qmd [--events B] [--A1 A1 --Z1 Z1 --A2 A2 --Z2 Z2]\n"
                       << "                  [--elab GeV/A] [--b fm] [--steps N] [--dt fm]\n"
@@ -114,7 +118,35 @@ int main(int argc, char** argv) {
         return 14.0 * env * cool;
     };
 
+    std::ofstream traj_ofs, obs_ofs;
+    if (!traj_csv_path.empty()) {
+        traj_ofs.open(traj_csv_path);
+        traj_ofs << "frame,t_fm,id,species,x,y,z,px,py,pz,sxx,sxz,szz,spin_x,spin_y,spin_z\n";
+        obs_ofs.open(traj_csv_path + ".obs.csv");
+        obs_ofs << "frame,t_fm,N,Delta,pi,d,sig_T,sig_L\n";
+    }
+    int32_t dump_frame = 0;
+    auto dump_snapshot = [&](double t_cur) {
+        if (!traj_ofs.is_open()) return;
+        const auto obs = CpuBatchEngine::compute_observables(state);
+        obs_ofs << dump_frame << "," << t_cur << "," << obs.mean_nucleons << ","
+                << obs.mean_deltas << "," << obs.mean_pions << "," << obs.mean_deuterons << ","
+                << obs.mean_sigma_trans << "," << obs.mean_sigma_long << "\n";
+        for (int32_t i = 0; i < state.num_slots[0]; ++i) {
+            const Species sp = state.species[i];
+            if (sp == Species::Inactive) continue;
+            const SymMat3 Sig = state.Ar[i].inv() * 0.25;
+            traj_ofs << dump_frame << "," << t_cur << "," << i << "," << static_cast<int>(sp) << ","
+                     << state.X[i].x << "," << state.X[i].y << "," << state.X[i].z << ","
+                     << state.P[i].x << "," << state.P[i].y << "," << state.P[i].z << ","
+                     << Sig.xx << "," << Sig.xz << "," << Sig.zz << ","
+                     << state.spin[i].x << "," << state.spin[i].y << "," << state.spin[i].z << "\n";
+        }
+        ++dump_frame;
+    };
+
     print_row(0.0);
+    dump_snapshot(0.0);
 #if defined(PIQMD_USE_CUDA)
     if (use_cuda) {
         CudaBatchEngine gpu_engine(batch_size, state.max_particles);
@@ -135,6 +167,9 @@ int main(int argc, char** argv) {
             const double t_cur = s * params.dt_fm;
             params.sigma_E_mev = medium_sigma_E(t_cur);
             cpu_engine.step_rk4(state, params);
+            if (!traj_csv_path.empty() && (s % dump_every == 0 || s == steps)) {
+                dump_snapshot(t_cur);
+            }
             if (s % report_every == 0 || s == steps) {
                 print_row(t_cur);
             }
