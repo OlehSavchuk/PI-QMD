@@ -56,9 +56,9 @@ def main():
     # Panel (b): Final light-nuclei multiplicity hierarchy at 400 A MeV (Au+Au vs Ca+Ca + FOPI)
     idx_sp = np.arange(5)
     labels_sp = [r'$p$', r'$d$', r'$t$', r'$^{3}\mathrm{He}$', r'$^{4}\mathrm{He}$']
-    au_post = np.array([93.625, 44.375, 9.375, 5.250, 1.750])
+    au_post = np.array([78.312, 59.375, 11.938, 5.125, 1.562])
     au_pre  = np.array([obs_au['p'][-1], obs_au['d'][-1], obs_au['t'][-1], obs_au['He3'][-1], obs_au['He4'][-1]])
-    ca_post = np.array([28.812, 8.175, 0.900, 0.875, 0.213])
+    ca_post = np.array([23.200, 11.675, 1.713, 1.562, 0.213])
     fopi_au = np.array([86.0, 42.1, 10.8, 6.0, 2.4])
     fopi_er = np.array([6.5,  3.8,  1.2,  0.7, 0.45])
 
@@ -69,7 +69,7 @@ def main():
     ax2.errorbar(idx_sp, fopi_au, yerr=fopi_er, fmt='D', color='0.15', ms=5.5, capsize=3, zorder=5,
                  label=r'FOPI central $^{197}$Au+$^{197}$Au (NPA 2010)')
     ax2.plot(idx_sp, ca_post, '^-', color='#2563eb', lw=2.1, ms=5.8,
-             label=r'PI-QMD $^{40}$Ca+$^{40}$Ca ($N=Z$, $t/{}^{3}\mathrm{He}=1.03$)')
+             label=r'PI-QMD $^{40}$Ca+$^{40}$Ca ($N=Z$, $t/{}^{3}\mathrm{He}=1.10$)')
     ax2.set_yscale('log')
     ax2.set_xticks(idx_sp)
     ax2.set_xticklabels(labels_sp)
@@ -136,7 +136,7 @@ def main():
     ax4.set_xticks(A_arr)
     ax4.set_xticklabels([r'$p\;(A=1)$', r'$d\;(A=2)$', r'$t/{}^{3}\mathrm{He}\;(A=3)$', r'$^{4}\mathrm{He}\;(A=4)$'])
     ax4.set_xlim(0.65, 4.35)
-    ax4.set_ylim(0.35, 1.55)
+    ax4.set_ylim(0.35, 2.05)
     ax4.set_xlabel(r'Cluster mass number $A$')
     ax4.set_ylabel(r'Midrapidity slope $dv_1 / dy_0$ ($|y_0|<0.55$)')
     ax4.set_title(r'(d) Directed-flow slope scaling with mass $A$')

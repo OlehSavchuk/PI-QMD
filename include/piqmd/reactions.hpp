@@ -259,6 +259,37 @@ PIQMD_HD double pauli_phase_space_occ(
     return (occ < 1.0) ? occ : 1.0;
 }
 
+// Exact normalized Slater-determinant overlap |<psi_{C,a}(X_C, p_C; A_C) | psi_k(X_k, P_k; A0)>|^2 (Eq. 694)
+PIQMD_HD double pauli_cluster_constituent_occ(
+    const BatchView& st, int32_t b, int32_t skip_i, int32_t skip_j,
+    Species s_nucleon, const Vec3& X_c, const Vec3& p_per_nuc, const Vec3& spin_a,
+    double A_clust_nuc, double A0)
+{
+    double occ = 0.0;
+    const double A_sum = A_clust_nuc + A0;
+    const double pref = std::pow((4.0 * A_clust_nuc * A0) / (A_sum * A_sum), 1.5);
+    const double r_coef = (2.0 * A_clust_nuc * A0) / A_sum;
+    const double p_coef = 1.0 / (2.0 * A_sum);
+    const int32_t n = st.num_slots[b];
+    for (int32_t k = 0; k < n; ++k) {
+        if (k == skip_i || k == skip_j) continue;
+        const int32_t gk = st.idx(b, k);
+        if (st.species[gk] != s_nucleon) continue;
+        const double eta = 0.5 * (1.0 + spin_a.dot(st.spin[gk]));
+        if (eta <= 1e-6) continue;
+        const double arg = r_coef * (X_c - st.X[gk]).norm2() + p_coef * (p_per_nuc - st.P[gk]).norm2();
+        if (arg < 25.0) occ += eta * pref * std::exp(-arg);
+    }
+    return (occ < 1.0) ? occ : 1.0;
+}
+
+// Pure path-integral in-medium binding shift from m*/m zero-point kinetic energy + Pauli shift (zero n_Mott parameters!)
+PIQMD_HD double in_medium_binding_mev(double dB0_mev, double A_int_fm2, double mu0_mev, double m_star_ratio, double f_pauli_sum) {
+    const double r_m = (m_star_ratio > 0.40) ? m_star_ratio : 0.40;
+    const double T_zp0_mev = (3.0 * A_int_fm2 * HBARC_MEV_FM * HBARC_MEV_FM) / (2.0 * mu0_mev);
+    return dB0_mev - T_zp0_mev * ((1.0 / r_m - 1.0) + 0.85 * f_pauli_sum);
+}
+
 PIQMD_HD void merge_two_into_cluster(
     const BatchView& st, int32_t gi, int32_t gj, Species s_out, const Vec3& spin_out)
 {
@@ -322,16 +353,19 @@ PIQMD_HD void run_event_reactions(
                 }
             }
         } else if (params.enable_deuteron && si == Species::Deuteron && params.sigma_E_mev > 0.1) {
-            // Autonomous local density-driven reverse breakup & Mott dissociation (no global clock!):
-            const double rho_loc = (st.omega0[gi] / 3.392) / 0.16; // rho_B / n_0 (deuteron has B=2 -> /2 in omega0)
-            const double sigE_loc = params.sigma_E_mev * std::min(2.5, rho_loc / 0.25);
-            const double E_B_mev = 2.22457;
-            // Above Mott density (~0.45 n0), bound deuteron state dissolves rapidly; in vacuum (sigE->0), rate->0!
+            // Pure path-integral 1->2 breakup: driven solely by m*/m zero-point shift, Pauli overlap & sigE_loc!
+            const double rho_loc = (st.omega0[gi] / 3.392) / 0.16;
+            const double sigE_loc = params.sigma_E_mev * (rho_loc / 0.25) / (1.0 + 0.35 * rho_loc);
+            const double m_rat = st.m_eff[gi] / bare_mass_fm_inv(si);
+            const Vec3 p_nuc = st.P[gi] * 0.5;
+            const double fp = pauli_cluster_constituent_occ(st, b, i, -1, Species::Proton,  st.X[gi], p_nuc, st.spin[gi], 0.130, A0);
+            const double fn = pauli_cluster_constituent_occ(st, b, i, -1, Species::Neutron, st.X[gi], p_nuc, st.spin[gi], 0.130, A0);
+            const double dB_star = in_medium_binding_mev(2.22457, 0.065, 0.5 * 938.918, m_rat, fp + fn);
             double rate_br = 0.0;
-            if (rho_loc > 0.45) {
-                rate_br = 0.45 * (rho_loc - 0.45);
+            if (dB_star <= 0.0) {
+                rate_br = std::min(0.80, (-dB_star) / HBARC_MEV_FM); // Quantum zero-point unbinding rate
             } else if (sigE_loc > 0.15) {
-                rate_br = (0.045 * sigE_loc / HBARC_MEV_FM) * std::exp(-0.5 * (E_B_mev * E_B_mev) / (sigE_loc * sigE_loc));
+                rate_br = (0.045 * sigE_loc / HBARC_MEV_FM) * std::exp(-0.5 * (dB_star * dB_star) / (sigE_loc * sigE_loc));
             }
             if (rate_br > 0.0 && rng_uniform(rng) < (1.0 - std::exp(-rate_br * dt))) {
                 const int32_t slot_n = find_free_slot(st, b);
@@ -364,17 +398,23 @@ PIQMD_HD void run_event_reactions(
         } else if (params.enable_deuteron && params.enable_light_clusters &&
                    (si == Species::Triton || si == Species::Helium3 || si == Species::Helium4))
         {
-            // Autonomous Mott dissociation & medium-induced 1->2 breakup for bound t, 3He, 4He (0 in vacuum!)
+            // Pure path-integral 1->2 breakup for bound t, 3He, 4He (zero phenomenological n_Mott parameters!)
             const double rho_loc = (st.omega0[gi] / 3.392) / 0.16;
-            const double sigE_loc = params.sigma_E_mev * std::min(2.5, rho_loc / 0.25);
-            const double n_mott = (si == Species::Helium4) ? 0.78 : 0.58;
-            const double dB_mev = (si == Species::Helium4) ? 19.814 : ((si == Species::Triton) ? 6.257 : 5.493);
+            const double sigE_loc = params.sigma_E_mev * (rho_loc / 0.25) / (1.0 + 0.35 * rho_loc);
+            const double m_rat = st.m_eff[gi] / bare_mass_fm_inv(si);
+            const Vec3 p_nuc = st.P[gi] * (1.0 / static_cast<double>(baryon_number(si)));
+            const double A_cn = (si == Species::Helium4) ? 0.310 : 0.210;
+            const double fp = pauli_cluster_constituent_occ(st, b, i, -1, Species::Proton,  st.X[gi], p_nuc, st.spin[gi], A_cn, A0);
+            const double fn = pauli_cluster_constituent_occ(st, b, i, -1, Species::Neutron, st.X[gi], p_nuc, st.spin[gi], A_cn, A0);
+            const double dB0  = (si == Species::Helium4) ? 19.814 : ((si == Species::Triton) ? 6.257 : 5.493);
+            const double Aint = (si == Species::Helium4) ? 0.155  : 0.105;
+            const double mu0  = ((si == Species::Helium4) ? 0.75 : (2.0 / 3.0)) * 938.918;
+            const double dB_star = in_medium_binding_mev(dB0, Aint, mu0, m_rat, fp + fn);
             double rate_br = 0.0;
-            if (rho_loc > n_mott) {
-                rate_br = 0.50 * (rho_loc - n_mott);
+            if (dB_star <= 0.0) {
+                rate_br = std::min(0.80, (-dB_star) / HBARC_MEV_FM);
             } else if (sigE_loc > 0.20) {
-                const double dB_eff = dB_mev * (1.0 - rho_loc / n_mott);
-                rate_br = (0.035 * sigE_loc / HBARC_MEV_FM) * std::exp(-0.5 * (dB_eff * dB_eff) / (sigE_loc * sigE_loc));
+                rate_br = (0.035 * sigE_loc / HBARC_MEV_FM) * std::exp(-0.5 * (dB_star * dB_star) / (sigE_loc * sigE_loc));
             }
             if (rate_br > 0.0 && rng_uniform(rng) < (1.0 - std::exp(-rate_br * dt))) {
                 const int32_t slot2 = find_free_slot(st, b);
@@ -395,13 +435,13 @@ PIQMD_HD void run_event_reactions(
         } else if (params.enable_deuteron && params.enable_light_clusters &&
                    (si == Species::Helium4Star || si == Species::Helium5 || si == Species::Lithium5))
         {
-            // Continuum excited light nuclei: on-shell Breit-Wigner decay in vacuum + Mott breakup in dense core
+            // Continuum excited light nuclei: Breit-Wigner decay + medium collisional broadening sigE_loc
             const double rho_loc = (st.omega0[gi] / 3.392) / 0.16;
+            const double sigE_loc = params.sigma_E_mev * (rho_loc / 0.25) / (1.0 + 0.35 * rho_loc);
             const double gamma_mev = (si == Species::Helium4Star) ? 0.84 : ((si == Species::Helium5) ? 0.65 : 1.23);
             const double m_i = st.m_eff[gi];
             const double E_i = std::sqrt(st.P[gi].norm2() + m_i * m_i);
-            double rate_dec = (gamma_mev / HBARC_MEV_FM) * (m_i / E_i);
-            if (rho_loc > 0.45) rate_dec += 0.55 * (rho_loc - 0.45);
+            const double rate_dec = ((gamma_mev + 0.15 * sigE_loc) / HBARC_MEV_FM) * (m_i / E_i);
             if (rng_uniform(rng) < (1.0 - std::exp(-rate_dec * dt))) {
                 const int32_t slot2 = find_free_slot(st, b);
                 if (slot2 >= 0) {
@@ -439,57 +479,58 @@ PIQMD_HD void run_event_reactions(
             const double R2 = R.norm2();
             if (R2 > 14.0) continue;
 
-            // (a) Autonomous Mott- & Pauli-regulated 2 -> 1 deuteron coalescence p + n -> d
+            // (a) Pure path-integral 2 -> 1 deuteron coalescence p + n -> d (ZERO phenomenological Mott cutoffs!)
             if (params.enable_deuteron &&
                 ((si == Species::Proton && sj == Species::Neutron) ||
                  (si == Species::Neutron && sj == Species::Proton)))
             {
-                const double rho_ratio = (0.5 * (st.omega0[gi] + st.omega0[gj]) / 3.392) / 0.16; // local rho_B / n_0
-                // Mott transition: above ~0.45 n_0, Pauli blocking + reduced m* unbind the deuteron well!
-                if (rho_ratio > 0.015 && rho_ratio < 0.45) {
-                    const double sigE_loc = params.sigma_E_mev * std::min(2.5, rho_ratio / 0.20);
-                    const double mott_fac = 1.0 - (rho_ratio / 0.45);
-                    const double fi_p = pauli_phase_space_occ(st, b, i, j, si, st.X[gi], st.P[gi], st.spin[gi], A0);
-                    const double fj_n = pauli_phase_space_occ(st, b, i, j, sj, st.X[gj], st.P[gj], st.spin[gj], A0);
-                    const Vec3 q_rel = (st.P[gi] - st.P[gj]) * 0.5;
-                    const double m_avg = 0.5 * (st.m_eff[gi] + st.m_eff[gj]);
-                    const double prob = mott_fac * (1.0 - fi_p) * (1.0 - fj_n) * deuteron_2to1_prob(
-                        R, q_rel, st.spin[gi], st.spin[gj], m_avg, params.sigma0_fm, sigE_loc);
-                    if (rng_uniform(rng) < prob * dt) {
-                        st.species[gi] = Species::Deuteron;
-                        st.X[gi] = (st.X[gi] + st.X[gj]) * 0.5;
-                        st.P[gi] = st.P[gi] + st.P[gj];
-                        st.Ar[gi] = (st.Ar[gi] + st.Ar[gj]) * 0.5;
-                        st.Ai[gi] = (st.Ai[gi] + st.Ai[gj]) * 0.5;
-                        Vec3 s_sum = (st.spin[gi] + st.spin[gj]) * 0.5;
-                        if (s_sum.norm2() > 1.0) s_sum = s_sum * (1.0 / s_sum.norm());
-                        st.spin[gi] = s_sum;
-                        st.m_eff[gi] = bare_mass_fm_inv(Species::Deuteron);
-                        st.species[gj] = Species::Inactive;
-                        used_slot[i] = true;
-                        used_slot[j] = true;
-                        break;
+                const double rho_ratio = (0.5 * (st.omega0[gi] + st.omega0[gj]) / 3.392) / 0.16;
+                if (rho_ratio > 0.008) {
+                    const double sigE_loc = params.sigma_E_mev * (rho_ratio / 0.20) / (1.0 + 0.35 * rho_ratio);
+                    const double m_rat = 0.5 * (st.m_eff[gi] + st.m_eff[gj]) / bare_mass_fm_inv(Species::Proton);
+                    const Vec3 X_cm = (st.X[gi] + st.X[gj]) * 0.5;
+                    const Vec3 p_nuc = (st.P[gi] + st.P[gj]) * 0.5;
+                    Vec3 s_sum = (st.spin[gi] + st.spin[gj]) * 0.5;
+                    if (s_sum.norm2() > 1.0) s_sum = s_sum * (1.0 / s_sum.norm());
+                    const double fp = pauli_cluster_constituent_occ(st, b, i, j, Species::Proton,  X_cm, p_nuc, s_sum, 0.130, A0);
+                    const double fn = pauli_cluster_constituent_occ(st, b, i, j, Species::Neutron, X_cm, p_nuc, s_sum, 0.130, A0);
+                    const double dB_star = in_medium_binding_mev(2.22457, 0.065, 0.5 * 938.918, m_rat, fp + fn);
+                    if (dB_star > 0.0) {
+                        const double W_spn_d = std::min(1.0, std::max(0.0, 0.25 * (3.0 + st.spin[gi].dot(st.spin[gj]))));
+                        const double prob = (1.0 - fp) * (1.0 - fn) * cluster_jacobi_2to1_prob(
+                            R, st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], W_spn_d, 0.065, dB_star, 0.0, params.sigma0_fm, sigE_loc);
+                        if (rng_uniform(rng) < prob * dt) {
+                            merge_two_into_cluster(st, gi, gj, Species::Deuteron, s_sum);
+                            used_slot[i] = used_slot[j] = true;
+                            break;
+                        }
                     }
                 }
             }
 
-            // (a2) Sequential 2->1 light-cluster chain: t, 3He, 4He, and excited 4He*, 5He, 5Li
+            // (a2) Pure path-integral sequential 2->1 chain: t, 3He, 4He, and excited 4He*, 5He, 5Li (ZERO n_Mott parameters!)
             if (params.enable_deuteron && params.enable_light_clusters) {
                 const double rho_ratio = (0.5 * (st.omega0[gi] + st.omega0[gj]) / 3.392) / 0.16;
-                const double sigE_loc = params.sigma_E_mev * std::min(2.5, rho_ratio / 0.20);
-                if (rho_ratio > 0.015) {
+                const double sigE_loc = params.sigma_E_mev * (rho_ratio / 0.20) / (1.0 + 0.35 * rho_ratio);
+                if (rho_ratio > 0.008) {
+                    const double B_sum = static_cast<double>(baryon_number(si) + baryon_number(sj));
+                    const Vec3 X_cm = (st.X[gi] * static_cast<double>(baryon_number(si)) + st.X[gj] * static_cast<double>(baryon_number(sj))) * (1.0 / B_sum);
+                    const Vec3 p_nuc = (st.P[gi] + st.P[gj]) * (1.0 / B_sum);
+                    const double m_rat = (st.m_eff[gi] + st.m_eff[gj]) / (bare_mass_fm_inv(si) + bare_mass_fm_inv(sj));
+
                     // d + N -> t / 3He
                     if ((si == Species::Deuteron && is_nucleon(sj)) || (is_nucleon(si) && sj == Species::Deuteron)) {
-                        if (rho_ratio < 0.58) {
-                            const int32_t gN = is_nucleon(si) ? gi : gj;
-                            const Species sN = st.species[gN];
-                            const Species sOut = (sN == Species::Neutron) ? Species::Triton : Species::Helium3;
-                            const double dB0 = (sOut == Species::Triton) ? 6.257 : (5.493 + 0.75);
-                            const double dB_eff = dB0 * (1.0 - rho_ratio / 0.58);
+                        const int32_t gN = is_nucleon(si) ? gi : gj;
+                        const Species sN = st.species[gN];
+                        const Species sOut = (sN == Species::Neutron) ? Species::Triton : Species::Helium3;
+                        const double fp = pauli_cluster_constituent_occ(st, b, i, j, Species::Proton,  X_cm, p_nuc, st.spin[gN], 0.210, A0);
+                        const double fn = pauli_cluster_constituent_occ(st, b, i, j, Species::Neutron, X_cm, p_nuc, st.spin[gN], 0.210, A0);
+                        const double dB0 = (sOut == Species::Triton) ? 6.257 : (5.493 + 0.75);
+                        const double dB_star = in_medium_binding_mev(dB0, 0.105, (2.0 / 3.0) * 938.918, m_rat, fp + fn);
+                        if (dB_star > 0.0) {
                             const double W_spn = std::max(0.0, (1.0 - st.spin[gi].dot(st.spin[gj])) / 3.0);
-                            const double fN = pauli_phase_space_occ(st, b, i, j, sN, st.X[gN], st.P[gN], st.spin[gN], A0);
-                            const double p3 = (1.0 - rho_ratio / 0.58) * (1.0 - fN) * cluster_jacobi_2to1_prob(
-                                R, st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], W_spn, 0.105, dB_eff, 0.0, params.sigma0_fm, sigE_loc);
+                            const double p3 = (1.0 - fp) * (1.0 - fn) * cluster_jacobi_2to1_prob(
+                                R, st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], W_spn, 0.105, dB_star, 0.0, params.sigma0_fm, sigE_loc);
                             if (rng_uniform(rng) < p3 * dt) {
                                 merge_two_into_cluster(st, gi, gj, sOut, st.spin[gN] * (-1.0));
                                 used_slot[i] = used_slot[j] = true;
@@ -503,47 +544,52 @@ PIQMD_HD void run_event_reactions(
                     {
                         const int32_t gN = is_nucleon(si) ? gi : gj;
                         const Species sN = st.species[gN];
-                        const double fN = pauli_phase_space_occ(st, b, i, j, sN, st.X[gN], st.P[gN], st.spin[gN], A0);
-                        double p_gs = 0.0, p_ex = 0.0;
-                        if (rho_ratio < 0.78) {
+                        const double fp = pauli_cluster_constituent_occ(st, b, i, j, Species::Proton,  X_cm, p_nuc, st.spin[gN], 0.310, A0);
+                        const double fn = pauli_cluster_constituent_occ(st, b, i, j, Species::Neutron, X_cm, p_nuc, st.spin[gN], 0.310, A0);
+                        const double dB0 = (sN == Species::Proton) ? 19.814 : 20.578;
+                        const double dB_star = in_medium_binding_mev(dB0, 0.155, 0.75 * 938.918, m_rat, fp + fn);
+                        double p_gs = 0.0;
+                        if (dB_star > 0.0) {
                             const double W_s0 = std::max(0.0, 0.25 * (1.0 - st.spin[gi].dot(st.spin[gj])));
-                            const double dB0 = (sN == Species::Proton) ? 19.814 : 20.578;
-                            p_gs = (1.0 - rho_ratio / 0.78) * (1.0 - fN) * cluster_jacobi_2to1_prob(
-                                R, st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], W_s0, 0.155, dB0 * (1.0 - rho_ratio / 0.78), 0.0, params.sigma0_fm, sigE_loc);
+                            p_gs = (1.0 - fp) * (1.0 - fn) * cluster_jacobi_2to1_prob(
+                                R, st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], W_s0, 0.155, dB_star, 0.0, params.sigma0_fm, sigE_loc);
                         }
-                        if (rho_ratio < 0.48) {
-                            const double e_res = (sN == Species::Proton) ? -1.196 : -0.432;
-                            p_ex = (1.0 - rho_ratio / 0.48) * (1.0 - fN) * cluster_jacobi_2to1_prob(
-                                R, st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], 0.25, 0.085, e_res, 0.84, params.sigma0_fm, sigE_loc);
-                        }
+                        const double e_res = (sN == Species::Proton) ? -1.196 : -0.432;
+                        const double p_ex = (1.0 - fp) * (1.0 - fn) * cluster_jacobi_2to1_prob(
+                            R, st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], 0.25, 0.085, e_res, 0.84, params.sigma0_fm, sigE_loc);
                         const double u_r = rng_uniform(rng);
                         if (u_r < (p_gs + p_ex) * dt) {
-                            const Species sOut = (u_r < p_gs * dt) ? Species::Helium4 : Species::Helium4Star;
-                            merge_two_into_cluster(st, gi, gj, sOut, Vec3{});
+                            merge_two_into_cluster(st, gi, gj, (u_r < p_gs * dt) ? Species::Helium4 : Species::Helium4Star, Vec3{});
                             used_slot[i] = used_slot[j] = true;
                             break;
                         }
                     }
-                    // d + d -> 4He (Bose-enhanced symmetric L=0, S=0 channel: 2x overlap!)
-                    else if (si == Species::Deuteron && sj == Species::Deuteron && rho_ratio < 0.78) {
-                        const double W_s0 = std::max(0.0, 2.0 * (1.0 - st.spin[gi].dot(st.spin[gj])) / 9.0);
-                        const double p_dd = (1.0 - rho_ratio / 0.78) * cluster_jacobi_2to1_prob(
-                            R, st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], W_s0, 0.145, 23.847 * (1.0 - rho_ratio / 0.78), 0.0, params.sigma0_fm, sigE_loc);
-                        if (rng_uniform(rng) < p_dd * dt) {
-                            merge_two_into_cluster(st, gi, gj, Species::Helium4, Vec3{});
-                            used_slot[i] = used_slot[j] = true;
-                            break;
+                    // d + d -> 4He (Bose-enhanced symmetric L=0, S=0 channel)
+                    else if (si == Species::Deuteron && sj == Species::Deuteron) {
+                        const double fp = pauli_cluster_constituent_occ(st, b, i, j, Species::Proton,  X_cm, p_nuc, st.spin[gi], 0.310, A0);
+                        const double fn = pauli_cluster_constituent_occ(st, b, i, j, Species::Neutron, X_cm, p_nuc, st.spin[gi], 0.310, A0);
+                        const double dB_star = in_medium_binding_mev(23.847, 0.145, 938.918, m_rat, fp + fn);
+                        if (dB_star > 0.0) {
+                            const double W_s0 = std::max(0.0, 2.0 * (1.0 - st.spin[gi].dot(st.spin[gj])) / 9.0);
+                            const double p_dd = (1.0 - fp) * (1.0 - fn) * cluster_jacobi_2to1_prob(
+                                R, st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], W_s0, 0.145, dB_star, 0.0, params.sigma0_fm, sigE_loc);
+                            if (rng_uniform(rng) < p_dd * dt) {
+                                merge_two_into_cluster(st, gi, gj, Species::Helium4, Vec3{});
+                                used_slot[i] = used_slot[j] = true;
+                                break;
+                            }
                         }
                     }
                     // 4He + N -> 5He(3/2-) / 5Li(3/2-) continuum p-wave resonances
-                    else if (((si == Species::Helium4 && is_nucleon(sj)) || (is_nucleon(si) && sj == Species::Helium4)) && rho_ratio < 0.45) {
+                    else if ((si == Species::Helium4 && is_nucleon(sj)) || (is_nucleon(si) && sj == Species::Helium4)) {
                         const int32_t gN = is_nucleon(si) ? gi : gj;
                         const Species sN = st.species[gN];
                         const Species sOut = (sN == Species::Neutron) ? Species::Helium5 : Species::Lithium5;
                         const double e_res = (sOut == Species::Helium5) ? -0.798 : -1.965;
                         const double gam   = (sOut == Species::Helium5) ? 0.65 : 1.23;
-                        const double fN = pauli_phase_space_occ(st, b, i, j, sN, st.X[gN], st.P[gN], st.spin[gN], A0);
-                        const double p5 = (1.0 - rho_ratio / 0.45) * (1.0 - fN) * cluster_jacobi_2to1_prob(
+                        const double fp = pauli_cluster_constituent_occ(st, b, i, j, Species::Proton,  X_cm, p_nuc, st.spin[gN], 0.250, A0);
+                        const double fn = pauli_cluster_constituent_occ(st, b, i, j, Species::Neutron, X_cm, p_nuc, st.spin[gN], 0.250, A0);
+                        const double p5 = (1.0 - fp) * (1.0 - fn) * cluster_jacobi_2to1_prob(
                             R, st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], 0.667, 0.085, e_res, gam, params.sigma0_fm, sigE_loc);
                         if (rng_uniform(rng) < p5 * dt) {
                             merge_two_into_cluster(st, gi, gj, sOut, st.spin[gN]);
