@@ -179,8 +179,12 @@ void init_heavy_ion_batch(
 
     const double R1 = 1.12 * std::cbrt(static_cast<double>(A1));
     const double R2 = 1.12 * std::cbrt(static_cast<double>(A2));
-    // Half-distance from z=0 so the two Lorentz-contracted nuclei start 1.6 fm apart surface-to-surface
-    const double z_sep = 0.5 * (R1 + R2) / gamma_cm + 0.8;
+    // Deconvolved centroid radii so convolving with nucleon Gaussians sigma0 reproduces R_rms!
+    const double sig2_deconv = 2.5 * params.sigma0_fm * params.sigma0_fm;
+    const double Rc1 = std::sqrt(std::max(0.36, R1 * R1 - sig2_deconv));
+    const double Rc2 = std::sqrt(std::max(0.36, R2 * R2 - sig2_deconv));
+    // Separate beyond 3*sigma_parallel Gaussian density tail overlap (no hard-sphere touching!)
+    const double z_sep = (0.5 * (R1 + R2) + 3.0 * params.sigma0_fm) / gamma_cm + 1.0;
     const double A0 = 1.0 / (4.0 * params.sigma0_fm * params.sigma0_fm);
     const double pF_fm = 220.0 / HBARC_MEV_FM;
 
@@ -189,14 +193,18 @@ void init_heavy_ion_batch(
         uint64_t& rng = vw.rng_state[b];
         int32_t slot = 0;
 
-        auto place_nucleus = [&](int32_t A, int32_t Z, double R_ws, double sign_z) {
+        auto place_nucleus = [&](int32_t A, int32_t Z, double Rc_ws, double sign_z) {
             const int32_t start_slot = slot;
             Vec3 mean_pos{}, mean_mom{};
             for (int32_t k = 0; k < A; ++k) {
                 const int32_t g = vw.idx(b, slot++);
                 vw.species[g] = (k < Z) ? Species::Proton : Species::Neutron;
-                const double r_loc = R_ws * std::cbrt(rng_uniform(rng));
-                const Vec3 u_pos = rng_isotropic_unit(rng) * r_loc;
+                // Deconvolved core + smooth Box-Muller Gaussian surface diffuseness (a_surf ~ 0.45 fm)
+                const double r_core = Rc_ws * std::cbrt(rng_uniform(rng));
+                const double u1 = std::max(1e-12, rng_uniform(rng));
+                const double u2 = rng_uniform(rng);
+                const double g_surf = 0.45 * std::sqrt(-2.0 * std::log(u1)) * std::cos(2.0 * PI * u2);
+                const Vec3 u_pos = rng_isotropic_unit(rng) * std::max(0.0, r_core + g_surf);
                 const double p_loc = pF_fm * std::cbrt(rng_uniform(rng));
                 const Vec3 u_mom = rng_isotropic_unit(rng) * p_loc;
                 vw.X[g] = u_pos;
@@ -220,8 +228,8 @@ void init_heavy_ion_batch(
             }
         };
 
-        place_nucleus(A1, Z1, R1, +1.0);
-        place_nucleus(A2, Z2, R2, -1.0);
+        place_nucleus(A1, Z1, Rc1, +1.0);
+        place_nucleus(A2, Z2, Rc2, -1.0);
         vw.num_slots[b] = slot;
     }
 }

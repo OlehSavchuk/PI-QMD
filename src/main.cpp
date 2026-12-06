@@ -102,7 +102,7 @@ int main(int argc, char** argv) {
     const double E_cm = 0.5 * std::sqrt(s_nn);
     const double v_cm = std::sqrt(std::max(E_cm * E_cm - mN_gev * mN_gev, 1e-6)) / E_cm;
     const double R_sum = 1.12 * (std::cbrt(static_cast<double>(A1)) + std::cbrt(static_cast<double>(A2)));
-    const double t_overlap = (0.5 * R_sum / (E_cm / mN_gev) + 0.8) / v_cm;
+    const double t_overlap = ((0.5 * R_sum + 3.0 * params.sigma0_fm) / (E_cm / mN_gev) + 1.0) / v_cm;
 
     auto medium_sigma_E = [t_overlap](double t_cur) {
         // Zero in cold incoming nuclei -> turns on during expansion -> cools below E_B at freeze-out

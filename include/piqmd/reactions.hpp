@@ -348,26 +348,34 @@ PIQMD_HD void run_event_reactions(
                 if (vr > 0.08 && rv <= 0.0 && rv >= -vr * vr * dt) {
                     const double r_long = rv / vr;
                     const double b2_pair = R2 - r_long * r_long;
-                    // Empirical Cugnon energy-dependent NN elastic cross section (rising at low T_rel -> spectator shadowing!)
+                    // Smooth unitarized Gaussian wave-packet overlap probability (no black-disk cutoff!):
+                    // Integrates to Cugnon's sigma_NN(s) at large b while keeping P_el(b=0) < 1
                     const double s_pair = (Ei + Ej) * (Ei + Ej) - (st.P[gi] + st.P[gj]).norm2();
                     const double T_lab_gev = std::max(0.015, (s_pair * HBARC_MEV_FM * HBARC_MEV_FM * 1e-6 - 4.0 * 0.8815) / (2.0 * 0.9389));
                     const double sig_mb = (si == sj)
                         ? (22.0 + 1.8 / (0.045 + T_lab_gev))
                         : (31.0 + 5.2 / (0.040 + T_lab_gev));
                     const double sig_fm2 = 0.1 * std::min(sig_mb, 135.0);
-                    if (b2_pair >= 0.0 && b2_pair < sig_fm2 / PI) {
-                        Vec3 Pi_cand = st.P[gi], Pj_cand = st.P[gj];
-                        // Full 4pi isotropic CM scattering for short-range S-wave hard core (A0 = -1)
-                        sample_two_body_out_momenta(Pi_cand, Pj_cand, st.m_eff[gi], st.m_eff[gj],
-                                                    st.m_eff[gi], st.m_eff[gj], -1.0, rng);
-                        const double fi = pauli_phase_space_occ(st, b, i, j, si, st.X[gi], Pi_cand, st.spin[gi], A0);
-                        const double fj = pauli_phase_space_occ(st, b, i, j, sj, st.X[gj], Pj_cand, st.spin[gj], A0);
-                        if (rng_uniform(rng) < (1.0 - fi) * (1.0 - fj)) {
-                            st.P[gi] = Pi_cand;
-                            st.P[gj] = Pj_cand;
-                            used_slot[i] = true;
-                            used_slot[j] = true;
-                            break;
+
+                    const SymMat3 Sig_tot = (st.Ar[gi].inv() + st.Ar[gj].inv()) * 0.25;
+                    const double sig_pair2 = std::min(1.80, (Sig_tot.trace() / 3.0) + 0.18);
+                    if (b2_pair >= 0.0 && b2_pair < 9.0 * sig_pair2) {
+                        const double opacity = (sig_fm2 / (2.0 * PI * sig_pair2))
+                                             * std::exp(-b2_pair / (2.0 * sig_pair2));
+                        const double P_el = 1.0 - std::exp(-opacity);
+                        if (rng_uniform(rng) < P_el) {
+                            Vec3 Pi_cand = st.P[gi], Pj_cand = st.P[gj];
+                            sample_two_body_out_momenta(Pi_cand, Pj_cand, st.m_eff[gi], st.m_eff[gj],
+                                                        st.m_eff[gi], st.m_eff[gj], -1.0, rng);
+                            const double fi = pauli_phase_space_occ(st, b, i, j, si, st.X[gi], Pi_cand, st.spin[gi], A0);
+                            const double fj = pauli_phase_space_occ(st, b, i, j, sj, st.X[gj], Pj_cand, st.spin[gj], A0);
+                            if (rng_uniform(rng) < (1.0 - fi) * (1.0 - fj)) {
+                                st.P[gi] = Pi_cand;
+                                st.P[gj] = Pj_cand;
+                                used_slot[i] = true;
+                                used_slot[j] = true;
+                                break;
+                            }
                         }
                     }
                 }
