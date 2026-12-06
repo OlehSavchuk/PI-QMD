@@ -146,6 +146,12 @@ PIQMD_HD void split_cluster_two_body(
     st.m_eff[g2] = bare_mass_fm_inv(s2);
     st.omega0[g2] = st.omega0[gi];
     st.omega_vec[g2] = st.omega_vec[gi];
+    if (st.t_fo) {
+        const double rloc = (st.omega0[gi] / 3.392) / 0.16;
+        st.t_fo[gi] = st.t_fo[g2] = st.t_sim;
+        st.rho_fo[gi] = st.rho_fo[g2] = rloc;
+        st.from_res[gi] = st.from_res[g2] = 0;
+    }
 }
 
 // Path-integral 3D tensor-Gaussian vertex overlap for NN <-> NDelta (Eqs. 69-71 of paper)
@@ -304,6 +310,11 @@ PIQMD_HD void merge_two_into_cluster(
     st.spin[gi] = spin_out;
     st.m_eff[gi] = bare_mass_fm_inv(s_out);
     st.species[gj] = Species::Inactive;
+    if (st.t_fo) {
+        st.t_fo[gi] = st.t_sim;
+        st.rho_fo[gi] = (0.5 * (st.omega0[gi] + st.omega0[gj]) / 3.392) / 0.16;
+        st.from_res[gi] = 0;
+    }
 }
 
 // Per-event stochastic step: Delta <-> N+pi, NN <-> NDelta, and 2<->1 p+n <-> d
@@ -350,6 +361,11 @@ PIQMD_HD void run_event_reactions(
                     st.m_eff[gpi] = bare_mass_fm_inv(sPi);
                     st.omega0[gpi] = 0.0;
                     st.omega_vec[gpi] = {};
+                    if (st.t_fo) {
+                        const double rloc = (st.omega0[gi] / 3.392) / 0.16;
+                        st.t_fo[gi] = st.t_fo[gpi] = st.t_sim;
+                        st.rho_fo[gi] = st.rho_fo[gpi] = rloc;
+                    }
                 }
             }
         } else if (params.enable_deuteron && si == Species::Deuteron && params.sigma_E_mev > 0.1) {
@@ -393,6 +409,10 @@ PIQMD_HD void run_event_reactions(
                     st.Ai[gn] = {};
                     st.spin[gn] = spin_d;
                     st.m_eff[gn] = bare_mass_fm_inv(Species::Neutron);
+                    if (st.t_fo) {
+                        st.t_fo[gi] = st.t_fo[gn] = st.t_sim;
+                        st.rho_fo[gi] = st.rho_fo[gn] = rho_loc;
+                    }
                 }
             }
         } else if (params.enable_deuteron && params.enable_light_clusters &&
@@ -618,6 +638,11 @@ PIQMD_HD void run_event_reactions(
                     const double Ej_new = std::sqrt(st.P[gj].norm2() + st.m_eff[gj] * st.m_eff[gj]);
                     st.Ar[gi] = SymMat3::lorentz_contracted(A0, st.P[gi] * (1.0 / Ei_new), Ei_new / st.m_eff[gi]);
                     st.Ar[gj] = SymMat3::lorentz_contracted(A0, st.P[gj] * (1.0 / Ej_new), Ej_new / st.m_eff[gj]);
+                    if (st.t_fo) {
+                        const double rloc = (0.5 * (st.omega0[gi] + st.omega0[gj]) / 3.392) / 0.16;
+                        st.t_fo[gi] = st.t_fo[gj] = st.t_sim;
+                        st.rho_fo[gi] = st.rho_fo[gj] = rloc;
+                    }
                     break;
                 }
             }
@@ -657,6 +682,11 @@ PIQMD_HD void run_event_reactions(
                             if (rng_uniform(rng) < (1.0 - fi) * (1.0 - fj)) {
                                 st.P[gi] = Pi_cand;
                                 st.P[gj] = Pj_cand;
+                                if (st.t_fo) {
+                                    const double rloc = (0.5 * (st.omega0[gi] + st.omega0[gj]) / 3.392) / 0.16;
+                                    st.t_fo[gi] = st.t_fo[gj] = st.t_sim;
+                                    st.rho_fo[gi] = st.rho_fo[gj] = rloc;
+                                }
                                 used_slot[i] = true;
                                 used_slot[j] = true;
                                 break;
@@ -724,6 +754,11 @@ PIQMD_HD void decay_excited_clusters_event(const BatchView& st, int32_t b, doubl
         if (si != Species::Helium4Star && si != Species::Helium5 && si != Species::Lithium5) continue;
         const int32_t slot2 = find_free_slot(st, b);
         if (slot2 < 0) continue;
+        const double gam_mev = (si == Species::Helium4Star) ? 0.84 : ((si == Species::Helium5) ? 0.65 : 1.23);
+        const double m0 = bare_mass_fm_inv(si);
+        const double E0 = std::sqrt(st.P[gi].norm2() + m0 * m0);
+        const double dt_bw = -(HBARC_MEV_FM / gam_mev) * (E0 / m0) * std::log(std::max(1e-6, rng_uniform(rng)));
+        const double t_dec = st.t_sim + dt_bw;
         if (si == Species::Helium4Star) {
             if (rng_uniform(rng) < 0.65)
                 split_cluster_two_body(st, b, gi, slot2, Species::Triton, Species::Proton, 42.3 / HBARC_MEV_FM, A0, rng);
@@ -733,6 +768,12 @@ PIQMD_HD void decay_excited_clusters_event(const BatchView& st, int32_t b, doubl
             split_cluster_two_body(st, b, gi, slot2, Species::Helium4, Species::Neutron, 34.6 / HBARC_MEV_FM, A0, rng);
         } else {
             split_cluster_two_body(st, b, gi, slot2, Species::Helium4, Species::Proton, 54.3 / HBARC_MEV_FM, A0, rng);
+        }
+        if (st.t_fo) {
+            const int32_t g2 = st.idx(b, slot2);
+            st.t_fo[gi] = st.t_fo[g2] = t_dec;
+            st.rho_fo[gi] = st.rho_fo[g2] = 0.0;
+            st.from_res[gi] = st.from_res[g2] = 1;
         }
     }
 }

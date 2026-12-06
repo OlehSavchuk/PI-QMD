@@ -27,6 +27,7 @@ int main(int argc, char** argv) {
     bool print_flow = false;
     std::string flow_csv_path;
     std::string cluster_flow_csv_path;
+    std::string freezeout_csv_path;
     std::string traj_csv_path;
     int32_t dump_every = 2;
     ModelParams params;
@@ -53,6 +54,7 @@ int main(int argc, char** argv) {
         else if (arg == "--flow")       print_flow    = true;
         else if (arg == "--flow-csv")         { flow_csv_path = next_s(); print_flow = true; }
         else if (arg == "--cluster-flow-csv") { cluster_flow_csv_path = next_s(); print_flow = true; }
+        else if (arg == "--freezeout-csv")    freezeout_csv_path = next_s();
         else if (arg == "--dump-traj")        traj_csv_path = next_s();
         else if (arg == "--dump-every") dump_every    = std::max(1, next_i());
         else if (arg == "--help" || arg == "-h") {
@@ -172,6 +174,21 @@ int main(int argc, char** argv) {
     const auto pre_obs = CpuBatchEngine::compute_observables(state);
     for (int32_t b = 0; b < batch_size; ++b) {
         decay_excited_clusters_event(state.view(), b, params.sigma0_fm);
+    }
+    if (!freezeout_csv_path.empty()) {
+        std::ofstream fofs(freezeout_csv_path);
+        fofs << "species,A,Z,t_fo,rho_fo,from_res,pT_mev\n";
+        for (int32_t b = 0; b < batch_size; ++b) {
+            for (int32_t i = 0; i < state.num_slots[b]; ++i) {
+                const size_t g = static_cast<size_t>(b) * static_cast<size_t>(state.max_particles) + static_cast<size_t>(i);
+                const Species sp = state.species[g];
+                const int32_t A = baryon_number(sp);
+                if (A <= 0 || state.t_fo[g] <= 0.01) continue; // Only reacted participant baryons/clusters
+                const double pT_mev = std::sqrt(state.P[g].x * state.P[g].x + state.P[g].y * state.P[g].y) * HBARC_MEV_FM;
+                fofs << static_cast<int>(sp) << "," << A << "," << electric_charge(sp) << ","
+                     << state.t_fo[g] << "," << state.rho_fo[g] << "," << state.from_res[g] << "," << pT_mev << "\n";
+            }
+        }
     }
     const auto final_obs = CpuBatchEngine::compute_observables(state);
     std::cout << "--------------------------------------------------------------------\n"

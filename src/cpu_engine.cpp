@@ -129,6 +129,7 @@ void CpuBatchEngine::step_rk4(HostBatchState& state, const ModelParams& params) 
         }
     }
 
+    state.t_sim += dt;
     // Combine 4th-order Runge-Kutta stages + stochastic inelastic & 2<->1 deuteron step
     parallel_for_events(batch_size_, num_threads_, [&](int32_t b) {
         const int32_t n = state.num_slots[b];

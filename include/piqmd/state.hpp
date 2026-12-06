@@ -21,8 +21,12 @@ struct BatchView {
     double*   omega0    = nullptr;
     Vec3*     omega_vec = nullptr;
     double*   leak_rate = nullptr;
+    double*   t_fo      = nullptr;
+    double*   rho_fo    = nullptr;
+    int32_t*  from_res  = nullptr;
     int32_t*  num_slots = nullptr;
     uint64_t* rng_state = nullptr;
+    double    t_sim     = 0.0;
 
     PIQMD_HD int32_t idx(int32_t b, int32_t i) const {
         return b * max_particles + i;
@@ -51,12 +55,17 @@ struct HostBatchState {
     std::vector<double>   omega0;
     std::vector<Vec3>     omega_vec;
     std::vector<double>   leak_rate;
+    std::vector<double>   t_fo;
+    std::vector<double>   rho_fo;
+    std::vector<int32_t>  from_res;
     std::vector<int32_t>  num_slots;
     std::vector<uint64_t> rng_state;
+    double                t_sim = 0.0;
 
     void allocate(int32_t B, int32_t N_max, uint64_t base_seed = 20261205ULL) {
         batch_size = B;
         max_particles = N_max;
+        t_sim = 0.0;
         const size_t total = static_cast<size_t>(B) * static_cast<size_t>(N_max);
         species.assign(total, Species::Inactive);
         X.assign(total, Vec3{});
@@ -68,6 +77,9 @@ struct HostBatchState {
         omega0.assign(total, 0.0);
         omega_vec.assign(total, Vec3{});
         leak_rate.assign(total, 0.0);
+        t_fo.assign(total, 0.0);
+        rho_fo.assign(total, 1.0);
+        from_res.assign(total, 0);
         num_slots.assign(static_cast<size_t>(B), 0);
         rng_state.resize(static_cast<size_t>(B));
         for (int32_t b = 0; b < B; ++b) {
@@ -80,7 +92,8 @@ struct HostBatchState {
             batch_size, max_particles,
             species.data(), X.data(), P.data(), Ar.data(), Ai.data(), spin.data(),
             m_eff.data(), omega0.data(), omega_vec.data(), leak_rate.data(),
-            num_slots.data(), rng_state.data()
+            t_fo.data(), rho_fo.data(), from_res.data(),
+            num_slots.data(), rng_state.data(), t_sim
         };
     }
 };
