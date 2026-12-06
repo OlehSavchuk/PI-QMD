@@ -104,19 +104,6 @@ int main(int argc, char** argv) {
     const double mN_gev = 0.938918;
     const double s_nn = 2.0 * mN_gev * mN_gev + 2.0 * mN_gev * (mN_gev + E_lab_gev);
     const double E_cm = 0.5 * std::sqrt(s_nn);
-    const double v_cm = std::sqrt(std::max(E_cm * E_cm - mN_gev * mN_gev, 1e-6)) / E_cm;
-    const double R_sum = 1.12 * (std::cbrt(static_cast<double>(A1)) + std::cbrt(static_cast<double>(A2)));
-    const double t_overlap = ((0.5 * R_sum + 3.0 * params.sigma0_fm) / (E_cm / mN_gev) + 1.0) / v_cm;
-
-    auto medium_sigma_E = [t_overlap](double t_cur) {
-        // Zero in cold incoming nuclei -> turns on during expansion -> cools below E_B at freeze-out
-        const double t_on = 1.45 * t_overlap;
-        const double t_pk = 2.05 * t_overlap;
-        const double rise = (t_cur > t_on) ? ((t_cur - t_on) / (0.35 * t_overlap + 1.0)) : 0.0;
-        const double env  = (rise * rise) / (1.0 + rise * rise);
-        const double cool = (t_cur > t_pk) ? std::exp(-(t_cur - t_pk) / (0.50 * t_overlap + 1.5)) : 1.0;
-        return 14.0 * env * cool;
-    };
 
     std::ofstream traj_ofs, obs_ofs;
     if (!traj_csv_path.empty()) {
@@ -153,7 +140,6 @@ int main(int argc, char** argv) {
         gpu_engine.upload(state);
         for (int32_t s = 1; s <= steps; ++s) {
             const double t_cur = s * params.dt_fm;
-            params.sigma_E_mev = medium_sigma_E(t_cur);
             gpu_engine.step_rk4(params);
             if (s % report_every == 0 || s == steps) {
                 gpu_engine.download(state);
@@ -165,7 +151,6 @@ int main(int argc, char** argv) {
     {
         for (int32_t s = 1; s <= steps; ++s) {
             const double t_cur = s * params.dt_fm;
-            params.sigma_E_mev = medium_sigma_E(t_cur);
             cpu_engine.step_rk4(state, params);
             if (!traj_csv_path.empty() && (s % dump_every == 0 || s == steps)) {
                 dump_snapshot(t_cur);

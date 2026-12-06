@@ -238,11 +238,18 @@ PIQMD_HD void run_event_reactions(
                 }
             }
         } else if (params.enable_deuteron && si == Species::Deuteron && params.sigma_E_mev > 0.1) {
-            // Detailed-balance reverse breakup d -> p + n governed by same exp(-E_B^2 / 2 sigma_E^2)!
+            // Autonomous local density-driven reverse breakup & Mott dissociation (no global clock!):
+            const double rho_loc = (st.omega0[gi] / 3.392) / 0.16; // rho_B / n_0 (deuteron has B=2 -> /2 in omega0)
+            const double sigE_loc = params.sigma_E_mev * std::min(2.5, rho_loc / 0.25);
             const double E_B_mev = 2.22457;
-            const double sigE = params.sigma_E_mev;
-            const double rate_br = (0.045 * sigE / HBARC_MEV_FM) * std::exp(-0.5 * (E_B_mev * E_B_mev) / (sigE * sigE));
-            if (rng_uniform(rng) < (1.0 - std::exp(-rate_br * dt))) {
+            // Above Mott density (~0.45 n0), bound deuteron state dissolves rapidly; in vacuum (sigE->0), rate->0!
+            double rate_br = 0.0;
+            if (rho_loc > 0.45) {
+                rate_br = 0.45 * (rho_loc - 0.45);
+            } else if (sigE_loc > 0.15) {
+                rate_br = (0.045 * sigE_loc / HBARC_MEV_FM) * std::exp(-0.5 * (E_B_mev * E_B_mev) / (sigE_loc * sigE_loc));
+            }
+            if (rate_br > 0.0 && rng_uniform(rng) < (1.0 - std::exp(-rate_br * dt))) {
                 const int32_t slot_n = find_free_slot(st, b);
                 if (slot_n >= 0) {
                     const int32_t gn = st.idx(b, slot_n);
@@ -250,7 +257,8 @@ PIQMD_HD void run_event_reactions(
                     const Vec3 X_d = st.X[gi];
                     const Vec3 spin_d = st.spin[gi];
                     const Vec3 dr = rng_isotropic_unit(rng) * 0.95;
-                    const Vec3 dq = rng_isotropic_unit(rng) * (0.35 * std::sqrt(sigE / HBARC_MEV_FM * bare_mass_fm_inv(Species::Proton)));
+                    const double e_scale = std::max(1.0, sigE_loc);
+                    const Vec3 dq = rng_isotropic_unit(rng) * (0.35 * std::sqrt(e_scale / HBARC_MEV_FM * bare_mass_fm_inv(Species::Proton)));
 
                     st.species[gi] = Species::Proton;
                     st.X[gi] = X_d + dr;
@@ -291,27 +299,37 @@ PIQMD_HD void run_event_reactions(
             const double R2 = R.norm2();
             if (R2 > 14.0) continue;
 
-            // (a) Spin-projected 2 -> 1 deuteron coalescence p + n -> d
+            // (a) Autonomous Mott- & Pauli-regulated 2 -> 1 deuteron coalescence p + n -> d
             if (params.enable_deuteron &&
                 ((si == Species::Proton && sj == Species::Neutron) ||
                  (si == Species::Neutron && sj == Species::Proton)))
             {
-                const Vec3 q_rel = (st.P[gi] - st.P[gj]) * 0.5;
-                const double m_avg = 0.5 * (st.m_eff[gi] + st.m_eff[gj]);
-                const double prob = deuteron_2to1_prob(
-                    R, q_rel, st.spin[gi], st.spin[gj], m_avg, params.sigma0_fm, params.sigma_E_mev);
-                if (rng_uniform(rng) < prob * (dt / 1.0)) {
-                    st.species[gi] = Species::Deuteron;
-                    st.X[gi] = (st.X[gi] + st.X[gj]) * 0.5;
-                    st.P[gi] = st.P[gi] + st.P[gj];
-                    st.Ar[gi] = (st.Ar[gi] + st.Ar[gj]) * 0.5;
-                    st.Ai[gi] = (st.Ai[gi] + st.Ai[gj]) * 0.5;
-                    Vec3 s_sum = (st.spin[gi] + st.spin[gj]) * 0.5;
-                    if (s_sum.norm2() > 1.0) s_sum = s_sum * (1.0 / s_sum.norm());
-                    st.spin[gi] = s_sum;
-                    st.m_eff[gi] = bare_mass_fm_inv(Species::Deuteron);
-                    st.species[gj] = Species::Inactive;
-                    break;
+                const double rho_ratio = (0.5 * (st.omega0[gi] + st.omega0[gj]) / 3.392) / 0.16; // local rho_B / n_0
+                // Mott transition: above ~0.45 n_0, Pauli blocking + reduced m* unbind the deuteron well!
+                if (rho_ratio > 0.015 && rho_ratio < 0.45) {
+                    const double sigE_loc = params.sigma_E_mev * std::min(2.5, rho_ratio / 0.20);
+                    const double mott_fac = 1.0 - (rho_ratio / 0.45);
+                    const double fi_p = pauli_phase_space_occ(st, b, i, j, si, st.X[gi], st.P[gi], st.spin[gi], A0);
+                    const double fj_n = pauli_phase_space_occ(st, b, i, j, sj, st.X[gj], st.P[gj], st.spin[gj], A0);
+                    const Vec3 q_rel = (st.P[gi] - st.P[gj]) * 0.5;
+                    const double m_avg = 0.5 * (st.m_eff[gi] + st.m_eff[gj]);
+                    const double prob = mott_fac * (1.0 - fi_p) * (1.0 - fj_n) * deuteron_2to1_prob(
+                        R, q_rel, st.spin[gi], st.spin[gj], m_avg, params.sigma0_fm, sigE_loc);
+                    if (rng_uniform(rng) < prob * dt) {
+                        st.species[gi] = Species::Deuteron;
+                        st.X[gi] = (st.X[gi] + st.X[gj]) * 0.5;
+                        st.P[gi] = st.P[gi] + st.P[gj];
+                        st.Ar[gi] = (st.Ar[gi] + st.Ar[gj]) * 0.5;
+                        st.Ai[gi] = (st.Ai[gi] + st.Ai[gj]) * 0.5;
+                        Vec3 s_sum = (st.spin[gi] + st.spin[gj]) * 0.5;
+                        if (s_sum.norm2() > 1.0) s_sum = s_sum * (1.0 / s_sum.norm());
+                        st.spin[gi] = s_sum;
+                        st.m_eff[gi] = bare_mass_fm_inv(Species::Deuteron);
+                        st.species[gj] = Species::Inactive;
+                        used_slot[i] = true;
+                        used_slot[j] = true;
+                        break;
+                    }
                 }
             }
 
