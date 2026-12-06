@@ -1,12 +1,12 @@
-#include "dynqmd/cpu_engine.hpp"
-#include "dynqmd/physics_kernels.hpp"
-#include "dynqmd/reactions.hpp"
+#include "piqmd/cpu_engine.hpp"
+#include "piqmd/physics_kernels.hpp"
+#include "piqmd/reactions.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <thread>
 
-namespace dynqmd {
+namespace piqmd {
 
 namespace {
 template <typename Fn>
@@ -338,4 +338,4 @@ std::vector<FlowBin> compute_flow_rapidity_profile(
     return bins;
 }
 
-} // namespace dynqmd
+} // namespace piqmd

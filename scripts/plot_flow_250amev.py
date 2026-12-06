@@ -51,7 +51,7 @@ def main():
 
     ax1.axhline(0.0, color='0.65', lw=0.9, ls=':')
     ax1.axvline(0.0, color='0.65', lw=0.9, ls=':')
-    ax1.errorbar(y0, v1_sym, yerr=e1_sym, fmt='o-', color='tab:red', lw=1.9, ms=5, capsize=3, label='DynWidthQMD (Au+Au)')
+    ax1.errorbar(y0, v1_sym, yerr=e1_sym, fmt='o-', color='tab:red', lw=1.9, ms=5, capsize=3, label='PI-QMD (Au+Au)')
     ax1.scatter(y0_fopi, v1_fopi, color='0.15', marker='s', s=28, zorder=5, label=r'FOPI trend ($u_{t0}>0.4$)')
     ax1.set_xlim(-1.2, 1.2)
     ax1.set_ylim(-0.62, 0.62)
@@ -62,7 +62,7 @@ def main():
     style_sq(ax1)
 
     ax2.axhline(0.0, color='0.65', lw=0.9, ls=':')
-    ax2.errorbar(y0, v2_sym, yerr=e2_sym, fmt='o-', color='tab:blue', lw=1.9, ms=5, capsize=3, label='DynWidthQMD (Au+Au)')
+    ax2.errorbar(y0, v2_sym, yerr=e2_sym, fmt='o-', color='tab:blue', lw=1.9, ms=5, capsize=3, label='PI-QMD (Au+Au)')
     ax2.scatter(y0_fopi, v2_fopi, color='0.15', marker='s', s=28, zorder=5, label=r'FOPI trend ($u_{t0}>0.4$)')
     ax2.set_xlim(-1.2, 1.2)
     ax2.set_ylim(-0.15, 0.13)

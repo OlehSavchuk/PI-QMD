@@ -1,7 +1,7 @@
-#include "dynqmd/config.hpp"
-#include "dynqmd/cpu_engine.hpp"
-#if defined(DYNQMD_USE_CUDA)
-#include "dynqmd/cuda_engine.cuh"
+#include "piqmd/config.hpp"
+#include "piqmd/cpu_engine.hpp"
+#if defined(PIQMD_USE_CUDA)
+#include "piqmd/cuda_engine.cuh"
 #endif
 
 #include <chrono>
@@ -13,7 +13,7 @@
 #include <string>
 
 int main(int argc, char** argv) {
-    using namespace dynqmd;
+    using namespace piqmd;
 
     int32_t batch_size = 16;
     int32_t A1 = 40, Z1 = 20;
@@ -49,7 +49,7 @@ int main(int argc, char** argv) {
         else if (arg == "--flow")     print_flow    = true;
         else if (arg == "--flow-csv") { flow_csv_path = next_s(); print_flow = true; }
         else if (arg == "--help" || arg == "-h") {
-            std::cout << "Usage: dynqmd_cli [--events B] [--A1 A1 --Z1 Z1 --A2 A2 --Z2 Z2]\n"
+            std::cout << "Usage: pi-qmd [--events B] [--A1 A1 --Z1 Z1 --A2 A2 --Z2 Z2]\n"
                       << "                  [--elab GeV/A] [--b fm] [--steps N] [--dt fm]\n"
                       << "                  [--threads T] [--cpu] [--fixed-w] [--no-fock]\n";
             return 0;
@@ -60,7 +60,7 @@ int main(int argc, char** argv) {
     init_heavy_ion_batch(state, batch_size, A1, Z1, A2, Z2, E_lab_gev, b_fm, params);
 
     bool use_cuda = false;
-#if defined(DYNQMD_USE_CUDA)
+#if defined(PIQMD_USE_CUDA)
     use_cuda = prefer_gpu && CudaBatchEngine::is_available();
 #else
     (void)prefer_gpu;
@@ -69,7 +69,7 @@ int main(int argc, char** argv) {
     CpuBatchEngine cpu_engine(batch_size, state.max_particles, num_threads);
 
     std::cout << "====================================================================\n"
-              << " DynWidthQMD: Batched Relativistic Dynamic-Width Worldline QMD\n"
+              << " PI-QMD: Batched Relativistic Dynamic-Width Worldline QMD\n"
               << " System : (" << A1 << "," << Z1 << ") + (" << A2 << "," << Z2 << ")"
               << " at E_lab = " << E_lab_gev << " GeV/A, b = " << b_fm << " fm\n"
               << " Batch  : " << batch_size << " events | Steps: " << steps
@@ -115,7 +115,7 @@ int main(int argc, char** argv) {
     };
 
     print_row(0.0);
-#if defined(DYNQMD_USE_CUDA)
+#if defined(PIQMD_USE_CUDA)
     if (use_cuda) {
         CudaBatchEngine gpu_engine(batch_size, state.max_particles);
         gpu_engine.upload(state);

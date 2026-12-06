@@ -1,13 +1,13 @@
-#include "dynqmd/config.hpp"
-#include "dynqmd/cpu_engine.hpp"
-#include "dynqmd/physics_kernels.hpp"
-#include "dynqmd/reactions.hpp"
+#include "piqmd/config.hpp"
+#include "piqmd/cpu_engine.hpp"
+#include "piqmd/physics_kernels.hpp"
+#include "piqmd/reactions.hpp"
 
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
 
-#define DYNQMD_ASSERT(cond, msg)                                                       \
+#define PIQMD_ASSERT(cond, msg)                                                       \
     do {                                                                               \
         if (!(cond)) {                                                                 \
             std::cerr << "[FAIL] " << __func__ << ": " << (msg) << "\n";               \
@@ -15,7 +15,7 @@
         }                                                                              \
     } while (0)
 
-using namespace dynqmd;
+using namespace piqmd;
 
 // 1. Verify free relativistic dispersion & exact 1/gamma aspect-ratio preservation
 void test_free_aspect_ratio_preservation() {
@@ -52,8 +52,8 @@ void test_free_aspect_ratio_preservation() {
     const double t = 8.0;
     const double exact_perp = std::sqrt(1.0 + (t / (2.0 * gamma * m)) * (t / (2.0 * gamma * m)));
 
-    DYNQMD_ASSERT(std::fabs(ratio - 1.0 / gamma) < 1e-5, "Lorentz aspect ratio 1/gamma violated");
-    DYNQMD_ASSERT(std::fabs(sig_perp - exact_perp) < 1e-4, "Transverse dispersion mismatch");
+    PIQMD_ASSERT(std::fabs(ratio - 1.0 / gamma) < 1e-5, "Lorentz aspect ratio 1/gamma violated");
+    PIQMD_ASSERT(std::fabs(sig_perp - exact_perp) < 1e-4, "Transverse dispersion mismatch");
     std::cout << "[PASS] test_free_aspect_ratio_preservation (ratio=" << ratio
               << ", 1/gamma=" << 1.0 / gamma << ")\n";
 }
@@ -94,7 +94,7 @@ void test_antisymmetrization_pauli_fock() {
 
     const double th_pn = run_pair(Species::Neutron, {0, 1, 0}, {0, 1, 0}, true);
     const double th_pp = run_pair(Species::Proton,  {0, 1, 0}, {0, 1, 0}, true);
-    DYNQMD_ASSERT(th_pp > th_pn + 3.0, "Identical p+p must deflect more repulsively than p+n");
+    PIQMD_ASSERT(th_pp > th_pn + 3.0, "Identical p+p must deflect more repulsively than p+n");
     std::cout << "[PASS] test_antisymmetrization_pauli_fock (theta_pn=" << th_pn
               << " deg, theta_pp=" << th_pp << " deg)\n";
 }
@@ -125,13 +125,13 @@ void test_spin_norm_and_spin_orbit_splitting() {
 
         CpuBatchEngine eng(1, 2, 1);
         eng.run(st, p, 240);
-        DYNQMD_ASSERT(std::fabs(st.spin[0].norm() - 1.0) < 1e-10, "Spin Bloch norm drifted");
+        PIQMD_ASSERT(std::fabs(st.spin[0].norm() - 1.0) < 1e-10, "Spin Bloch norm drifted");
         return std::atan2(st.P[0].x, st.P[0].z) * (180.0 / PI);
     };
 
     const double th_up = run_spin(+1.0);
     const double th_dn = run_spin(-1.0);
-    DYNQMD_ASSERT(std::fabs(th_up - th_dn) > 0.25, "Spin-orbit deflection splitting missing");
+    PIQMD_ASSERT(std::fabs(th_up - th_dn) > 0.25, "Spin-orbit deflection splitting missing");
     std::cout << "[PASS] test_spin_norm_and_spin_orbit_splitting (up=" << th_up
               << " deg, down=" << th_dn << " deg)\n";
 }
@@ -146,9 +146,9 @@ void test_deuteron_2to1_selection_rules() {
     const double p_unpol   = deuteron_2to1_prob(r, q, {0, 0, 0}, {0, 0, 0}, mN, 0.85, 18.0);
     const double p_opp     = deuteron_2to1_prob(r, q, {0, 0, 1}, {0, 0,-1}, mN, 0.85, 18.0);
 
-    DYNQMD_ASSERT(p_vac < 1e-20, "Vacuum selection rule violated at small sigma_E");
-    DYNQMD_ASSERT(std::fabs(p_unpol / p_aligned - 0.75) < 1e-12, "Unpolarized 3/4 spin weight wrong");
-    DYNQMD_ASSERT(std::fabs(p_opp / p_aligned - 0.50) < 1e-12, "Opposite-spin 1/2 weight wrong");
+    PIQMD_ASSERT(p_vac < 1e-20, "Vacuum selection rule violated at small sigma_E");
+    PIQMD_ASSERT(std::fabs(p_unpol / p_aligned - 0.75) < 1e-12, "Unpolarized 3/4 spin weight wrong");
+    PIQMD_ASSERT(std::fabs(p_opp / p_aligned - 0.50) < 1e-12, "Opposite-spin 1/2 weight wrong");
     std::cout << "[PASS] test_deuteron_2to1_selection_rules\n";
 }
 
@@ -172,8 +172,8 @@ void test_batched_heavy_ion_conservation() {
             B_tot += baryon_number(s);
             Q_tot += electric_charge(s);
         }
-        DYNQMD_ASSERT(B_tot == 32, "Baryon number conservation violated in event");
-        DYNQMD_ASSERT(Q_tot == 16, "Electric charge conservation violated in event");
+        PIQMD_ASSERT(B_tot == 32, "Baryon number conservation violated in event");
+        PIQMD_ASSERT(Q_tot == 16, "Electric charge conservation violated in event");
     }
     const auto obs = CpuBatchEngine::compute_observables(state);
     std::cout << "[PASS] test_batched_heavy_ion_conservation (<B>=" << obs.mean_baryon_number
@@ -187,6 +187,6 @@ int main() {
     test_spin_norm_and_spin_orbit_splitting();
     test_deuteron_2to1_selection_rules();
     test_batched_heavy_ion_conservation();
-    std::cout << "All DynWidthQMD physics & numerical tests passed!\n";
+    std::cout << "All PI-QMD physics & numerical tests passed!\n";
     return 0;
 }

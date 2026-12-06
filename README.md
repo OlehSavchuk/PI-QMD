@@ -1,10 +1,10 @@
-# DynWidthQMD
+# PI-QMD
 
 **Batched CPU & CUDA Relativistic Dynamic-Width Worldline Quantum Molecular Dynamics**
 
-`DynWidthQMD` is a C++17 / CUDA implementation of Relativistic Quantum Molecular Dynamics with **time-dependent $3\times 3$ complex symmetric Gaussian wave-packet widths**, derived from Kleinert's worldline path integral by maximizing the short-time transition probability $|\langle\psi(t+dt)|U(t+dt,t)|\psi(t)\rangle|^2$ up to $O(dt^2)$.
+`PI-QMD` is a C++17 / CUDA implementation of Relativistic Quantum Molecular Dynamics with **time-dependent $3\times 3$ complex symmetric Gaussian wave-packet widths**, derived from Kleinert's worldline path integral by maximizing the short-time transition probability $|\langle\psi(t+dt)|U(t+dt,t)|\psi(t)\rangle|^2$ up to $O(dt^2)$.
 
-Inspired by event-batched GPU QMD architectures, `DynWidthQMD` stores `B` independent heavy-ion collision events in a contiguous **Batched Structure-of-Arrays (SoA)** layout and compiles the **exact same `__host__ __device__` physics kernels** for both:
+Inspired by event-batched GPU QMD architectures, `PI-QMD` stores `B` independent heavy-ion collision events in a contiguous **Batched Structure-of-Arrays (SoA)** layout and compiles the **exact same `__host__ __device__` physics kernels** for both:
 - **Multi-threaded CPU execution** (`std::thread` parallel event batching on macOS / Linux), and
 - **CUDA GPU execution** (`dim3((N_max + 63)/64, B_events)` 2D grid with `64`-particle `__shared__`-memory tile reduction for $O(N^2)$ mean-field, spin–orbit, Pauli, and Fock pair interactions).
 
@@ -32,9 +32,9 @@ Inspired by event-batched GPU QMD architectures, `DynWidthQMD` stores `B` indepe
 ## Repository Structure
 
 ```text
-DynWidthQMD/
-├── CMakeLists.txt                  # Auto-detects CUDA compiler; builds libdynqmd, CLI, and CTest suite
-├── include/dynqmd/
+PI-QMD/
+├── CMakeLists.txt                  # Auto-detects CUDA compiler; builds libpiqmd, CLI, and CTest suite
+├── include/piqmd/
 │   ├── config.hpp                  # Host/device macros, hadron/cluster species, physical parameters
 │   ├── mat3.hpp                    # Unrolled 6-component 3x3 symmetric matrix & vector operations
 │   ├── state.hpp                   # Batched Structure-of-Arrays (BatchView & HostBatchState)
@@ -47,7 +47,7 @@ DynWidthQMD/
 │   ├── cuda_engine.cu              # CUDA batched kernels & device memory management
 │   └── main.cpp                    # CLI driver for batched nucleus-nucleus simulations
 └── tests/
-    └── test_dynqmd.cpp             # Physics & conservation verification test suite
+    └── test_piqmd.cpp             # Physics & conservation verification test suite
 ```
 
 ---
@@ -65,18 +65,18 @@ ctest --test-dir build --output-on-failure -V
 To force CPU-only or specify a GPU architecture explicitly on a cluster:
 
 ```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DDYNQMD_ENABLE_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=80
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DPIQMD_ENABLE_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=80
 ```
 
 ### Example Batched $^{40}\mathrm{Ca} + {}^{40}\mathrm{Ca}$ Simulation
 
 ```bash
-./build/dynqmd_cli --events 16 --A1 40 --Z1 20 --A2 40 --Z2 20 --elab 1.60 --b 1.5 --steps 150
+./build/pi-qmd --events 16 --A1 40 --Z1 20 --A2 40 --Z2 20 --elab 1.60 --b 1.5 --steps 150
 ```
 
 ```text
 ====================================================================
- DynWidthQMD: Batched Relativistic Dynamic-Width Worldline QMD
+ PI-QMD: Batched Relativistic Dynamic-Width Worldline QMD
  System : (40,20) + (40,20) at E_lab = 1.6 GeV/A, b = 1.5 fm
  Batch  : 16 events | Steps: 150 (dt = 0.1 fm/c)
  Backend: CPU (10 threads)
@@ -99,7 +99,7 @@ MIT License. Copyright (c) 2026 Oleh Savchuk.
 Running semicentral $^{197}\mathrm{Au} + {}^{197}\mathrm{Au}$ ($b = 5.8\text{ fm}$) with the FOPI scaled transverse 4-velocity cut ($u_{t0} > 0.4$):
 
 ```bash
-./build/dynqmd_cli --events 32 --A1 197 --Z1 79 --A2 197 --Z2 79 \
+./build/pi-qmd --events 32 --A1 197 --Z1 79 --A2 197 --Z2 79 \
                    --elab 0.25 --b 5.8 --dt 0.35 --steps 125 --flow --flow-csv flow_250.csv
 python3 scripts/plot_flow_250amev.py flow_250.csv figures/flow_auau_250amev.png
 ```

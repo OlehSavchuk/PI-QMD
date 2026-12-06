@@ -1,10 +1,10 @@
 #pragma once
 
 #include <vector>
-#include "dynqmd/config.hpp"
-#include "dynqmd/mat3.hpp"
+#include "piqmd/config.hpp"
+#include "piqmd/mat3.hpp"
 
-namespace dynqmd {
+namespace piqmd {
 
 // Raw-pointer view passed to both CPU threads and CUDA __global__ kernels
 struct BatchView {
@@ -24,7 +24,7 @@ struct BatchView {
     int32_t*  num_slots = nullptr;
     uint64_t* rng_state = nullptr;
 
-    DYNQMD_HD int32_t idx(int32_t b, int32_t i) const {
+    PIQMD_HD int32_t idx(int32_t b, int32_t i) const {
         return b * max_particles + i;
     }
 };
@@ -85,4 +85,4 @@ struct HostBatchState {
     }
 };
 
-} // namespace dynqmd
+} // namespace piqmd

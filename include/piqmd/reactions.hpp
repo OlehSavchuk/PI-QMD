@@ -1,13 +1,13 @@
 #pragma once
 
-#include "dynqmd/config.hpp"
-#include "dynqmd/mat3.hpp"
-#include "dynqmd/state.hpp"
+#include "piqmd/config.hpp"
+#include "piqmd/mat3.hpp"
+#include "piqmd/state.hpp"
 
-namespace dynqmd {
+namespace piqmd {
 
 // Deterministic SplitMix64 uniform PRNG on [0, 1) usable on both CPU and CUDA
-DYNQMD_HD double rng_uniform(uint64_t& state) {
+PIQMD_HD double rng_uniform(uint64_t& state) {
     uint64_t z = (state += 0x9E3779B97F4A7C15ULL);
     z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
     z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
@@ -15,27 +15,27 @@ DYNQMD_HD double rng_uniform(uint64_t& state) {
     return static_cast<double>(z >> 11) * (1.0 / 9007199254740992.0);
 }
 
-DYNQMD_HD Vec3 rng_isotropic_unit(uint64_t& state) {
+PIQMD_HD Vec3 rng_isotropic_unit(uint64_t& state) {
     const double cos_th = 2.0 * rng_uniform(state) - 1.0;
     const double sin_th = std::sqrt(1.0 - cos_th * cos_th > 0.0 ? 1.0 - cos_th * cos_th : 0.0);
     const double phi = 2.0 * PI * rng_uniform(state);
     return {sin_th * std::cos(phi), sin_th * std::sin(phi), cos_th};
 }
 
-DYNQMD_HD bool is_nucleon(Species s) {
+PIQMD_HD bool is_nucleon(Species s) {
     return s == Species::Proton || s == Species::Neutron;
 }
 
-DYNQMD_HD bool is_delta(Species s) {
+PIQMD_HD bool is_delta(Species s) {
     return s == Species::DeltaPP || s == Species::DeltaP ||
            s == Species::Delta0  || s == Species::DeltaM;
 }
 
-DYNQMD_HD bool is_pion(Species s) {
+PIQMD_HD bool is_pion(Species s) {
     return s == Species::PionP || s == Species::Pion0 || s == Species::PionM;
 }
 
-DYNQMD_HD int32_t find_free_slot(const BatchView& st, int32_t b) {
+PIQMD_HD int32_t find_free_slot(const BatchView& st, int32_t b) {
     int32_t n = st.num_slots[b];
     for (int32_t i = 0; i < n; ++i) {
         if (st.species[st.idx(b, i)] == Species::Inactive) return i;
@@ -48,7 +48,7 @@ DYNQMD_HD int32_t find_free_slot(const BatchView& st, int32_t b) {
 }
 
 // Compute spin-weighted 2->1 deuteron coalescence probability (Eqs. 76 & 82 of paper)
-DYNQMD_HD double deuteron_2to1_prob(
+PIQMD_HD double deuteron_2to1_prob(
     const Vec3& r_pn, const Vec3& q_pn,
     const Vec3& spin_p, const Vec3& spin_n,
     double m_eff_N, double sigma0_fm, double sigma_E_mev)
@@ -83,7 +83,7 @@ DYNQMD_HD double deuteron_2to1_prob(
 // Path-integral 3D tensor-Gaussian vertex overlap for NN <-> NDelta (Eqs. 69-71 of paper)
 // Replaces geometric black-disk cross sections with <a'_3 a'_4 | K_tr(dt) | a_1 a_2>:
 //   Sigma_tr = Sigma_i + Sigma_j + (1 / 2 mu_pi) I_3
-DYNQMD_HD double nn_ndelta_path_integral_rate(
+PIQMD_HD double nn_ndelta_path_integral_rate(
     const Vec3& R, const SymMat3& Ar_i, const SymMat3& Ar_j,
     const Vec3& P_i, const Vec3& P_j, double m_eff_i, double m_eff_j, bool forward_excitation)
 {
@@ -127,7 +127,7 @@ DYNQMD_HD double nn_ndelta_path_integral_rate(
 
 // Sample outgoing 3-momenta (P'_3, P'_4) from the path-integral vertex overlap:
 //   |<3,4|V_tr|1,2>|^2 ~ exp[-|p*_in - p*_out|^2 / (2(A0 + mu_pi))] * exp[-(E_out - E_in)^2 / 2 sigE^2]
-DYNQMD_HD void sample_two_body_out_momenta(
+PIQMD_HD void sample_two_body_out_momenta(
     Vec3& P_i, Vec3& P_j, double m_in_i, double m_in_j,
     double m_out_i, double m_out_j, double A0, uint64_t& rng)
 {
@@ -173,7 +173,7 @@ DYNQMD_HD void sample_two_body_out_momenta(
 }
 
 // Compute Gaussian phase-space occupancy f_a = sum_{k != i,j} |<phi'_a | phi_k>|^2 (Eq. 84)
-DYNQMD_HD double pauli_phase_space_occ(
+PIQMD_HD double pauli_phase_space_occ(
     const BatchView& st, int32_t b, int32_t skip_i, int32_t skip_j,
     Species sa, const Vec3& Xa, const Vec3& Pa_cand, const Vec3& spin_a, double A0)
 {
@@ -192,7 +192,7 @@ DYNQMD_HD double pauli_phase_space_occ(
 }
 
 // Per-event stochastic step: Delta <-> N+pi, NN <-> NDelta, and 2<->1 p+n <-> d
-DYNQMD_HD void run_event_reactions(
+PIQMD_HD void run_event_reactions(
     const BatchView& st, int32_t b, const ModelParams& params)
 {
     uint64_t& rng = st.rng_state[b];
@@ -420,4 +420,4 @@ DYNQMD_HD void run_event_reactions(
     }
 }
 
-} // namespace dynqmd
+} // namespace piqmd

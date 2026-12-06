@@ -1,10 +1,10 @@
 #pragma once
 
-#include "dynqmd/config.hpp"
-#include "dynqmd/mat3.hpp"
-#include "dynqmd/state.hpp"
+#include "piqmd/config.hpp"
+#include "piqmd/mat3.hpp"
+#include "piqmd/state.hpp"
 
-namespace dynqmd {
+namespace piqmd {
 
 struct GaussMoments3D {
     double  Vbar = 0.0;
@@ -13,7 +13,7 @@ struct GaussMoments3D {
 };
 
 // Exact 3D Gaussian expectation <V0 * exp(-mu * |x_i - x_j|^2)>, gradient, and 3x3 Hessian
-DYNQMD_HD GaussMoments3D gauss3d_moments(
+PIQMD_HD GaussMoments3D gauss3d_moments(
     const Vec3& R12, const SymMat3& Sigma_rel, double V0, double mu,
     double eps_nlo = 0.0, bool use_nlo = false)
 {
@@ -37,7 +37,7 @@ DYNQMD_HD GaussMoments3D gauss3d_moments(
 }
 
 // Nonsingular Pauli function f(D, eta) = D * eta * exp(-D) / (1 - eta * exp(-D)) and df/dD
-DYNQMD_HD void pauli_func(double D, double eta, double& f_val, double& df_dD) {
+PIQMD_HD void pauli_func(double D, double eta, double& f_val, double& df_dD) {
     if (eta <= 1e-12 || D > 60.0) {
         f_val = 0.0;
         df_dD = 0.0;
@@ -67,7 +67,7 @@ struct ParticleTileItem {
     double  E_kin = 1.0;
 };
 
-DYNQMD_HD ParticleTileItem load_tile_item(const BatchView& st, int32_t idx) {
+PIQMD_HD ParticleTileItem load_tile_item(const BatchView& st, int32_t idx) {
     ParticleTileItem item;
     item.s = st.species[idx];
     if (item.s == Species::Inactive) return item;
@@ -91,7 +91,7 @@ DYNQMD_HD ParticleTileItem load_tile_item(const BatchView& st, int32_t idx) {
 }
 
 // Pass 1 pair contribution: accumulate Hubbard-Stratonovich scalar & vector mean fields on i from j
-DYNQMD_HD void accumulate_mean_field_pair(
+PIQMD_HD void accumulate_mean_field_pair(
     const ParticleTileItem& pi, const ParticleTileItem& pj,
     const ModelParams& params,
     double& sigma_sum, double& omega0_sum, Vec3& omega_vec_sum)
@@ -118,7 +118,7 @@ DYNQMD_HD void accumulate_mean_field_pair(
     omega_vec_sum += v0_j * gw.Vbar;
 }
 
-DYNQMD_HD void finalize_mean_field(
+PIQMD_HD void finalize_mean_field(
     const BatchView& st, int32_t idx, const ModelParams& params,
     double sigma_sum, double omega0_sum, const Vec3& omega_vec_sum)
 {
@@ -142,7 +142,7 @@ DYNQMD_HD void finalize_mean_field(
 }
 
 // Pass 2 pair contribution: forces, velocity shifts, 3x3 curvature K, spin-orbit, Pauli & Fock
-DYNQMD_HD void accumulate_rhs_pair(
+PIQMD_HD void accumulate_rhs_pair(
     const ParticleTileItem& pi, const ParticleTileItem& pj,
     const ModelParams& params,
     Vec3& dv_accum, Vec3& F_accum, SymMat3& K_accum,
@@ -274,7 +274,7 @@ DYNQMD_HD void accumulate_rhs_pair(
 }
 
 // Finalize single-particle worldline derivatives (centroid, momentum, 3x3 width A, spin)
-DYNQMD_HD void finalize_particle_rhs(
+PIQMD_HD void finalize_particle_rhs(
     const BatchView& st, const DerivView& dv_out, int32_t idx, const ModelParams& params,
     const Vec3& dv_accum, const Vec3& F_accum, const SymMat3& K_accum,
     const Vec3& Omega_spin_accum, double leak_accum)
@@ -315,4 +315,4 @@ DYNQMD_HD void finalize_particle_rhs(
     dv_out.dspin[idx] = params.enable_spin ? Omega_spin_accum.cross(st.spin[idx]) : Vec3{};
 }
 
-} // namespace dynqmd
+} // namespace piqmd

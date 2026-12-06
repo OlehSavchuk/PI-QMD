@@ -1,12 +1,12 @@
-#include "dynqmd/cuda_engine.cuh"
-#include "dynqmd/physics_kernels.hpp"
-#include "dynqmd/reactions.hpp"
+#include "piqmd/cuda_engine.cuh"
+#include "piqmd/physics_kernels.hpp"
+#include "piqmd/reactions.hpp"
 
 #include <cuda_runtime.h>
 #include <stdexcept>
 #include <string>
 
-#define DYNQMD_CUDA_CHECK(call)                                                        \
+#define PIQMD_CUDA_CHECK(call)                                                        \
     do {                                                                               \
         cudaError_t err__ = (call);                                                    \
         if (err__ != cudaSuccess) {                                                    \
@@ -15,7 +15,7 @@
         }                                                                              \
     } while (0)
 
-namespace dynqmd {
+namespace piqmd {
 
 namespace {
 
@@ -151,18 +151,18 @@ void alloc_device_batch(BatchView& v, int32_t B, int32_t N_max) {
     v.batch_size = B;
     v.max_particles = N_max;
     const size_t tot = static_cast<size_t>(B) * static_cast<size_t>(N_max);
-    DYNQMD_CUDA_CHECK(cudaMalloc(&v.species,   tot * sizeof(Species)));
-    DYNQMD_CUDA_CHECK(cudaMalloc(&v.X,         tot * sizeof(Vec3)));
-    DYNQMD_CUDA_CHECK(cudaMalloc(&v.P,         tot * sizeof(Vec3)));
-    DYNQMD_CUDA_CHECK(cudaMalloc(&v.Ar,        tot * sizeof(SymMat3)));
-    DYNQMD_CUDA_CHECK(cudaMalloc(&v.Ai,        tot * sizeof(SymMat3)));
-    DYNQMD_CUDA_CHECK(cudaMalloc(&v.spin,      tot * sizeof(Vec3)));
-    DYNQMD_CUDA_CHECK(cudaMalloc(&v.m_eff,     tot * sizeof(double)));
-    DYNQMD_CUDA_CHECK(cudaMalloc(&v.omega0,    tot * sizeof(double)));
-    DYNQMD_CUDA_CHECK(cudaMalloc(&v.omega_vec, tot * sizeof(Vec3)));
-    DYNQMD_CUDA_CHECK(cudaMalloc(&v.leak_rate, tot * sizeof(double)));
-    DYNQMD_CUDA_CHECK(cudaMalloc(&v.num_slots, static_cast<size_t>(B) * sizeof(int32_t)));
-    DYNQMD_CUDA_CHECK(cudaMalloc(&v.rng_state, static_cast<size_t>(B) * sizeof(uint64_t)));
+    PIQMD_CUDA_CHECK(cudaMalloc(&v.species,   tot * sizeof(Species)));
+    PIQMD_CUDA_CHECK(cudaMalloc(&v.X,         tot * sizeof(Vec3)));
+    PIQMD_CUDA_CHECK(cudaMalloc(&v.P,         tot * sizeof(Vec3)));
+    PIQMD_CUDA_CHECK(cudaMalloc(&v.Ar,        tot * sizeof(SymMat3)));
+    PIQMD_CUDA_CHECK(cudaMalloc(&v.Ai,        tot * sizeof(SymMat3)));
+    PIQMD_CUDA_CHECK(cudaMalloc(&v.spin,      tot * sizeof(Vec3)));
+    PIQMD_CUDA_CHECK(cudaMalloc(&v.m_eff,     tot * sizeof(double)));
+    PIQMD_CUDA_CHECK(cudaMalloc(&v.omega0,    tot * sizeof(double)));
+    PIQMD_CUDA_CHECK(cudaMalloc(&v.omega_vec, tot * sizeof(Vec3)));
+    PIQMD_CUDA_CHECK(cudaMalloc(&v.leak_rate, tot * sizeof(double)));
+    PIQMD_CUDA_CHECK(cudaMalloc(&v.num_slots, static_cast<size_t>(B) * sizeof(int32_t)));
+    PIQMD_CUDA_CHECK(cudaMalloc(&v.rng_state, static_cast<size_t>(B) * sizeof(uint64_t)));
 }
 
 void free_device_batch(BatchView& v) {
@@ -182,11 +182,11 @@ CudaBatchEngine::CudaBatchEngine(int32_t batch_size, int32_t max_particles)
     alloc_device_batch(d_scratch_, batch_size, max_particles);
     const size_t tot = static_cast<size_t>(batch_size) * static_cast<size_t>(max_particles);
     for (int s = 0; s < 4; ++s) {
-        DYNQMD_CUDA_CHECK(cudaMalloc(&d_k_[s].dX,    tot * sizeof(Vec3)));
-        DYNQMD_CUDA_CHECK(cudaMalloc(&d_k_[s].dP,    tot * sizeof(Vec3)));
-        DYNQMD_CUDA_CHECK(cudaMalloc(&d_k_[s].dAr,   tot * sizeof(SymMat3)));
-        DYNQMD_CUDA_CHECK(cudaMalloc(&d_k_[s].dAi,   tot * sizeof(SymMat3)));
-        DYNQMD_CUDA_CHECK(cudaMalloc(&d_k_[s].dspin, tot * sizeof(Vec3)));
+        PIQMD_CUDA_CHECK(cudaMalloc(&d_k_[s].dX,    tot * sizeof(Vec3)));
+        PIQMD_CUDA_CHECK(cudaMalloc(&d_k_[s].dP,    tot * sizeof(Vec3)));
+        PIQMD_CUDA_CHECK(cudaMalloc(&d_k_[s].dAr,   tot * sizeof(SymMat3)));
+        PIQMD_CUDA_CHECK(cudaMalloc(&d_k_[s].dAi,   tot * sizeof(SymMat3)));
+        PIQMD_CUDA_CHECK(cudaMalloc(&d_k_[s].dspin, tot * sizeof(Vec3)));
     }
 }
 
@@ -201,35 +201,35 @@ CudaBatchEngine::~CudaBatchEngine() {
 
 void CudaBatchEngine::upload(const HostBatchState& h) {
     const size_t tot = static_cast<size_t>(batch_size_) * static_cast<size_t>(max_particles_);
-    DYNQMD_CUDA_CHECK(cudaMemcpy(d_state_.species,   h.species.data(),   tot * sizeof(Species),  cudaMemcpyHostToDevice));
-    DYNQMD_CUDA_CHECK(cudaMemcpy(d_state_.X,         h.X.data(),         tot * sizeof(Vec3),     cudaMemcpyHostToDevice));
-    DYNQMD_CUDA_CHECK(cudaMemcpy(d_state_.P,         h.P.data(),         tot * sizeof(Vec3),     cudaMemcpyHostToDevice));
-    DYNQMD_CUDA_CHECK(cudaMemcpy(d_state_.Ar,        h.Ar.data(),        tot * sizeof(SymMat3),  cudaMemcpyHostToDevice));
-    DYNQMD_CUDA_CHECK(cudaMemcpy(d_state_.Ai,        h.Ai.data(),        tot * sizeof(SymMat3),  cudaMemcpyHostToDevice));
-    DYNQMD_CUDA_CHECK(cudaMemcpy(d_state_.spin,      h.spin.data(),      tot * sizeof(Vec3),     cudaMemcpyHostToDevice));
-    DYNQMD_CUDA_CHECK(cudaMemcpy(d_state_.m_eff,     h.m_eff.data(),     tot * sizeof(double),   cudaMemcpyHostToDevice));
-    DYNQMD_CUDA_CHECK(cudaMemcpy(d_state_.omega0,    h.omega0.data(),    tot * sizeof(double),   cudaMemcpyHostToDevice));
-    DYNQMD_CUDA_CHECK(cudaMemcpy(d_state_.omega_vec, h.omega_vec.data(), tot * sizeof(Vec3),     cudaMemcpyHostToDevice));
-    DYNQMD_CUDA_CHECK(cudaMemcpy(d_state_.leak_rate, h.leak_rate.data(), tot * sizeof(double),   cudaMemcpyHostToDevice));
-    DYNQMD_CUDA_CHECK(cudaMemcpy(d_state_.num_slots, h.num_slots.data(), static_cast<size_t>(batch_size_) * sizeof(int32_t),  cudaMemcpyHostToDevice));
-    DYNQMD_CUDA_CHECK(cudaMemcpy(d_state_.rng_state, h.rng_state.data(), static_cast<size_t>(batch_size_) * sizeof(uint64_t), cudaMemcpyHostToDevice));
-    DYNQMD_CUDA_CHECK(cudaMemcpy(d_scratch_.num_slots, h.num_slots.data(), static_cast<size_t>(batch_size_) * sizeof(int32_t), cudaMemcpyHostToDevice));
+    PIQMD_CUDA_CHECK(cudaMemcpy(d_state_.species,   h.species.data(),   tot * sizeof(Species),  cudaMemcpyHostToDevice));
+    PIQMD_CUDA_CHECK(cudaMemcpy(d_state_.X,         h.X.data(),         tot * sizeof(Vec3),     cudaMemcpyHostToDevice));
+    PIQMD_CUDA_CHECK(cudaMemcpy(d_state_.P,         h.P.data(),         tot * sizeof(Vec3),     cudaMemcpyHostToDevice));
+    PIQMD_CUDA_CHECK(cudaMemcpy(d_state_.Ar,        h.Ar.data(),        tot * sizeof(SymMat3),  cudaMemcpyHostToDevice));
+    PIQMD_CUDA_CHECK(cudaMemcpy(d_state_.Ai,        h.Ai.data(),        tot * sizeof(SymMat3),  cudaMemcpyHostToDevice));
+    PIQMD_CUDA_CHECK(cudaMemcpy(d_state_.spin,      h.spin.data(),      tot * sizeof(Vec3),     cudaMemcpyHostToDevice));
+    PIQMD_CUDA_CHECK(cudaMemcpy(d_state_.m_eff,     h.m_eff.data(),     tot * sizeof(double),   cudaMemcpyHostToDevice));
+    PIQMD_CUDA_CHECK(cudaMemcpy(d_state_.omega0,    h.omega0.data(),    tot * sizeof(double),   cudaMemcpyHostToDevice));
+    PIQMD_CUDA_CHECK(cudaMemcpy(d_state_.omega_vec, h.omega_vec.data(), tot * sizeof(Vec3),     cudaMemcpyHostToDevice));
+    PIQMD_CUDA_CHECK(cudaMemcpy(d_state_.leak_rate, h.leak_rate.data(), tot * sizeof(double),   cudaMemcpyHostToDevice));
+    PIQMD_CUDA_CHECK(cudaMemcpy(d_state_.num_slots, h.num_slots.data(), static_cast<size_t>(batch_size_) * sizeof(int32_t),  cudaMemcpyHostToDevice));
+    PIQMD_CUDA_CHECK(cudaMemcpy(d_state_.rng_state, h.rng_state.data(), static_cast<size_t>(batch_size_) * sizeof(uint64_t), cudaMemcpyHostToDevice));
+    PIQMD_CUDA_CHECK(cudaMemcpy(d_scratch_.num_slots, h.num_slots.data(), static_cast<size_t>(batch_size_) * sizeof(int32_t), cudaMemcpyHostToDevice));
 }
 
 void CudaBatchEngine::download(HostBatchState& h) const {
     const size_t tot = static_cast<size_t>(batch_size_) * static_cast<size_t>(max_particles_);
-    DYNQMD_CUDA_CHECK(cudaMemcpy(h.species.data(),   d_state_.species,   tot * sizeof(Species),  cudaMemcpyDeviceToHost));
-    DYNQMD_CUDA_CHECK(cudaMemcpy(h.X.data(),         d_state_.X,         tot * sizeof(Vec3),     cudaMemcpyDeviceToHost));
-    DYNQMD_CUDA_CHECK(cudaMemcpy(h.P.data(),         d_state_.P,         tot * sizeof(Vec3),     cudaMemcpyDeviceToHost));
-    DYNQMD_CUDA_CHECK(cudaMemcpy(h.Ar.data(),        d_state_.Ar,        tot * sizeof(SymMat3),  cudaMemcpyDeviceToHost));
-    DYNQMD_CUDA_CHECK(cudaMemcpy(h.Ai.data(),        d_state_.Ai,        tot * sizeof(SymMat3),  cudaMemcpyDeviceToHost));
-    DYNQMD_CUDA_CHECK(cudaMemcpy(h.spin.data(),      d_state_.spin,      tot * sizeof(Vec3),     cudaMemcpyDeviceToHost));
-    DYNQMD_CUDA_CHECK(cudaMemcpy(h.m_eff.data(),     d_state_.m_eff,     tot * sizeof(double),   cudaMemcpyDeviceToHost));
-    DYNQMD_CUDA_CHECK(cudaMemcpy(h.omega0.data(),    d_state_.omega0,    tot * sizeof(double),   cudaMemcpyDeviceToHost));
-    DYNQMD_CUDA_CHECK(cudaMemcpy(h.omega_vec.data(), d_state_.omega_vec, tot * sizeof(Vec3),     cudaMemcpyDeviceToHost));
-    DYNQMD_CUDA_CHECK(cudaMemcpy(h.leak_rate.data(), d_state_.leak_rate, tot * sizeof(double),   cudaMemcpyDeviceToHost));
-    DYNQMD_CUDA_CHECK(cudaMemcpy(h.num_slots.data(), d_state_.num_slots, static_cast<size_t>(batch_size_) * sizeof(int32_t),  cudaMemcpyDeviceToHost));
-    DYNQMD_CUDA_CHECK(cudaMemcpy(h.rng_state.data(), d_state_.rng_state, static_cast<size_t>(batch_size_) * sizeof(uint64_t), cudaMemcpyDeviceToHost));
+    PIQMD_CUDA_CHECK(cudaMemcpy(h.species.data(),   d_state_.species,   tot * sizeof(Species),  cudaMemcpyDeviceToHost));
+    PIQMD_CUDA_CHECK(cudaMemcpy(h.X.data(),         d_state_.X,         tot * sizeof(Vec3),     cudaMemcpyDeviceToHost));
+    PIQMD_CUDA_CHECK(cudaMemcpy(h.P.data(),         d_state_.P,         tot * sizeof(Vec3),     cudaMemcpyDeviceToHost));
+    PIQMD_CUDA_CHECK(cudaMemcpy(h.Ar.data(),        d_state_.Ar,        tot * sizeof(SymMat3),  cudaMemcpyDeviceToHost));
+    PIQMD_CUDA_CHECK(cudaMemcpy(h.Ai.data(),        d_state_.Ai,        tot * sizeof(SymMat3),  cudaMemcpyDeviceToHost));
+    PIQMD_CUDA_CHECK(cudaMemcpy(h.spin.data(),      d_state_.spin,      tot * sizeof(Vec3),     cudaMemcpyDeviceToHost));
+    PIQMD_CUDA_CHECK(cudaMemcpy(h.m_eff.data(),     d_state_.m_eff,     tot * sizeof(double),   cudaMemcpyDeviceToHost));
+    PIQMD_CUDA_CHECK(cudaMemcpy(h.omega0.data(),    d_state_.omega0,    tot * sizeof(double),   cudaMemcpyDeviceToHost));
+    PIQMD_CUDA_CHECK(cudaMemcpy(h.omega_vec.data(), d_state_.omega_vec, tot * sizeof(Vec3),     cudaMemcpyDeviceToHost));
+    PIQMD_CUDA_CHECK(cudaMemcpy(h.leak_rate.data(), d_state_.leak_rate, tot * sizeof(double),   cudaMemcpyDeviceToHost));
+    PIQMD_CUDA_CHECK(cudaMemcpy(h.num_slots.data(), d_state_.num_slots, static_cast<size_t>(batch_size_) * sizeof(int32_t),  cudaMemcpyDeviceToHost));
+    PIQMD_CUDA_CHECK(cudaMemcpy(h.rng_state.data(), d_state_.rng_state, static_cast<size_t>(batch_size_) * sizeof(uint64_t), cudaMemcpyDeviceToHost));
 }
 
 void CudaBatchEngine::step_rk4(const ModelParams& params) {
@@ -240,7 +240,7 @@ void CudaBatchEngine::step_rk4(const ModelParams& params) {
     const double dt = params.dt_fm;
     const double stage_wt[4] = {0.5 * dt, 0.5 * dt, dt, 0.0};
 
-    DYNQMD_CUDA_CHECK(cudaMemcpy(d_scratch_.num_slots, d_state_.num_slots,
+    PIQMD_CUDA_CHECK(cudaMemcpy(d_scratch_.num_slots, d_state_.num_slots,
                                  static_cast<size_t>(batch_size_) * sizeof(int32_t), cudaMemcpyDeviceToDevice));
 
     for (int s = 0; s < 4; ++s) {
@@ -261,7 +261,7 @@ void CudaBatchEngine::step_rk4(const ModelParams& params) {
 void CudaBatchEngine::run(HostBatchState& host_state, const ModelParams& params, int32_t num_steps) {
     upload(host_state);
     for (int32_t step = 0; step < num_steps; ++step) step_rk4(params);
-    DYNQMD_CUDA_CHECK(cudaDeviceSynchronize());
+    PIQMD_CUDA_CHECK(cudaDeviceSynchronize());
     download(host_state);
 }
 
@@ -270,4 +270,4 @@ bool CudaBatchEngine::is_available() {
     return (cudaGetDeviceCount(&count) == cudaSuccess) && (count > 0);
 }
 
-} // namespace dynqmd
+} // namespace piqmd

@@ -2,10 +2,10 @@
 
 #include <cstdint>
 #include <vector>
-#include "dynqmd/config.hpp"
-#include "dynqmd/state.hpp"
+#include "piqmd/config.hpp"
+#include "piqmd/state.hpp"
 
-namespace dynqmd {
+namespace piqmd {
 
 struct BatchObservables {
     double mean_baryon_number = 0.0;
@@ -61,4 +61,4 @@ private:
     void evaluate_rhs(BatchView st, DerivView dv, const ModelParams& params);
 };
 
-} // namespace dynqmd
+} // namespace piqmd

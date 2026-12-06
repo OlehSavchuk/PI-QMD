@@ -4,14 +4,14 @@
 #include <cstdint>
 
 #if defined(__CUDACC__)
-#define DYNQMD_HD __host__ __device__ __forceinline__
-#define DYNQMD_DEVICE __device__ __forceinline__
+#define PIQMD_HD __host__ __device__ __forceinline__
+#define PIQMD_DEVICE __device__ __forceinline__
 #else
-#define DYNQMD_HD inline
-#define DYNQMD_DEVICE inline
+#define PIQMD_HD inline
+#define PIQMD_DEVICE inline
 #endif
 
-namespace dynqmd {
+namespace piqmd {
 
 constexpr double HBARC_MEV_FM = 197.3269804;
 constexpr double PI = 3.14159265358979323846;
@@ -31,7 +31,7 @@ enum class Species : int32_t {
     Deuteron = 10
 };
 
-DYNQMD_HD int32_t baryon_number(Species s) {
+PIQMD_HD int32_t baryon_number(Species s) {
     switch (s) {
         case Species::Proton:
         case Species::Neutron:
@@ -47,7 +47,7 @@ DYNQMD_HD int32_t baryon_number(Species s) {
     }
 }
 
-DYNQMD_HD int32_t electric_charge(Species s) {
+PIQMD_HD int32_t electric_charge(Species s) {
     switch (s) {
         case Species::DeltaPP:  return +2;
         case Species::Proton:
@@ -60,7 +60,7 @@ DYNQMD_HD int32_t electric_charge(Species s) {
     }
 }
 
-DYNQMD_HD double bare_mass_fm_inv(Species s) {
+PIQMD_HD double bare_mass_fm_inv(Species s) {
     switch (s) {
         case Species::Proton:
         case Species::Neutron:  return 938.918 / HBARC_MEV_FM;
@@ -99,4 +99,4 @@ struct ModelParams {
     bool enable_deuteron  = true;   // Enable spin-projected 2<->1 p+n<->d coalescence
 };
 
-} // namespace dynqmd
+} // namespace piqmd

@@ -1,10 +1,10 @@
 #pragma once
 
 #include <cstdint>
-#include "dynqmd/config.hpp"
-#include "dynqmd/state.hpp"
+#include "piqmd/config.hpp"
+#include "piqmd/state.hpp"
 
-namespace dynqmd {
+namespace piqmd {
 
 class CudaBatchEngine {
 public:
@@ -30,4 +30,4 @@ private:
     DerivView d_k_[4]{};
 };
 
-} // namespace dynqmd
+} // namespace piqmd
