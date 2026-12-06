@@ -17,6 +17,7 @@ struct BatchObservables {
     double mean_sigma_trans   = 0.0;
     double mean_sigma_long    = 0.0;
     double mean_leak_rate     = 0.0;
+    double var_xz             = 0.0; // FOPI nuclear stopping ratio Var(y_x) / Var(y_z)
     double v1_slope_midrap    = 0.0; // dv1/dy0 for |y0| < 0.5
     double v2_midrap          = 0.0; // <(px^2 - py^2)/pT^2> for |y0| < 0.4
 };

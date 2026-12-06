@@ -239,6 +239,7 @@ BatchObservables CpuBatchEngine::compute_observables(const HostBatchState& state
     if (state.batch_size <= 0) return obs;
 
     int64_t n_baryons_for_width = 0;
+    double sum_yx2 = 0.0, sum_yz2 = 0.0;
     for (int32_t b = 0; b < state.batch_size; ++b) {
         const int32_t n = state.num_slots[b];
         for (int32_t i = 0; i < n; ++i) {
@@ -246,7 +247,8 @@ BatchObservables CpuBatchEngine::compute_observables(const HostBatchState& state
             const Species s = state.species[g];
             if (s == Species::Inactive) continue;
 
-            obs.mean_baryon_number += static_cast<double>(baryon_number(s));
+            const int32_t B = baryon_number(s);
+            obs.mean_baryon_number += static_cast<double>(B);
             obs.mean_charge        += static_cast<double>(electric_charge(s));
             obs.mean_leak_rate     += state.leak_rate[g];
 
@@ -255,11 +257,19 @@ BatchObservables CpuBatchEngine::compute_observables(const HostBatchState& state
             else if (is_pion(s))        obs.mean_pions     += 1.0;
             else if (s == Species::Deuteron) obs.mean_deuterons += 1.0;
 
-            if (baryon_number(s) > 0) {
+            if (B > 0) {
                 const SymMat3 Sig = state.Ar[g].inv() * 0.25;
                 obs.mean_sigma_trans += std::sqrt(0.5 * (Sig.xx + Sig.yy));
                 obs.mean_sigma_long  += std::sqrt(Sig.zz > 0.0 ? Sig.zz : 0.0);
                 ++n_baryons_for_width;
+
+                const double m0 = bare_mass_fm_inv(s);
+                const Vec3& P = state.P[g];
+                const double E = std::sqrt(P.norm2() + m0 * m0);
+                const double yx = 0.5 * std::log((E + P.x) / (E - P.x));
+                const double yz = 0.5 * std::log((E + P.z) / (E - P.z));
+                sum_yx2 += B * yx * yx;
+                sum_yz2 += B * yz * yz;
             }
         }
     }
@@ -276,6 +286,7 @@ BatchObservables CpuBatchEngine::compute_observables(const HostBatchState& state
         obs.mean_sigma_trans /= static_cast<double>(n_baryons_for_width);
         obs.mean_sigma_long  /= static_cast<double>(n_baryons_for_width);
     }
+    obs.var_xz = (sum_yz2 > 1e-12) ? (sum_yx2 / sum_yz2) : 0.0;
     return obs;
 }
 

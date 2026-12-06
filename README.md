@@ -119,3 +119,12 @@ python3 scripts/plot_flow_250amev.py flow_250.csv figures/flow_auau_250amev.png
 ![Au+Au 250 AMeV Directed and Elliptic Flow](figures/flow_auau_250amev.png)
 
 Both the repulsive S-shaped **directed flow $v_1(y_0)$** and the spectator-shadowed out-of-plane **midrapidity squeeze-out $v_2(y_0) < 0$** ($v_2(|y_0|<0.45) = -0.072$, crossing zero near $|y_0| \approx 0.7$ to positive in-plane spectator bounce) are reproduced.
+
+---
+
+## $^{40}\mathrm{Ca} + {}^{40}\mathrm{Ca}$ Flow, Pion Multiplicity, and Nuclear Stopping ($0.4\text{–}1.93\,A\,\mathrm{GeV}$)
+
+![Ca+Ca Flow, Pion Yield, and Stopping Scan](figures/caca_fopi_benchmark.png)
+
+- **Left**: Semicentral $^{40}\mathrm{Ca} + {}^{40}\mathrm{Ca}$ at $1.5\,A\,\mathrm{GeV}$ ($b = 2.8\text{ fm}$, $u_{t0} > 0.4$) directed flow $v_1(y_0)$ and elliptic squeeze-out $2\times v_2(y_0)$ ($v_2(|y_0|<0.45) = -0.059$).
+- **Right**: Central $^{40}\mathrm{Ca} + {}^{40}\mathrm{Ca}$ ($b = 0.8\text{ fm}$) reduced pion yield $\langle M_\pi\rangle / A_{\mathrm{part}}$ compared against FOPI data (*Nucl. Phys. A* **781**, 459, 2007) alongside the FOPI nuclear stopping observable $\mathrm{var}_{xz} = \mathrm{Var}(y_x)/\mathrm{Var}(y_z)$ ($\mathrm{var}_{xz} = 0.626$ at $1.5\,A\,\mathrm{GeV}$, matching FOPI's $0.63 \pm 0.05$).

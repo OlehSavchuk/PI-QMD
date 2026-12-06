@@ -178,9 +178,12 @@ int main(int argc, char** argv) {
 
     const auto t1 = std::chrono::steady_clock::now();
     const double sec = std::chrono::duration<double>(t1 - t0).count();
+    const auto final_obs = CpuBatchEngine::compute_observables(state);
     std::cout << "--------------------------------------------------------------------\n"
               << std::setprecision(3) << " Wall time: " << sec << " s  ("
-              << (batch_size / (sec > 1e-9 ? sec : 1e-9)) << " events/s)\n";
+              << (batch_size / (sec > 1e-9 ? sec : 1e-9)) << " events/s)"
+              << "  |  Stopping var_xz = " << final_obs.var_xz
+              << "  |  <pi + Delta> = " << (final_obs.mean_pions + final_obs.mean_deltas) << "\n";
 
     if (print_flow) {
         // FOPI standard scaled transverse 4-velocity cut u_t0 > 0.4 -> pT/A >= 0.4 * P_cm
