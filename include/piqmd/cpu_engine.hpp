@@ -29,6 +29,15 @@ struct BatchObservables {
     double central_rho_n0     = 0.0; // Central fireball baryon density rho_B(0) / n_0 (R_c = 1.75 fm)
     double central_eps_gev    = 0.0; // Central CM energy density T^{00}(0) [GeV/fm^3]
     double central_eps_ex_mev = 0.0; // Central excitation energy density eps(0) - m_N rho_B(0) [MeV/fm^3]
+    double mean_strangeness   = 0.0; // Total net strangeness <sum w_i S_i> (must equal 0!)
+    double mean_lambdas       = 0.0; // <Lambda (+ Sigma0)>
+    double mean_kaons         = 0.0; // <K+ + K0>
+    double mean_k0s           = 0.0; // <K0_S> = 0.5 * <K0>
+    double mean_hypertriton   = 0.0; // <3_Lambda H>
+    double mean_hyper_h4      = 0.0; // <4_Lambda H>
+    double mean_hyper_he4     = 0.0; // <4_Lambda He>
+    double lambda_pol_pct     = 0.0; // Global Lambda polarization <P_J> = <-zeta_y> [%]
+    double lambda_pol_err_pct = 0.0; // Statistical uncertainty on <P_J> [%]
 };
 
 struct FlowBin {

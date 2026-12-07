@@ -65,6 +65,7 @@ struct ParticleTileItem {
     Vec3    spin  = {};
     double  m_eff = 0.0;
     double  rho_b = 0.0; // Local baryon density [fm^-3] from Pass 1 omega_0
+    double  wt    = 1.0; // Statistical worldline weight (1.0 for bulk, 1/M_s for oversampled strangeness)
     Vec3    v_kin = {};
     double  E_kin = 1.0;
 };
@@ -75,6 +76,7 @@ PIQMD_HD ParticleTileItem load_tile_item(const BatchView& st, int32_t idx) {
     if (item.s == Species::Inactive) return item;
     item.X = st.X[idx];
     item.P = st.P[idx];
+    item.wt = st.wt(idx);
     item.Ar = st.Ar[idx];
     item.Ai = st.Ai[idx];
     item.Sigma = item.Ar.inv() * 0.25;
@@ -87,8 +89,8 @@ PIQMD_HD ParticleTileItem load_tile_item(const BatchView& st, int32_t idx) {
     item.m_eff = st.m_eff[idx];
     // Recover local baryon density from omega0 = 0.35 * G_omega * rho_B
     item.rho_b = st.omega0[idx] / 3.392; // 0.35 * (210/197.327) * (pi/0.72)^1.5 = 3.392 fm^2
-    const int32_t B = baryon_number(item.s);
-    const Vec3 p_star = item.P - st.omega_vec[idx] * static_cast<double>(B);
+    const double gq = rmf_coupling_weight(item.s);
+    const Vec3 p_star = item.P - st.omega_vec[idx] * gq;
     item.E_kin = std::sqrt(p_star.norm2() + item.m_eff * item.m_eff);
     item.v_kin = p_star * (1.0 / item.E_kin);
     return item;
@@ -106,26 +108,29 @@ PIQMD_HD void accumulate_mean_field_pair(
     const int32_t Bj = baryon_number(pj.s);
     if (Bi == 0 || Bj == 0 || !params.enable_rmf) return;
 
+    const double gq_j = rmf_coupling_weight(pj.s) * pj.wt;
     const Vec3 R = pi.X - pj.X;
     const SymMat3 S_rel = pi.Sigma + pj.Sigma;
-    const double Vs0 = (params.V_sigma_mev / HBARC_MEV_FM) * static_cast<double>(Bj);
-    const double Vw0 = (params.V_omega_mev / HBARC_MEV_FM) * static_cast<double>(Bj);
+    const double Vs0 = (params.V_sigma_mev / HBARC_MEV_FM) * gq_j;
+    const double Vw0_b = (params.V_omega_mev / HBARC_MEV_FM) * (static_cast<double>(Bj) * pj.wt);
+    const double Vw0_q = (params.V_omega_mev / HBARC_MEV_FM) * gq_j;
 
     const double mj_use = (pj.m_eff > 0.1) ? pj.m_eff : bare_mass_fm_inv(pj.s);
     const double Ej_use = std::sqrt(pj.P.norm2() + mj_use * mj_use);
     const Vec3 vj_use = pj.P * (1.0 / Ej_use);
     const double scalar_wt = mj_use / Ej_use;
 
-    const auto gs = gauss3d_moments(R, S_rel, Vs0, params.mu_sigma_fm2);
-    const auto gw = gauss3d_moments(R, S_rel, Vw0, params.mu_omega_fm2);
+    const auto gs  = gauss3d_moments(R, S_rel, Vs0,   params.mu_sigma_fm2);
+    const auto gwb = gauss3d_moments(R, S_rel, Vw0_b, params.mu_omega_fm2);
+    const auto gwq = gauss3d_moments(R, S_rel, Vw0_q, params.mu_omega_fm2);
 
     // Exact Gaussian moment <-2 M_rel,j^{*-1} A_{I,j} (x_j - X_j)> = +M_rel,j^{*-1} A_{I,j} Sigma_j grad_w
     const SymMat3 Minv_j = (SymMat3::identity(1.0) - SymMat3::outer(vj_use)) * (1.0 / Ej_use);
-    const Vec3 j_phase = Minv_j.mul_vec(pj.Ai.mul_vec(pj.Sigma.mul_vec(gw.grad)));
+    const Vec3 j_phase = Minv_j.mul_vec(pj.Ai.mul_vec(pj.Sigma.mul_vec(gwq.grad)));
 
     sigma_sum     += scalar_wt * gs.Vbar;
-    omega0_sum    += gw.Vbar;
-    omega_vec_sum += vj_use * gw.Vbar + j_phase;
+    omega0_sum    += gwb.Vbar;
+    omega_vec_sum += vj_use * gwq.Vbar + j_phase;
 }
 
 PIQMD_HD void finalize_mean_field(
@@ -144,8 +149,8 @@ PIQMD_HD void finalize_mean_field(
     const double lam_fm = (params.lambda_ff_gev * 1000.0) / HBARC_MEV_FM;
     const double p_nuc2 = st.P[idx].norm2() / static_cast<double>(B * B);
     const double ff = 1.0 / (1.0 + p_nuc2 / (lam_fm * lam_fm));
-    // Soft self-consistent scalar shift (capped above 0.40 * m0 to prevent vacuum instability)
-    const double d_m = 0.35 * static_cast<double>(B) * sigma_sum * ff;
+    // Soft self-consistent scalar shift (2/3 SU(6) coupling for Lambda -> U_Lambda(n0) ~ -30 MeV)
+    const double d_m = 0.35 * rmf_coupling_weight(s) * sigma_sum * ff;
     const double m_star = (m0 - d_m > 0.40 * m0) ? (m0 - d_m) : (0.40 * m0);
     st.m_eff[idx] = m_star;
     st.omega0[idx] = 0.35 * omega0_sum * ff;
@@ -178,8 +183,16 @@ PIQMD_HD void accumulate_rhs_pair(
                 const double u = a_c * r;
                 f_coul_over_r3 = (std::erf(u) - (2.0 / std::sqrt(PI)) * u * std::exp(-u * u)) / (r * r * r);
             }
-            F_accum += R * (static_cast<double>(Qi * Qj) * alpha_em * f_coul_over_r3);
+            F_accum += R * (static_cast<double>(Qi * Qj) * pj.wt * alpha_em * f_coul_over_r3);
         }
+    }
+
+    // Repulsive Weinberg-Tomozawa KN vector potential (U_K(n0) ~ +22 MeV) on K+, K0 from baryons
+    if ((pi.s == Species::KaonP || pi.s == Species::Kaon0) && Bj > 0 && params.enable_rmf) {
+        const double Vwk = +(0.32 * params.V_omega_mev / HBARC_MEV_FM) * (static_cast<double>(Bj) * pj.wt) * 0.36;
+        const auto gwk = gauss3d_moments(R, S_rel, Vwk, params.mu_omega_fm2);
+        F_accum -= gwk.grad;
+        return;
     }
 
     if (Bi == 0 || Bj == 0) return;
@@ -192,10 +205,11 @@ PIQMD_HD void accumulate_rhs_pair(
         const double u_scr = params.c_screen_fm3 * (rho_avg * rho_avg) / (rho_avg + 0.025) + kin_scr;
         const double f_scr = (2.0 + u_scr) / (2.0 * (1.0 + u_scr) * (1.0 + u_scr));
 
+        const double gq_prod = rmf_coupling_weight(pi.s) * (rmf_coupling_weight(pj.s) * pj.wt);
         const double fac_s = g_med * f_scr * (pi.m_eff / pi.E_kin) * (pj.m_eff / pj.E_kin);
         const double fac_w = g_med * (1.0 - pi.v_kin.dot(pj.v_kin));
-        const double Vs0 = -(params.V_sigma_mev / HBARC_MEV_FM) * static_cast<double>(Bi * Bj);
-        const double Vw0 = +(params.V_omega_mev / HBARC_MEV_FM) * static_cast<double>(Bi * Bj);
+        const double Vs0 = -(params.V_sigma_mev / HBARC_MEV_FM) * gq_prod;
+        const double Vw0 = +(params.V_omega_mev / HBARC_MEV_FM) * gq_prod;
         const double eps_s = HBARC_MEV_FM * HBARC_MEV_FM / (2.0 * params.m_sigma_mev * params.m_sigma_mev);
         const double eps_w = HBARC_MEV_FM * HBARC_MEV_FM / (2.0 * params.m_omega_mev * params.m_omega_mev);
 
@@ -331,7 +345,7 @@ PIQMD_HD void finalize_particle_rhs(
         return;
     }
     const int32_t B = baryon_number(s);
-    const Vec3 p_star = st.P[idx] - st.omega_vec[idx] * static_cast<double>(B);
+    const Vec3 p_star = st.P[idx] - st.omega_vec[idx] * rmf_coupling_weight(s);
     const double m_eff = st.m_eff[idx];
     const double E_kin = std::sqrt(p_star.norm2() + m_eff * m_eff);
     const Vec3 v_kin = p_star * (1.0 / E_kin);

@@ -51,6 +51,8 @@ int main(int argc, char** argv) {
         else if (arg == "--fixed-w")  params.dynamic_widths = false;
         else if (arg == "--no-fock")  params.enable_antisym = false;
         else if (arg == "--no-el")    params.enable_elastic_nn = false;
+        else if (arg == "--no-strange") params.enable_strangeness = false;
+        else if (arg == "--strange-oversample") params.strange_oversample = std::max(1, next_i());
         else if (arg == "--flow")       print_flow    = true;
         else if (arg == "--flow-csv")         { flow_csv_path = next_s(); print_flow = true; }
         else if (arg == "--cluster-flow-csv") { cluster_flow_csv_path = next_s(); print_flow = true; }
@@ -200,7 +202,16 @@ int main(int argc, char** argv) {
               << " Light nuclei (post-feeddown from <A*>=" << pre_obs.mean_excited_clust << "):"
               << " <p>=" << final_obs.mean_protons << " <n>=" << final_obs.mean_neutrons
               << " <d>=" << final_obs.mean_deuterons << " <t>=" << final_obs.mean_tritons
-              << " <3He>=" << final_obs.mean_helium3 << " <4He>=" << final_obs.mean_helium4 << "\n";
+              << " <3He>=" << final_obs.mean_helium3 << " <4He>=" << final_obs.mean_helium4 << "\n"
+              << std::setprecision(5)
+              << " Strangeness & Hypernuclei (<S>=" << final_obs.mean_strangeness << "):"
+              << " <Lambda>=" << final_obs.mean_lambdas
+              << " <K0S>=" << final_obs.mean_k0s
+              << " <3LH>=" << final_obs.mean_hypertriton
+              << " <4LH>=" << final_obs.mean_hyper_h4
+              << " <4LHe>=" << final_obs.mean_hyper_he4
+              << std::setprecision(2)
+              << " | P_Lambda=" << final_obs.lambda_pol_pct << "+/-" << final_obs.lambda_pol_err_pct << "%\n";
 
     if (print_flow) {
         // FOPI standard scaled transverse 4-velocity cut u_t0 > 0.4 -> pT/A >= 0.4 * P_cm

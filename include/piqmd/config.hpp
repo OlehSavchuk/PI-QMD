@@ -34,7 +34,13 @@ enum class Species : int32_t {
     Helium4     = 13,
     Helium4Star = 14, // Excited 4He* (~21.0 MeV, Gamma=0.84 MeV -> t+p, 3He+n)
     Helium5     = 15, // Unbound 5He(3/2-) (+0.80 MeV above 4He+n, Gamma=0.65 MeV)
-    Lithium5    = 16  // Unbound 5Li(3/2-) (+1.97 MeV above 4He+p, Gamma=1.23 MeV)
+    Lithium5    = 16, // Unbound 5Li(3/2-) (+1.97 MeV above 4He+p, Gamma=1.23 MeV)
+    Lambda      = 17, // Neutral hyperon Lambda (+ Sigma0 electromagnetic feed-down, S=-1)
+    KaonP       = 18, // Associated K+ meson (S=+1, Q=+1)
+    Kaon0       = 19, // Associated K0 meson (S=+1, Q=0; K0_S = 1/2 K0)
+    Hypertriton = 20, // Bound 3_Lambda H = d + Lambda (J=1/2+, B_Lambda = 0.25 MeV)
+    HyperH4     = 21, // Bound 4_Lambda H = t + Lambda (0+ & 1+ bound doublet, B_Lambda = 2.12 MeV)
+    HyperHe4    = 22  // Bound 4_Lambda He = 3He + Lambda (0+ & 1+ bound doublet, B_Lambda = 2.39 MeV)
 };
 
 PIQMD_HD int32_t baryon_number(Species s) {
@@ -45,14 +51,18 @@ PIQMD_HD int32_t baryon_number(Species s) {
         case Species::DeltaP:
         case Species::Delta0:
         case Species::DeltaM:
+        case Species::Lambda:
             return 1;
         case Species::Deuteron:
             return 2;
         case Species::Triton:
         case Species::Helium3:
+        case Species::Hypertriton:
             return 3;
         case Species::Helium4:
         case Species::Helium4Star:
+        case Species::HyperH4:
+        case Species::HyperHe4:
             return 4;
         case Species::Helium5:
         case Species::Lithium5:
@@ -69,12 +79,16 @@ PIQMD_HD int32_t electric_charge(Species s) {
         case Species::Helium3:
         case Species::Helium4:
         case Species::Helium4Star:
-        case Species::Helium5:     return +2;
+        case Species::Helium5:
+        case Species::HyperHe4:    return +2;
         case Species::Proton:
         case Species::DeltaP:
         case Species::PionP:
+        case Species::KaonP:
         case Species::Deuteron:
-        case Species::Triton:      return +1;
+        case Species::Triton:
+        case Species::Hypertriton:
+        case Species::HyperH4:     return +1;
         case Species::DeltaM:
         case Species::PionM:       return -1;
         default:                   return 0;
@@ -99,8 +113,34 @@ PIQMD_HD double bare_mass_fm_inv(Species s) {
         case Species::Helium4Star: return (4.0 * 938.918 - 7.2860) / HBARC_MEV_FM;
         case Species::Helium5:     return (5.0 * 938.918 - 27.4980) / HBARC_MEV_FM;
         case Species::Lithium5:    return (5.0 * 938.918 - 26.3310) / HBARC_MEV_FM;
+        case Species::Lambda:      return 1115.683 / HBARC_MEV_FM;
+        case Species::KaonP:       return 493.677 / HBARC_MEV_FM;
+        case Species::Kaon0:       return 497.611 / HBARC_MEV_FM;
+        case Species::Hypertriton: return (2.0 * 938.918 - 2.22457 + 1115.683 - 0.25) / HBARC_MEV_FM;
+        case Species::HyperH4:     return (3.0 * 938.918 - 8.4818 + 1115.683 - 2.12) / HBARC_MEV_FM;
+        case Species::HyperHe4:    return (3.0 * 938.918 - 7.7180 + 1115.683 - 2.39) / HBARC_MEV_FM;
         default:                   return 938.918 / HBARC_MEV_FM;
     }
+}
+
+PIQMD_HD int32_t strangeness_number(Species s) {
+    switch (s) {
+        case Species::KaonP:
+        case Species::Kaon0:       return +1;
+        case Species::Lambda:
+        case Species::Hypertriton:
+        case Species::HyperH4:
+        case Species::HyperHe4:    return -1;
+        default:                   return 0;
+    }
+}
+
+// SU(6) light-quark RMF coupling weight: 1 per nucleon (uud/udd), 2/3 per Lambda (uds -> U_Lambda(n0) ~ -30 MeV)
+PIQMD_HD double rmf_coupling_weight(Species s) {
+    const int32_t B = baryon_number(s);
+    if (B <= 0) return 0.0;
+    const int32_t S = strangeness_number(s);
+    return (S < 0) ? (static_cast<double>(B) - 0.3333333333333333) : static_cast<double>(B);
 }
 
 struct ModelParams {
@@ -125,6 +165,8 @@ struct ModelParams {
     bool enable_inelastic = true;   // Enable NN<->NDelta and Delta<->Npi transitions
     bool enable_deuteron  = true;   // Enable spin-projected 2<->1 p+n<->d coalescence
     bool enable_light_clusters = true; // Enable t, 3He, 4He, and excited 4He*/5He/5Li channels
+    bool enable_strangeness = true; // Enable BB/piN -> BYK, Lambda spin-vorticity, and 3_Lambda H / 4_Lambda H/He
+    int32_t strange_oversample = 1; // Weighted worldline oversampling M_s >= 1 (conserves weighted B, Q, S = 0!)
 };
 
 } // namespace piqmd

@@ -224,6 +224,33 @@ void test_light_clusters_and_excited_states() {
     std::cout << "[PASS] test_light_clusters_and_excited_states\n";
 }
 
+// 7. Verify strangeness sum(w_i S_i) == 0 conservation, 3_Lambda H doublet rule & vortical Lambda polarization
+void test_strangeness_hypernuclei_and_polarization() {
+    const Vec3 r{0.7, 0.0, 0.0};
+    const double md = bare_mass_fm_inv(Species::Deuteron);
+    const double mL = bare_mass_fm_inv(Species::Lambda);
+    const Vec3 P_d{0.0, 0.0, 0.30}, P_L{0.0, 0.0, 0.15}; // Co-moving B_d=2, B_L=1 -> q_12 == 0!
+    const double h_vac   = cluster_jacobi_2to1_prob(r, P_d, P_L, md, mL, 1.0 / 3.0, 0.028, 0.25, 0.0, 0.85, 0.0,  28.0, 60.0, 2, 1);
+    const double h_unpol = cluster_jacobi_2to1_prob(r, P_d, P_L, md, mL, 1.0 / 3.0, 0.028, 0.25, 0.0, 0.85, 0.25, 28.0, 60.0, 2, 1);
+    const double h_str   = cluster_jacobi_2to1_prob(r, P_d, P_L, md, mL, 0.0,       0.028, 0.25, 0.0, 0.85, 0.25, 28.0, 60.0, 2, 1);
+    PIQMD_ASSERT(h_vac == 0.0 && h_str == 0.0 && h_unpol > 0.0, "Hypertriton selection rules failed");
+
+    ModelParams params;
+    params.dt_fm = 0.25;
+    params.strange_oversample = 12;
+    HostBatchState state;
+    init_heavy_ion_batch(state, 16, 40, 20, 40, 20, 2.50, 4.0, params, 20261205ULL);
+    CpuBatchEngine eng(16, state.max_particles, 4);
+    eng.run(state, params, 90);
+    const auto obs = CpuBatchEngine::compute_observables(state);
+    PIQMD_ASSERT(std::fabs(obs.mean_baryon_number - 80.0) < 1e-10, "Weighted baryon number drifted");
+    PIQMD_ASSERT(std::fabs(obs.mean_charge - 40.0) < 1e-10, "Weighted charge drifted");
+    PIQMD_ASSERT(std::fabs(obs.mean_strangeness) < 1e-11, "Weighted strangeness S != 0");
+    PIQMD_ASSERT(obs.mean_lambdas > 0.1 && obs.lambda_pol_pct > 1.0, "Lambda yield or +J_sys polarization missing");
+    std::cout << "[PASS] test_strangeness_hypernuclei_and_polarization (<Lambda>=" << obs.mean_lambdas
+              << ", <S>=" << obs.mean_strangeness << ", P_Lambda=" << obs.lambda_pol_pct << "%)\n";
+}
+
 int main() {
     test_free_aspect_ratio_preservation();
     test_antisymmetrization_pauli_fock();
@@ -231,6 +258,7 @@ int main() {
     test_deuteron_2to1_selection_rules();
     test_batched_heavy_ion_conservation();
     test_light_clusters_and_excited_states();
+    test_strangeness_hypernuclei_and_polarization();
     std::cout << "All PI-QMD physics & numerical tests passed!\n";
     return 0;
 }

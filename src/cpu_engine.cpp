@@ -105,6 +105,7 @@ void CpuBatchEngine::step_rk4(HostBatchState& state, const ModelParams& params) 
     scratch_.m_eff     = state.m_eff;
     scratch_.omega0    = state.omega0;
     scratch_.omega_vec = state.omega_vec;
+    scratch_.weight    = state.weight;
 
     for (int s = 0; s < 4; ++s) {
         DerivView dv{kX_[s].data(), kP_[s].data(), kAr_[s].data(), kAi_[s].data(), kspin_[s].data()};
@@ -151,7 +152,7 @@ void CpuBatchEngine::step_rk4(HostBatchState& state, const ModelParams& params) 
                 state.spin[g] = state.spin[g] * (sp0 / sp1); // Preserve spin Bloch norm exactly
             }
         }
-        if (params.enable_elastic_nn || params.enable_inelastic || params.enable_deuteron) {
+        if (params.enable_elastic_nn || params.enable_inelastic || params.enable_deuteron || params.enable_strangeness) {
             run_event_reactions(state.view(), b, params);
         }
     });
@@ -169,7 +170,7 @@ void init_heavy_ion_batch(
     double E_kin_lab_gev, double b_impact_fm,
     const ModelParams& params, uint64_t seed)
 {
-    const int32_t max_part = (A1 + A2) * 2 + 32; // Headroom for produced pions
+    const int32_t max_part = (A1 + A2) * 3 + 128; // Headroom for produced pions & oversampled strangeness
     state.allocate(batch_size, max_part, seed);
 
     const double mN_gev = 0.938918;
@@ -242,44 +243,62 @@ BatchObservables CpuBatchEngine::compute_observables(const HostBatchState& state
     BatchObservables obs{};
     if (state.batch_size <= 0) return obs;
 
-    int64_t n_baryons_for_width = 0;
+    double n_baryons_for_width = 0.0;
     double sum_yx2 = 0.0, sum_yz2 = 0.0;
+    double lam_wt_sum = 0.0, lam_pol_sum = 0.0, lam_pol_sq_sum = 0.0;
+    int64_t lam_count = 0;
     for (int32_t b = 0; b < state.batch_size; ++b) {
         const int32_t n = state.num_slots[b];
         for (int32_t i = 0; i < n; ++i) {
             const size_t g = static_cast<size_t>(b) * static_cast<size_t>(state.max_particles) + static_cast<size_t>(i);
             const Species s = state.species[g];
             if (s == Species::Inactive) continue;
+            const double wt = state.weight.empty() ? 1.0 : state.weight[g];
+            if (wt <= 1e-12) continue;
 
             const int32_t B = baryon_number(s);
-            obs.mean_baryon_number += static_cast<double>(B);
-            obs.mean_charge        += static_cast<double>(electric_charge(s));
-            obs.mean_leak_rate     += state.leak_rate[g];
+            obs.mean_baryon_number += wt * static_cast<double>(B);
+            obs.mean_charge        += wt * static_cast<double>(electric_charge(s));
+            obs.mean_strangeness   += wt * static_cast<double>(strangeness_number(s));
+            obs.mean_leak_rate     += wt * state.leak_rate[g];
 
-            if (s == Species::Proton)        { obs.mean_nucleons += 1.0; obs.mean_protons  += 1.0; }
-            else if (s == Species::Neutron)  { obs.mean_nucleons += 1.0; obs.mean_neutrons += 1.0; }
-            else if (is_delta(s))              obs.mean_deltas        += 1.0;
-            else if (is_pion(s))               obs.mean_pions         += 1.0;
-            else if (s == Species::Deuteron)   obs.mean_deuterons     += 1.0;
-            else if (s == Species::Triton)     obs.mean_tritons       += 1.0;
-            else if (s == Species::Helium3)    obs.mean_helium3       += 1.0;
-            else if (s == Species::Helium4)    obs.mean_helium4       += 1.0;
+            if (s == Species::Proton)        { obs.mean_nucleons += wt; obs.mean_protons  += wt; }
+            else if (s == Species::Neutron)  { obs.mean_nucleons += wt; obs.mean_neutrons += wt; }
+            else if (is_delta(s))              obs.mean_deltas        += wt;
+            else if (is_pion(s))               obs.mean_pions         += wt;
+            else if (s == Species::Deuteron)   obs.mean_deuterons     += wt;
+            else if (s == Species::Triton)     obs.mean_tritons       += wt;
+            else if (s == Species::Helium3)    obs.mean_helium3       += wt;
+            else if (s == Species::Helium4)    obs.mean_helium4       += wt;
             else if (s == Species::Helium4Star || s == Species::Helium5 || s == Species::Lithium5)
-                obs.mean_excited_clust += 1.0;
+                obs.mean_excited_clust += wt;
+            else if (s == Species::Lambda) {
+                obs.mean_lambdas += wt;
+                const double pj = -state.spin[g].y; // Global J_sys = -y_hat!
+                lam_wt_sum     += wt;
+                lam_pol_sum    += wt * pj;
+                lam_pol_sq_sum += wt * pj * pj;
+                ++lam_count;
+            }
+            else if (s == Species::KaonP)       obs.mean_kaons         += wt;
+            else if (s == Species::Kaon0)     { obs.mean_kaons += wt; obs.mean_k0s += 0.5 * wt; }
+            else if (s == Species::Hypertriton) obs.mean_hypertriton   += wt;
+            else if (s == Species::HyperH4)     obs.mean_hyper_h4      += wt;
+            else if (s == Species::HyperHe4)    obs.mean_hyper_he4     += wt;
 
             if (B > 0) {
                 const SymMat3 Sig = state.Ar[g].inv() * 0.25;
-                obs.mean_sigma_trans += std::sqrt(0.5 * (Sig.xx + Sig.yy));
-                obs.mean_sigma_long  += std::sqrt(Sig.zz > 0.0 ? Sig.zz : 0.0);
-                ++n_baryons_for_width;
+                obs.mean_sigma_trans += wt * std::sqrt(0.5 * (Sig.xx + Sig.yy));
+                obs.mean_sigma_long  += wt * std::sqrt(Sig.zz > 0.0 ? Sig.zz : 0.0);
+                n_baryons_for_width  += wt;
 
                 const double m0 = bare_mass_fm_inv(s);
                 const Vec3& P = state.P[g];
                 const double E = std::sqrt(P.norm2() + m0 * m0);
                 const double yx = 0.5 * std::log((E + P.x) / (E - P.x));
                 const double yz = 0.5 * std::log((E + P.z) / (E - P.z));
-                sum_yx2 += B * yx * yx;
-                sum_yz2 += B * yz * yz;
+                sum_yx2 += wt * B * yx * yx;
+                sum_yz2 += wt * B * yz * yz;
             }
 
             // Central region (R_c = 1.75 fm Gaussian probe) baryon density & RMF CM energy density T^{00}(0)
@@ -301,16 +320,17 @@ BatchObservables CpuBatchEngine::compute_observables(const HostBatchState& state
                         const double g_med = 0.36 + 0.64 * std::exp(-rho_i / 0.035);
                         const double u_scr = 2.0 * (rho_i * rho_i) / (rho_i + 0.025);
                         const double f_scr = (2.0 + u_scr) / (2.0 * (1.0 + u_scr) * (1.0 + u_scr));
-                        const Vec3 p_st = state.P[g] - state.omega_vec[g] * static_cast<double>(B);
+                        const double gq_c = rmf_coupling_weight(s);
+                        const Vec3 p_st = state.P[g] - state.omega_vec[g] * gq_c;
                         const double E_st2 = p_st.norm2() + state.m_eff[g] * state.m_eff[g];
                         const double v_st2 = (E_st2 > 1e-12) ? (p_st.norm2() / E_st2) : 0.0;
                         const double m_rat2 = (E_st2 > 1e-12) ? ((state.m_eff[g] * state.m_eff[g]) / E_st2) : 1.0;
-                        e_tot_mev += 0.5 * static_cast<double>(B) * rho_i * g_med
+                        e_tot_mev += 0.5 * gq_c * rho_i * g_med
                                    * (1912.0 * (1.0 - v_st2) - 4911.0 * f_scr * m_rat2);
                     }
-                    obs.central_rho_n0     += (static_cast<double>(B) * g_cent) / 0.16;
-                    obs.central_eps_gev    += (e_tot_mev * 1e-3) * g_cent;
-                    obs.central_eps_ex_mev += (e_tot_mev - 938.918 * static_cast<double>(B)) * g_cent;
+                    obs.central_rho_n0     += wt * (static_cast<double>(B) * g_cent) / 0.16;
+                    obs.central_eps_gev    += wt * (e_tot_mev * 1e-3) * g_cent;
+                    obs.central_eps_ex_mev += wt * (e_tot_mev - 938.918 * static_cast<double>(B)) * g_cent;
                 }
             }
         }
@@ -319,6 +339,7 @@ BatchObservables CpuBatchEngine::compute_observables(const HostBatchState& state
     const double invB = 1.0 / static_cast<double>(state.batch_size);
     obs.mean_baryon_number *= invB;
     obs.mean_charge        *= invB;
+    obs.mean_strangeness   *= invB;
     obs.mean_nucleons      *= invB;
     obs.mean_protons       *= invB;
     obs.mean_neutrons      *= invB;
@@ -329,13 +350,27 @@ BatchObservables CpuBatchEngine::compute_observables(const HostBatchState& state
     obs.mean_helium3       *= invB;
     obs.mean_helium4       *= invB;
     obs.mean_excited_clust *= invB;
+    obs.mean_lambdas       *= invB;
+    obs.mean_kaons         *= invB;
+    obs.mean_k0s           *= invB;
+    obs.mean_hypertriton   *= invB;
+    obs.mean_hyper_h4      *= invB;
+    obs.mean_hyper_he4     *= invB;
     obs.mean_leak_rate     *= invB;
     obs.central_rho_n0     *= invB;
     obs.central_eps_gev    *= invB;
     obs.central_eps_ex_mev *= invB;
-    if (n_baryons_for_width > 0) {
-        obs.mean_sigma_trans /= static_cast<double>(n_baryons_for_width);
-        obs.mean_sigma_long  /= static_cast<double>(n_baryons_for_width);
+    if (lam_wt_sum > 1e-12) {
+        const double p_mean = lam_pol_sum / lam_wt_sum;
+        obs.lambda_pol_pct = 100.0 * p_mean;
+        if (lam_count > 1) {
+            const double var_p = std::max(0.0, lam_pol_sq_sum / lam_wt_sum - p_mean * p_mean);
+            obs.lambda_pol_err_pct = 100.0 * std::sqrt(var_p / static_cast<double>(lam_count));
+        }
+    }
+    if (n_baryons_for_width > 0.0) {
+        obs.mean_sigma_trans /= n_baryons_for_width;
+        obs.mean_sigma_long  /= n_baryons_for_width;
     }
     obs.var_xz = (sum_yz2 > 1e-12) ? (sum_yx2 / sum_yz2) : 0.0;
     return obs;

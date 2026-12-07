@@ -24,12 +24,16 @@ struct BatchView {
     double*   t_fo      = nullptr;
     double*   rho_fo    = nullptr;
     int32_t*  from_res  = nullptr;
+    double*   weight    = nullptr;
     int32_t*  num_slots = nullptr;
     uint64_t* rng_state = nullptr;
     double    t_sim     = 0.0;
 
     PIQMD_HD int32_t idx(int32_t b, int32_t i) const {
         return b * max_particles + i;
+    }
+    PIQMD_HD double wt(int32_t g) const {
+        return weight ? weight[g] : 1.0;
     }
 };
 
@@ -58,6 +62,7 @@ struct HostBatchState {
     std::vector<double>   t_fo;
     std::vector<double>   rho_fo;
     std::vector<int32_t>  from_res;
+    std::vector<double>   weight;
     std::vector<int32_t>  num_slots;
     std::vector<uint64_t> rng_state;
     double                t_sim = 0.0;
@@ -80,6 +85,7 @@ struct HostBatchState {
         t_fo.assign(total, 0.0);
         rho_fo.assign(total, 1.0);
         from_res.assign(total, 0);
+        weight.assign(total, 1.0);
         num_slots.assign(static_cast<size_t>(B), 0);
         rng_state.resize(static_cast<size_t>(B));
         for (int32_t b = 0; b < B; ++b) {
@@ -92,7 +98,7 @@ struct HostBatchState {
             batch_size, max_particles,
             species.data(), X.data(), P.data(), Ar.data(), Ai.data(), spin.data(),
             m_eff.data(), omega0.data(), omega_vec.data(), leak_rate.data(),
-            t_fo.data(), rho_fo.data(), from_res.data(),
+            t_fo.data(), rho_fo.data(), from_res.data(), weight.data(),
             num_slots.data(), rng_state.data(), t_sim
         };
     }

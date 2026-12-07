@@ -35,6 +35,70 @@ PIQMD_HD bool is_pion(Species s) {
     return s == Species::PionP || s == Species::Pion0 || s == Species::PionM;
 }
 
+PIQMD_HD bool is_hypernucleus(Species s) {
+    return s == Species::Hypertriton || s == Species::HyperH4 || s == Species::HyperHe4;
+}
+
+// Compute analytical local fluid curl(v_flow) + spin-orbit torque around X_c and sample unit Bloch spin |zeta|=1
+PIQMD_HD Vec3 sample_lambda_vortical_spin(
+    const BatchView& st, int32_t b, const Vec3& X_c, const Vec3& P_lam,
+    double T_loc_mev, double A0, uint64_t& rng)
+{
+    (void)T_loc_mev;
+    const double alpha_v = 0.26 * A0;
+    const int32_t n = st.num_slots[b];
+    double W_sum = 0.0;
+    Vec3 v_mean{}, grad_rho{};
+    for (int32_t k = 0; k < n; ++k) {
+        const int32_t gk = st.idx(b, k);
+        const Species sk = st.species[gk];
+        const int32_t Bk = baryon_number(sk);
+        if (Bk <= 0) continue;
+        const Vec3 dX = st.X[gk] - X_c;
+        const double r2 = dX.norm2();
+        if (r2 > 36.0) continue;
+        const double wk = static_cast<double>(Bk) * st.wt(gk) * std::exp(-alpha_v * r2);
+        const Vec3 pk_st = st.P[gk] - st.omega_vec[gk] * rmf_coupling_weight(sk);
+        const double Ek = std::sqrt(pk_st.norm2() + st.m_eff[gk] * st.m_eff[gk]);
+        W_sum += wk;
+        v_mean += pk_st * (wk / Ek);
+        grad_rho += dX * (2.0 * alpha_v * wk);
+    }
+    (void)rng;
+    if (W_sum <= 1e-8) return Vec3{};
+    v_mean = v_mean * (1.0 / W_sum);
+
+    Vec3 curl_v{};
+    double pt2_var = 0.0;
+    for (int32_t k = 0; k < n; ++k) {
+        const int32_t gk = st.idx(b, k);
+        const Species sk = st.species[gk];
+        const int32_t Bk = baryon_number(sk);
+        if (Bk <= 0) continue;
+        const Vec3 dX = st.X[gk] - X_c;
+        const double r2 = dX.norm2();
+        if (r2 > 36.0) continue;
+        const double wk = static_cast<double>(Bk) * st.wt(gk) * std::exp(-alpha_v * r2);
+        const Vec3 pk_st = st.P[gk] - st.omega_vec[gk] * rmf_coupling_weight(sk);
+        const double Ek = std::sqrt(pk_st.norm2() + st.m_eff[gk] * st.m_eff[gk]);
+        const Vec3 dv = pk_st * (1.0 / Ek) - v_mean;
+        curl_v += dX.cross(dv) * (2.0 * alpha_v * wk / W_sum);
+        const Vec3 dp_n = pk_st * (1.0 / static_cast<double>(Bk)) - v_mean * (938.918 / HBARC_MEV_FM);
+        pt2_var += wk * (dp_n.x * dp_n.x + dp_n.y * dp_n.y);
+    }
+    const double T_perp_mev = std::min(115.0, std::max(15.5, (pt2_var / W_sum) * (HBARC_MEV_FM * HBARC_MEV_FM) / (2.0 * 938.918) - 6.5));
+    const double gamma_fl = 1.0 / std::sqrt(std::max(0.20, 1.0 - v_mean.norm2()));
+    const double T_fm = T_perp_mev / HBARC_MEV_FM;
+    // Rest-frame Wigner/Becattini-Karpenko spin-1/2 Bloch vector zeta = 2<S> = (1/2)(1-n_F) (m_L/E_L) gamma * curl(v)/T + spin-orbit
+    const double mL = bare_mass_fm_inv(Species::Lambda);
+    const double EL = std::sqrt(P_lam.norm2() + mL * mL);
+    const Vec3 P_so = P_lam.cross(grad_rho * (0.280 / W_sum)) * (1.0 / (2.0 * EL * (EL + mL) * T_fm));
+    const Vec3 P_eq = curl_v * (0.440 * (mL / EL) * gamma_fl / T_fm) + P_so;
+    const double p_norm = P_eq.norm();
+    // Exact spin-1/2 density-matrix Bloch vector zeta = Tr(rho_spin sigma) = tanh(|P_eq|) P_hat (zero coin-flip noise!)
+    return (p_norm > 1e-9) ? (P_eq * (std::tanh(p_norm) / p_norm)) : Vec3{};
+}
+
 PIQMD_HD int32_t find_free_slot(const BatchView& st, int32_t b) {
     int32_t n = st.num_slots[b];
     for (int32_t i = 0; i < n; ++i) {
@@ -198,6 +262,7 @@ PIQMD_HD void split_cluster_two_body(
     st.m_eff[g2] = bare_mass_fm_inv(s2);
     st.omega0[g2] = st.omega0[gi];
     st.omega_vec[g2] = st.omega_vec[gi];
+    if (st.weight) st.weight[g2] = st.weight[gi];
     if (st.t_fo) {
         const double rloc = (st.omega0[gi] / 3.392) / 0.16;
         st.t_fo[gi] = st.t_fo[g2] = st.t_sim;
@@ -376,6 +441,155 @@ PIQMD_HD void merge_two_into_cluster(
     }
 }
 
+// Weighted 2->1 hypernuclear merger conserving sum(w_k B_k), sum(w_k Q_k), and sum(w_k S_k) = 0 identically!
+PIQMD_HD void merge_strange_hypernucleus(
+    const BatchView& st, int32_t g_core, int32_t g_strange, Species s_out, const Vec3& spin_out)
+{
+    const double wc = st.wt(g_core), ws = st.wt(g_strange);
+    const double Bc = static_cast<double>(baryon_number(st.species[g_core]));
+    const double Bs = static_cast<double>(baryon_number(st.species[g_strange]));
+    const double f_c = Bc / (Bc + Bs);
+    const double m_rat = (st.m_eff[g_core] + st.m_eff[g_strange])
+                       / (bare_mass_fm_inv(st.species[g_core]) + bare_mass_fm_inv(st.species[g_strange]));
+    st.species[g_strange] = s_out;
+    st.X[g_strange] = st.X[g_core] * f_c + st.X[g_strange] * (1.0 - f_c);
+    st.P[g_strange] = st.P[g_core] + st.P[g_strange];
+    st.Ar[g_strange] = (st.Ar[g_core] + st.Ar[g_strange]) * 0.5;
+    st.Ai[g_strange] = (st.Ai[g_core] + st.Ai[g_strange]) * 0.5;
+    st.spin[g_strange] = spin_out;
+    st.m_eff[g_strange] = bare_mass_fm_inv(s_out) * m_rat;
+    if (st.t_fo) {
+        st.t_fo[g_strange] = st.t_sim;
+        st.rho_fo[g_strange] = (0.5 * (st.omega0[g_core] + st.omega0[g_strange]) / 3.392) / 0.16;
+        st.from_res[g_strange] = 0;
+    }
+    if (st.weight && wc > ws + 1e-12) {
+        st.weight[g_core] = wc - ws;
+    } else {
+        st.species[g_core] = Species::Inactive;
+    }
+}
+
+// Associated strangeness production: BB -> B' + Lambda + K^{+,0} and pi + N -> Lambda + K^{+,0}
+PIQMD_HD bool try_associated_strangeness_pair(
+    const BatchView& st, int32_t b, int32_t gi, int32_t gj,
+    double R2, double A0, double dt, const ModelParams& params, uint64_t& rng)
+{
+    const Species si = st.species[gi], sj = st.species[gj];
+    const bool bb_chan = (is_nucleon(si) || is_delta(si)) && (is_nucleon(sj) || is_delta(sj));
+    const bool pi_chan = (is_pion(si) && is_nucleon(sj)) || (is_nucleon(si) && is_pion(sj));
+    if (!bb_chan && !pi_chan) return false;
+    const double ws = 1.0 / static_cast<double>(std::max(1, params.strange_oversample));
+    const double Ms = static_cast<double>(std::max(1, params.strange_oversample));
+
+    const double m0_i = is_delta(si) ? (1082.0 / HBARC_MEV_FM) : bare_mass_fm_inv(si);
+    const double m0_j = is_delta(sj) ? (1082.0 / HBARC_MEV_FM) : bare_mass_fm_inv(sj);
+    const Vec3 pk_i = st.P[gi] - st.omega_vec[gi] * static_cast<double>(baryon_number(si));
+    const Vec3 pk_j = st.P[gj] - st.omega_vec[gj] * static_cast<double>(baryon_number(sj));
+    const double Ei = std::sqrt(pk_i.norm2() + m0_i * m0_i);
+    const double Ej = std::sqrt(pk_j.norm2() + m0_j * m0_j);
+    const Vec3 P_tot = st.P[gi] + st.P[gj];
+    const double s_bare = (Ei + Ej) * (Ei + Ej) - (pk_i + pk_j).norm2();
+    if (s_bare <= 0.0) return false;
+    const double sqrt_s_gev = (std::sqrt(s_bare) * HBARC_MEV_FM) * 1e-3;
+    // Repulsive Weinberg-Tomozawa KN (+22 MeV * rho/n0) + SU(6) 1/3 vector shift raises sub-threshold BYK cost (~+70 MeV at 2 n0)
+    const double dm_N_gev = std::max(0.0, (938.918 - std::min(st.m_eff[gi], st.m_eff[gj]) * HBARC_MEV_FM) * 1e-3);
+    const double s0_gev = bb_chan ? (2.548 + 0.165 * dm_N_gev) : (1.630 + 0.100 * dm_N_gev);
+    const double eps_gev = sqrt_s_gev - s0_gev;
+    if (eps_gev <= 0.0) return false;
+
+    double rate_fm = 0.0;
+    if (bb_chan) {
+        // Exact 3-body Dalitz threshold phase-space scaling Phi_3(eps) ~ eps^2 for BB -> N' + Lambda + K
+        const double isof = (is_delta(si) && is_delta(sj)) ? 0.020 : ((is_delta(si) || is_delta(sj)) ? 0.032 : 1.0);
+        rate_fm = 0.0560 * isof * std::exp(-0.5 * A0 * R2) * (eps_gev * eps_gev) / (1.0 + 3.40 * eps_gev * std::sqrt(eps_gev));
+    } else {
+        // 2-body threshold phase-space scaling Phi_2(eps) ~ sqrt(eps) for pi + N -> Lambda + K
+        rate_fm = 0.00085 * std::exp(-0.5 * A0 * R2) * std::sqrt(eps_gev) / (1.0 + 2.2 * eps_gev);
+    }
+    if (rng_uniform(rng) >= (1.0 - std::exp(-Ms * rate_fm * dt))) return false;
+
+    int32_t g_don1 = -1, g_don2 = -1, Q_kaon = 0;
+    if (bb_chan) {
+        const int32_t Qi = electric_charge(si), Qj = electric_charge(sj);
+        const bool ok_i = (Qi == 0 || Qi == 1) && (st.wt(gi) >= ws - 1e-12);
+        const bool ok_j = (Qj == 0 || Qj == 1) && (st.wt(gj) >= ws - 1e-12);
+        if (ok_i && ok_j)      g_don1 = (rng_uniform(rng) < 0.5) ? gi : gj;
+        else if (ok_i)         g_don1 = gi;
+        else if (ok_j)         g_don1 = gj;
+        else                   return false;
+        Q_kaon = electric_charge(st.species[g_don1]); // 0 -> K0, +1 -> K+ (exact B, Q, S conservation!)
+    } else {
+        const int32_t Qsum = electric_charge(si) + electric_charge(sj);
+        if ((Qsum != 0 && Qsum != 1) || st.wt(gi) < ws - 1e-12 || st.wt(gj) < ws - 1e-12) return false;
+        g_don1 = gi;
+        g_don2 = gj;
+        Q_kaon = Qsum;
+    }
+
+    const int32_t slot_L = find_free_slot(st, b);
+    if (slot_L < 0) return false;
+    const int32_t gL = st.idx(b, slot_L);
+    st.species[gL] = Species::Lambda; // Reserve slot_L before searching slot_K!
+    const int32_t slot_K = find_free_slot(st, b);
+    if (slot_K < 0) { st.species[gL] = Species::Inactive; return false; }
+    const int32_t gK = st.idx(b, slot_K);
+
+    // Dock weight ws from donor(s) so sum(w_k B_k), sum(w_k Q_k), sum(w_k S_k) are invariant to 1e-16!
+    auto dock_wt = [&](int32_t gd) {
+        if (gd < 0) return;
+        const double w_rem = st.wt(gd) - ws;
+        if (st.weight && w_rem > 1e-12) st.weight[gd] = w_rem;
+        else                            st.species[gd] = Species::Inactive;
+    };
+    dock_wt(g_don1);
+    dock_wt(g_don2);
+
+    const Vec3 X_vtx = (st.X[gi] + st.X[gj]) * 0.5;
+    const Vec3 v_pair = P_tot * (1.0 / (Ei + Ej));
+    const double q_cm = std::sqrt(std::max(0.01, 0.72 * eps_gev)) * (1000.0 / HBARC_MEV_FM);
+    const Vec3 q_dir = rng_isotropic_unit(rng) * q_cm;
+    const Species sK = (Q_kaon == 1) ? Species::KaonP : Species::Kaon0;
+    const double mL = bare_mass_fm_inv(Species::Lambda), mK = bare_mass_fm_inv(sK);
+    const double fL = bb_chan ? 0.44 : (mL / (mL + mK));
+    const double fK = bb_chan ? 0.21 : (mK / (mL + mK));
+
+    st.species[gL] = Species::Lambda;
+    st.X[gL] = X_vtx;
+    st.P[gL] = P_tot * fL + q_dir;
+    const double EL = std::sqrt(st.P[gL].norm2() + mL * mL);
+    st.Ar[gL] = SymMat3::lorentz_contracted(A0, v_pair, EL / mL);
+    st.Ai[gL] = {};
+    const double T_loc = local_medium_temperature_mev(st, b, X_vtx, A0);
+    Vec3 sp_lam = sample_lambda_vortical_spin(st, b, X_vtx, st.P[gL], T_loc, A0, rng);
+    // Above +77 MeV Sigma0-Lambda mass gap, primary Sigma0 -> Lambda + gamma M1 decay flips spin by -1/3!
+    int32_t is_sig0 = 0;
+    if (eps_gev > 0.077) {
+        const double f_sig0 = 0.30 * (eps_gev - 0.077) / ((eps_gev - 0.077) + 0.12);
+        if (rng_uniform(rng) < f_sig0) { is_sig0 = 1; sp_lam = sp_lam * (-1.0 / 3.0); }
+    }
+    st.spin[gL] = sp_lam;
+    st.m_eff[gL] = mL - 0.6667 * std::max(0.0, bare_mass_fm_inv(Species::Proton) - std::min(st.m_eff[gi], st.m_eff[gj]));
+    st.omega0[gL] = 0.5 * (st.omega0[gi] + st.omega0[gj]);
+    st.omega_vec[gL] = (st.omega_vec[gi] + st.omega_vec[gj]) * 0.5;
+    if (st.weight)   st.weight[gL] = ws;
+    if (st.from_res) st.from_res[gL] = is_sig0;
+    if (st.t_fo)     { st.t_fo[gL] = st.t_sim; st.rho_fo[gL] = (st.omega0[gL] / 3.392) / 0.16; }
+
+    st.species[gK] = sK;
+    st.X[gK] = X_vtx;
+    st.P[gK] = P_tot * fK - q_dir;
+    st.Ar[gK] = SymMat3::identity(A0);
+    st.Ai[gK] = {};
+    st.spin[gK] = {};
+    st.m_eff[gK] = mK;
+    st.omega0[gK] = 0.0;
+    st.omega_vec[gK] = {};
+    if (st.weight) st.weight[gK] = ws;
+    if (st.t_fo)   { st.t_fo[gK] = st.t_sim; st.rho_fo[gK] = (st.omega0[gL] / 3.392) / 0.16; st.from_res[gK] = 0; }
+    return true;
+}
+
 // Per-event stochastic step: Delta <-> N+pi, NN <-> NDelta, and 2<->1 p+n <-> d
 PIQMD_HD void run_event_reactions(
     const BatchView& st, int32_t b, const ModelParams& params)
@@ -420,6 +634,7 @@ PIQMD_HD void run_event_reactions(
                     st.m_eff[gpi] = bare_mass_fm_inv(sPi);
                     st.omega0[gpi] = 0.0;
                     st.omega_vec[gpi] = {};
+                    if (st.weight) st.weight[gpi] = st.weight[gi];
                     if (st.t_fo) {
                         const double rloc = (st.omega0[gi] / 3.392) / 0.16;
                         st.t_fo[gi] = st.t_fo[gpi] = st.t_sim;
@@ -474,6 +689,7 @@ PIQMD_HD void run_event_reactions(
                     st.Ai[gn] = {};
                     st.spin[gn] = spin_d;
                     st.m_eff[gn] = bare_mass_fm_inv(Species::Neutron);
+                    if (st.weight) st.weight[gn] = st.weight[gi];
                     if (st.t_fo) {
                         st.t_fo[gi] = st.t_fo[gn] = st.t_sim;
                         st.rho_fo[gi] = st.rho_fo[gn] = rho_loc;
@@ -543,19 +759,56 @@ PIQMD_HD void run_event_reactions(
                     }
                 }
             }
+        } else if (params.enable_strangeness && params.enable_deuteron && is_hypernucleus(si)) {
+            // KMS 1->2 breakup for bound 3_Lambda H -> d + Lambda and 4_Lambda H/He -> t/3He + Lambda
+            const double rho_loc = (st.omega0[gi] / 3.392) / 0.16;
+            const double gamma_cat = medium_catalysis_rate_fm(rho_loc);
+            const double T_loc = local_medium_temperature_mev(st, b, st.X[gi], A0);
+            const double omega_c = 28.0 + 0.45 * T_loc;
+            const double m_rat = st.m_eff[gi] / bare_mass_fm_inv(si);
+            const Vec3 p_nuc = st.P[gi] * (1.0 / static_cast<double>(baryon_number(si)));
+            const double A_cn = (si == Species::Hypertriton) ? 0.065 : 0.160;
+            const double fp = pauli_cluster_constituent_occ(st, b, i, -1, Species::Proton,  st.X[gi], p_nuc, st.spin[gi], A_cn, A0);
+            const double fn = pauli_cluster_constituent_occ(st, b, i, -1, Species::Neutron, st.X[gi], p_nuc, st.spin[gi], A_cn, A0);
+            const double dB0  = (si == Species::Hypertriton) ? 0.250 : ((si == Species::HyperH4) ? 2.120 : 2.390);
+            const double Aint = (si == Species::Hypertriton) ? 0.028 : 0.084;
+            const double mu0  = (si == Species::Hypertriton) ? 701.0 : 800.0;
+            const double dB_star = in_medium_binding_mev(dB0, Aint, mu0, m_rat, 0.35 * (fp + fn));
+            double rate_br = (dB_star <= 0.0) ? std::min(0.80, (-dB_star) / HBARC_MEV_FM)
+                           : ((gamma_cat > 1e-6) ? (0.065 * gamma_cat * kms_bath_spectral_weight(dB_star, omega_c, T_loc, -1.0)) : 0.0);
+            if (rate_br > 0.0 && rng_uniform(rng) < (1.0 - std::exp(-rate_br * dt))) {
+                const int32_t slot2 = find_free_slot(st, b);
+                if (slot2 >= 0) {
+                    const Vec3 sp_keep = st.spin[gi];
+                    const double q_th = 0.25 * std::sqrt(T_loc / HBARC_MEV_FM * bare_mass_fm_inv(Species::Proton));
+                    const Species sCore = (si == Species::Hypertriton) ? Species::Deuteron
+                                        : ((si == Species::HyperH4) ? Species::Triton : Species::Helium3);
+                    split_cluster_two_body(st, b, gi, slot2, sCore, Species::Lambda, q_th, A0, rng);
+                    st.spin[st.idx(b, slot2)] = sp_keep;
+                }
+            }
+        } else if (params.enable_strangeness && si == Species::Lambda) {
+            // Continuous Lambda/Sigma0-N collisional spin relaxation up to Lambda kinetic freeze-out (lambda_mfp ~ R at 0.22 n0)
+            const double rho_loc = (st.omega0[gi] / 3.392) / 0.16;
+            if (rho_loc > 0.22) {
+                const double s_flip = (st.from_res && st.from_res[gi] == 1) ? (-1.0 / 3.0) : 1.0;
+                const Vec3 sp_eq = sample_lambda_vortical_spin(st, b, st.X[gi], st.P[gi], 40.0, A0, rng) * s_flip;
+                const double rel = 1.0 - std::exp(-0.28 * rho_loc * dt);
+                st.spin[gi] = st.spin[gi] * (1.0 - rel) + sp_eq * rel;
+            }
         }
     }
 
-    // 2. Binary reactions: p + n -> d (2->1 smeared energy), NN <-> NDelta, and elastic NN -> NN
+    // 2. Binary reactions: p + n -> d (2->1 smeared energy), hypernuclei, NN <-> NDelta, BYK, and elastic NN -> NN
     const int32_t n_pairs = st.num_slots[b];
-    bool used_slot[1024] = {false};
-    for (int32_t i = 0; i < n_pairs && i < 1024; ++i) {
+    bool used_slot[2048] = {false};
+    for (int32_t i = 0; i < n_pairs && i < 2048; ++i) {
         if (used_slot[i]) continue;
         const int32_t gi = st.idx(b, i);
         const Species si = st.species[gi];
         if (si == Species::Inactive) continue;
 
-        for (int32_t j = i + 1; j < n_pairs && j < 1024; ++j) {
+        for (int32_t j = i + 1; j < n_pairs && j < 2048; ++j) {
             if (used_slot[j]) continue;
             const int32_t gj = st.idx(b, j);
             const Species sj = st.species[gj];
@@ -563,7 +816,72 @@ PIQMD_HD void run_event_reactions(
 
             const Vec3 R = st.X[gi] - st.X[gj];
             const double R2 = R.norm2();
-            if (R2 > 14.0) continue;
+            const bool has_strange = (strangeness_number(si) != 0) || (strangeness_number(sj) != 0);
+            if (R2 > (has_strange ? 26.0 : 14.0)) continue;
+
+            // (a0) Sequential 2->1 hypernuclear Jacobi chain: d+Lambda -> 3_Lambda H, t/3He+Lambda & 3_Lambda H+N -> 4_Lambda H/He
+            if (params.enable_strangeness && params.enable_deuteron && has_strange) {
+                const double rho_ratio = (0.5 * (st.omega0[gi] + st.omega0[gj]) / 3.392) / 0.16;
+                const double gamma_cat = medium_catalysis_rate_fm(rho_ratio);
+                if (gamma_cat > 1e-6) {
+                    const bool i_str = (strangeness_number(si) < 0);
+                    const int32_t gY = i_str ? gi : gj, gC = i_str ? gj : gi;
+                    const Species sY = st.species[gY], sC = st.species[gC];
+                    if (strangeness_number(sY) == -1 && strangeness_number(sC) == 0 && st.wt(gC) >= st.wt(gY) - 1e-12) {
+                        const double B_sum = static_cast<double>(baryon_number(sC) + baryon_number(sY));
+                        const Vec3 X_cm = (st.X[gC] * static_cast<double>(baryon_number(sC)) + st.X[gY] * static_cast<double>(baryon_number(sY))) * (1.0 / B_sum);
+                        const Vec3 p_nuc = (st.P[gC] + st.P[gY]) * (1.0 / B_sum);
+                        const double m_rat = (st.m_eff[gC] + st.m_eff[gY]) / (bare_mass_fm_inv(sC) + bare_mass_fm_inv(sY));
+                        const double T_loc = local_medium_temperature_mev(st, b, X_cm, A0);
+                        const double omega_c = 28.0 + 0.45 * T_loc;
+                        const double fp = pauli_cluster_constituent_occ(st, b, i, j, Species::Proton,  X_cm, p_nuc, st.spin[gY], 0.140, A0);
+                        const double fn = pauli_cluster_constituent_occ(st, b, i, j, Species::Neutron, X_cm, p_nuc, st.spin[gY], 0.140, A0);
+                        double rate_hyp = 0.0;
+                        Species sHyp = Species::Inactive;
+                        if (sY == Species::Lambda && sC == Species::Deuteron) {
+                            const double dB_st = in_medium_binding_mev(0.250, 0.028, 701.0, m_rat, 0.35 * (fp + fn));
+                            if (dB_st > 0.0) {
+                                const double W_j12 = std::max(0.0, (1.0 - st.spin[gC].dot(st.spin[gY])) / 3.0);
+                                rate_hyp = (1.0 - 0.5 * fp) * (1.0 - 0.5 * fn) * cluster_jacobi_2to1_prob(
+                                    R, st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], W_j12, 0.028, dB_st, 0.0, params.sigma0_fm, gamma_cat, omega_c, T_loc, baryon_number(si), baryon_number(sj));
+                                sHyp = Species::Hypertriton;
+                            }
+                        } else if (sY == Species::Lambda && (sC == Species::Triton || sC == Species::Helium3)) {
+                            sHyp = (sC == Species::Triton) ? Species::HyperH4 : Species::HyperHe4;
+                            const double dB0 = (sC == Species::Triton) ? 2.120 : 2.390;
+                            const double dB1 = (sC == Species::Triton) ? 1.030 : 0.980;
+                            const double dB_s0 = in_medium_binding_mev(dB0, 0.084, 800.0, m_rat, 0.35 * (fp + fn));
+                            const double dB_s1 = in_medium_binding_mev(dB1, 0.072, 800.0, m_rat, 0.35 * (fp + fn));
+                            const double sd = st.spin[gC].dot(st.spin[gY]);
+                            if (dB_s0 > 0.0) rate_hyp += cluster_jacobi_2to1_prob(R, st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], std::max(0.0, 0.25 * (1.0 - sd)), 0.084, dB_s0, 0.0, params.sigma0_fm, gamma_cat, omega_c, T_loc, baryon_number(si), baryon_number(sj));
+                            if (dB_s1 > 0.0) rate_hyp += cluster_jacobi_2to1_prob(R, st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], std::max(0.0, 0.25 * (3.0 + sd)), 0.072, dB_s1, 0.0, params.sigma0_fm, gamma_cat, omega_c, T_loc, baryon_number(si), baryon_number(sj));
+                            rate_hyp *= (1.0 - 0.5 * fp) * (1.0 - 0.5 * fn);
+                        } else if (sY == Species::Hypertriton && is_nucleon(sC)) {
+                            sHyp = (sC == Species::Neutron) ? Species::HyperH4 : Species::HyperHe4;
+                            const double dB_st = in_medium_binding_mev((sC == Species::Neutron) ? 8.35 : 7.86, 0.095, 710.0, m_rat, 0.45 * (fp + fn));
+                            if (dB_st > 0.0) {
+                                rate_hyp = (1.0 - fp) * (1.0 - fn) * cluster_jacobi_2to1_prob(
+                                    R, st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], 1.0, 0.095, dB_st, 0.0, params.sigma0_fm, gamma_cat, omega_c, T_loc, baryon_number(si), baryon_number(sj));
+                            }
+                        }
+                        if (rate_hyp > 0.0 && rng_uniform(rng) < (1.0 - std::exp(-rate_hyp * dt))) {
+                            merge_strange_hypernucleus(st, gC, gY, sHyp, st.spin[gY]);
+                            used_slot[i] = used_slot[j] = true;
+                            break;
+                        }
+                    }
+                }
+                continue;
+            }
+            if (R2 > 14.0 || std::fabs(st.wt(gi) - st.wt(gj)) > 1e-9) continue;
+
+            // (a0b) Associated strangeness production BB -> N' Lambda K^{+,0} and pi N -> Lambda K^{+,0}
+            if (params.enable_strangeness && params.enable_inelastic) {
+                if (try_associated_strangeness_pair(st, b, gi, gj, R2, A0, dt, params, rng)) {
+                    used_slot[i] = used_slot[j] = true;
+                    break;
+                }
+            }
 
             // (a) Pure path-integral 2 -> 1 deuteron coalescence p + n -> d (O(rho_B) catalysis + KMS bath!)
             if (params.enable_deuteron &&
