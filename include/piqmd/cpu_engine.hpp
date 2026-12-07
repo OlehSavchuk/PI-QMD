@@ -26,6 +26,9 @@ struct BatchObservables {
     double var_xz             = 0.0; // FOPI nuclear stopping ratio Var(y_x) / Var(y_z)
     double v1_slope_midrap    = 0.0; // dv1/dy0 for |y0| < 0.5
     double v2_midrap          = 0.0; // <(px^2 - py^2)/pT^2> for |y0| < 0.4
+    double central_rho_n0     = 0.0; // Central fireball baryon density rho_B(0) / n_0 (R_c = 1.75 fm)
+    double central_eps_gev    = 0.0; // Central CM energy density T^{00}(0) [GeV/fm^3]
+    double central_eps_ex_mev = 0.0; // Central excitation energy density eps(0) - m_N rho_B(0) [MeV/fm^3]
 };
 
 struct FlowBin {

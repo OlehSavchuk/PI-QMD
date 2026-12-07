@@ -115,7 +115,7 @@ int main(int argc, char** argv) {
         traj_ofs.open(traj_csv_path);
         traj_ofs << "frame,t_fm,id,species,x,y,z,px,py,pz,sxx,sxz,szz,spin_x,spin_y,spin_z\n";
         obs_ofs.open(traj_csv_path + ".obs.csv");
-        obs_ofs << "frame,t_fm,N,p,n,Delta,pi,d,t,He3,He4,Astar,sig_T,sig_L\n";
+        obs_ofs << "frame,t_fm,N,p,n,Delta,pi,d,t,He3,He4,Astar,sig_T,sig_L,rho_c_n0,eps_c_gev,eps_ex_mev\n";
     }
     int32_t dump_frame = 0;
     auto dump_snapshot = [&](double t_cur) {
@@ -126,7 +126,8 @@ int main(int argc, char** argv) {
                 << obs.mean_deltas << "," << obs.mean_pions << "," << obs.mean_deuterons << ","
                 << obs.mean_tritons << "," << obs.mean_helium3 << "," << obs.mean_helium4 << ","
                 << obs.mean_excited_clust << ","
-                << obs.mean_sigma_trans << "," << obs.mean_sigma_long << "\n";
+                << obs.mean_sigma_trans << "," << obs.mean_sigma_long << ","
+                << obs.central_rho_n0 << "," << obs.central_eps_gev << "," << obs.central_eps_ex_mev << "\n";
         for (int32_t i = 0; i < state.num_slots[0]; ++i) {
             const Species sp = state.species[i];
             if (sp == Species::Inactive) continue;

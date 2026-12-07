@@ -281,6 +281,38 @@ BatchObservables CpuBatchEngine::compute_observables(const HostBatchState& state
                 sum_yx2 += B * yx * yx;
                 sum_yz2 += B * yz * yz;
             }
+
+            // Central region (R_c = 1.75 fm Gaussian probe) baryon density & RMF CM energy density T^{00}(0)
+            SymMat3 Sig_c = (B > 0) ? (state.Ar[g].inv() * 0.25) : SymMat3::identity(0.7225);
+            const double max_tr_c = 3.0 * 1.30 * 1.30;
+            if (Sig_c.trace() > max_tr_c) Sig_c = Sig_c * (max_tr_c / Sig_c.trace());
+            const SymMat3 S_probe = Sig_c + SymMat3::identity(1.75 * 1.75);
+            const double det_p = S_probe.det();
+            if (det_p > 1e-18) {
+                const SymMat3 inv_p = S_probe.inv();
+                const double qc = 0.5 * state.X[g].dot(inv_p.mul_vec(state.X[g]));
+                if (qc < 45.0) {
+                    const double g_cent = std::exp(-qc) / (std::pow(2.0 * PI, 1.5) * std::sqrt(det_p)); // [fm^-3]
+                    const double m0_f = bare_mass_fm_inv(s);
+                    const double E_free_mev = std::sqrt(state.P[g].norm2() + m0_f * m0_f) * HBARC_MEV_FM;
+                    double e_tot_mev = E_free_mev;
+                    if (B > 0 && state.omega0[g] > 1e-6) {
+                        const double rho_i = state.omega0[g] / 3.392;
+                        const double g_med = 0.36 + 0.64 * std::exp(-rho_i / 0.035);
+                        const double u_scr = 2.0 * (rho_i * rho_i) / (rho_i + 0.025);
+                        const double f_scr = (2.0 + u_scr) / (2.0 * (1.0 + u_scr) * (1.0 + u_scr));
+                        const Vec3 p_st = state.P[g] - state.omega_vec[g] * static_cast<double>(B);
+                        const double E_st2 = p_st.norm2() + state.m_eff[g] * state.m_eff[g];
+                        const double v_st2 = (E_st2 > 1e-12) ? (p_st.norm2() / E_st2) : 0.0;
+                        const double m_rat2 = (E_st2 > 1e-12) ? ((state.m_eff[g] * state.m_eff[g]) / E_st2) : 1.0;
+                        e_tot_mev += 0.5 * static_cast<double>(B) * rho_i * g_med
+                                   * (1912.0 * (1.0 - v_st2) - 4911.0 * f_scr * m_rat2);
+                    }
+                    obs.central_rho_n0     += (static_cast<double>(B) * g_cent) / 0.16;
+                    obs.central_eps_gev    += (e_tot_mev * 1e-3) * g_cent;
+                    obs.central_eps_ex_mev += (e_tot_mev - 938.918 * static_cast<double>(B)) * g_cent;
+                }
+            }
         }
     }
 
@@ -298,6 +330,9 @@ BatchObservables CpuBatchEngine::compute_observables(const HostBatchState& state
     obs.mean_helium4       *= invB;
     obs.mean_excited_clust *= invB;
     obs.mean_leak_rate     *= invB;
+    obs.central_rho_n0     *= invB;
+    obs.central_eps_gev    *= invB;
+    obs.central_eps_ex_mev *= invB;
     if (n_baryons_for_width > 0) {
         obs.mean_sigma_trans /= static_cast<double>(n_baryons_for_width);
         obs.mean_sigma_long  /= static_cast<double>(n_baryons_for_width);
