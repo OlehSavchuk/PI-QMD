@@ -58,14 +58,15 @@ void test_free_aspect_ratio_preservation() {
               << ", 1/gamma=" << 1.0 / gamma << ")\n";
 }
 
-// 2. Verify Pauli kinetic + Fock exchange repulsion for identical spin-aligned protons
+// 2. Verify canonical Pauli kinetic core repulsion & zero force for constant potential in normalized Fock
 void test_antisymmetrization_pauli_fock() {
-    auto run_pair = [](Species s2, Vec3 sp1, Vec3 sp2, bool antisym) {
+    auto run_pair = [](Species s2, Vec3 sp1, Vec3 sp2, bool rmf_on) {
         ModelParams p;
         p.dt_fm = 0.05;
         p.sigma0_fm = 1.0;
+        p.enable_rmf = rmf_on;
         p.enable_coulomb = false;
-        p.enable_antisym = antisym;
+        p.enable_antisym = true;
         p.enable_elastic_nn = false;
         p.enable_inelastic = false;
         p.enable_deuteron = false;
@@ -75,8 +76,8 @@ void test_antisymmetrization_pauli_fock() {
         st.num_slots[0] = 2;
         st.species[0] = Species::Proton;
         st.species[1] = s2;
-        const double P0 = 220.0 / HBARC_MEV_FM;
-        const double b = 1.15;
+        const double P0 = 95.0 / HBARC_MEV_FM;
+        const double b = 0.65;
         st.X[0] = {+0.5 * b, 0.0, -3.0};
         st.X[1] = {-0.5 * b, 0.0, +3.0};
         st.P[0] = {0.0, 0.0, +P0};
@@ -92,11 +93,28 @@ void test_antisymmetrization_pauli_fock() {
         return std::atan2(st.P[0].x, st.P[0].z) * (180.0 / PI);
     };
 
-    const double th_pn = run_pair(Species::Neutron, {0, 1, 0}, {0, 1, 0}, true);
-    const double th_pp = run_pair(Species::Proton,  {0, 1, 0}, {0, 1, 0}, true);
-    PIQMD_ASSERT(th_pp > th_pn + 3.0, "Identical p+p must deflect more repulsively than p+n");
-    std::cout << "[PASS] test_antisymmetrization_pauli_fock (theta_pn=" << th_pn
-              << " deg, theta_pp=" << th_pp << " deg)\n";
+    const double th_pn = run_pair(Species::Neutron, {0, 1, 0}, {0, 1, 0}, false);
+    const double th_pp = run_pair(Species::Proton,  {0, 1, 0}, {0, 1, 0}, false);
+    PIQMD_ASSERT(std::fabs(th_pn) < 1e-12 && th_pp > 3.0, "Canonical Pauli core repulsion missing");
+
+    // Verify constant-potential identity (mu_M -> 0 => Delta V_M == 0, zero spurious exchange force!)
+    ModelParams pc;
+    pc.enable_rmf = true; pc.enable_coulomb = false; pc.enable_antisym = true; pc.enable_hs_nlo = false;
+    pc.mu_sigma_fm2 = 1e-11; pc.mu_omega_fm2 = 1e-11;
+    ParticleTileItem a{}, b{};
+    a.s = b.s = Species::Proton;
+    a.X = {+0.4, 0.0, 0.0}; b.X = {-0.4, 0.0, 0.0};
+    a.P = {0.0, 0.0, 0.0};  b.P = {0.0, 0.0, 0.0};
+    a.Sigma = b.Sigma = SymMat3::identity(0.7225);
+    a.spin = b.spin = {0, 0, 1};
+    a.m_eff = b.m_eff = bare_mass_fm_inv(Species::Proton);
+    a.E_kin = b.E_kin = a.m_eff;
+    Vec3 dv1{}, F1{}, Om1{}, dv2{}, F2{}, Om2{}; SymMat3 K1{}, K2{}; double lk1=0, lk2=0;
+    accumulate_rhs_pair(a, b, pc, dv1, F1, K1, Om1, lk1);
+    pc.V_sigma_mev = 0.0; pc.V_omega_mev = 0.0;
+    accumulate_rhs_pair(a, b, pc, dv2, F2, K2, Om2, lk2);
+    PIQMD_ASSERT((F1 - F2).norm() < 1e-8, "Constant potential generated spurious Fock force");
+    std::cout << "[PASS] test_antisymmetrization_pauli_fock (theta_pp=" << th_pp << " deg, const-V diff=" << (F1 - F2).norm() << ")\n";
 }
 
 // 3. Verify spin norm conservation and coherent sigma+omega_0 spin-orbit splitting
@@ -136,20 +154,23 @@ void test_spin_norm_and_spin_orbit_splitting() {
               << " deg, down=" << th_dn << " deg)\n";
 }
 
-// 4. Verify 2->1 deuteron spin-triplet selection rule & vacuum freeze-out
+// 4. Verify 2->1 deuteron spin-triplet selection rule, KMS balance & O(rho_B) vacuum freeze-out
 void test_deuteron_2to1_selection_rules() {
     const Vec3 r{0.8, 0.0, 0.0}, q{0.15, 0.0, 0.0};
     const double mN = bare_mass_fm_inv(Species::Proton);
 
-    const double p_vac     = deuteron_2to1_prob(r, q, {0, 0, 1}, {0, 0, 1}, mN, 0.85, 0.20);
-    const double p_aligned = deuteron_2to1_prob(r, q, {0, 0, 1}, {0, 0, 1}, mN, 0.85, 18.0);
-    const double p_unpol   = deuteron_2to1_prob(r, q, {0, 0, 0}, {0, 0, 0}, mN, 0.85, 18.0);
-    const double p_opp     = deuteron_2to1_prob(r, q, {0, 0, 1}, {0, 0,-1}, mN, 0.85, 18.0);
+    const double p_vac     = deuteron_2to1_prob(r, q, {0, 0, 1}, {0, 0, 1}, mN, 0.85, 0.0, 18.0, 60.0, +1.0);
+    const double p_aligned = deuteron_2to1_prob(r, q, {0, 0, 1}, {0, 0, 1}, mN, 0.85, 0.25, 18.0, 60.0, +1.0);
+    const double p_rev     = deuteron_2to1_prob(r, q, {0, 0, 1}, {0, 0, 1}, mN, 0.85, 0.25, 18.0, 60.0, -1.0);
+    const double p_unpol   = deuteron_2to1_prob(r, q, {0, 0, 0}, {0, 0, 0}, mN, 0.85, 0.25, 18.0, 60.0, +1.0);
+    const double p_opp     = deuteron_2to1_prob(r, q, {0, 0, 1}, {0, 0,-1}, mN, 0.85, 0.25, 18.0, 60.0, +1.0);
+    const double dE_mev    = ((q.norm2() / mN) * HBARC_MEV_FM) + 2.22457;
 
-    PIQMD_ASSERT(p_vac < 1e-20, "Vacuum selection rule violated at small sigma_E");
+    PIQMD_ASSERT(p_vac == 0.0, "Vacuum selection rule violated at gamma_cat = 0");
+    PIQMD_ASSERT(std::fabs((p_aligned / p_rev) - std::exp(dE_mev / 60.0)) < 1e-11, "KMS ratio violated");
     PIQMD_ASSERT(std::fabs(p_unpol / p_aligned - 0.75) < 1e-12, "Unpolarized 3/4 spin weight wrong");
     PIQMD_ASSERT(std::fabs(p_opp / p_aligned - 0.50) < 1e-12, "Opposite-spin 1/2 weight wrong");
-    std::cout << "[PASS] test_deuteron_2to1_selection_rules\n";
+    std::cout << "[PASS] test_deuteron_2to1_selection_rules (KMS ratio=" << p_aligned / p_rev << ")\n";
 }
 
 // 5. Verify exact baryon number B and electric charge Q conservation in batched heavy-ion runs
@@ -192,12 +213,12 @@ void test_light_clusters_and_excited_states() {
     const double W_par   = 0.0;       // Stretched |+1>|up> -> J=3/2 Pauli-blocked in 1s triton!
     const double W_anti  = 2.0 / 3.0; // |+1>|down> Clebsch-Gordan |<1,1; 1/2,-1/2 | 1/2,1/2>|^2 = 2/3
 
-    const double p_vac   = cluster_jacobi_2to1_prob(r, P_d, P_n, md, mn, W_unpol, 0.105, 6.257, 0.0, 0.85, 0.30);
-    const double p_unpol = cluster_jacobi_2to1_prob(r, P_d, P_n, md, mn, W_unpol, 0.105, 6.257, 0.0, 0.85, 20.0);
-    const double p_par   = cluster_jacobi_2to1_prob(r, P_d, P_n, md, mn, W_par,   0.105, 6.257, 0.0, 0.85, 20.0);
-    const double p_anti  = cluster_jacobi_2to1_prob(r, P_d, P_n, md, mn, W_anti,  0.105, 6.257, 0.0, 0.85, 20.0);
+    const double p_vac   = cluster_jacobi_2to1_prob(r, P_d, P_n, md, mn, W_unpol, 0.105, 6.257, 0.0, 0.85, 0.0,  20.0, 60.0);
+    const double p_unpol = cluster_jacobi_2to1_prob(r, P_d, P_n, md, mn, W_unpol, 0.105, 6.257, 0.0, 0.85, 0.25, 20.0, 60.0);
+    const double p_par   = cluster_jacobi_2to1_prob(r, P_d, P_n, md, mn, W_par,   0.105, 6.257, 0.0, 0.85, 0.25, 20.0, 60.0);
+    const double p_anti  = cluster_jacobi_2to1_prob(r, P_d, P_n, md, mn, W_anti,  0.105, 6.257, 0.0, 0.85, 0.25, 20.0, 60.0);
 
-    PIQMD_ASSERT(p_vac < 1e-20, "Triton vacuum selection rule violated");
+    PIQMD_ASSERT(p_vac == 0.0, "Triton vacuum selection rule violated");
     PIQMD_ASSERT(p_par == 0.0, "Triton stretched J=3/2 spin must vanish");
     PIQMD_ASSERT(std::fabs(p_anti / p_unpol - 2.0) < 1e-12, "Triton doublet spin ratio wrong");
     std::cout << "[PASS] test_light_clusters_and_excited_states\n";

@@ -101,6 +101,37 @@ struct SymMat3 {
     }
 };
 
+// General 3x3 real matrix (used for mixed position-momentum Hessian C_ij = d^2 H / dx_i dP_j)
+struct Mat3 {
+    double m[3][3] = {{0.0, 0.0, 0.0}, {0.0, 0.0, 0.0}, {0.0, 0.0, 0.0}};
+
+    PIQMD_HD void add_outer(const Vec3& u, const Vec3& v, double scale = 1.0) {
+        const double ux = u.x * scale, uy = u.y * scale, uz = u.z * scale;
+        m[0][0] += ux * v.x; m[0][1] += ux * v.y; m[0][2] += ux * v.z;
+        m[1][0] += uy * v.x; m[1][1] += uy * v.y; m[1][2] += uy * v.z;
+        m[2][0] += uz * v.x; m[2][1] += uz * v.y; m[2][2] += uz * v.z;
+    }
+
+    // Returns symmetric matrix C * A + A * C^T for symmetric A
+    PIQMD_HD SymMat3 sym_prod_sum(const SymMat3& A) const {
+        const double a[3][3] = {
+            {A.xx, A.xy, A.xz},
+            {A.xy, A.yy, A.yz},
+            {A.xz, A.yz, A.zz}
+        };
+        double p[3][3] = {{0.0}};
+        for (int i = 0; i < 3; ++i) {
+            for (int j = 0; j < 3; ++j) {
+                p[i][j] = m[i][0] * a[0][j] + m[i][1] * a[1][j] + m[i][2] * a[2][j];
+            }
+        }
+        return {
+            2.0 * p[0][0], 2.0 * p[1][1], 2.0 * p[2][2],
+            p[0][1] + p[1][0], p[0][2] + p[2][0], p[1][2] + p[2][1]
+        };
+    }
+};
+
 // Symmetrized triple product S = A * M * B + B * M * A for symmetric A, M, B
 PIQMD_HD SymMat3 sym_triple_sum(const SymMat3& A, const SymMat3& M, const SymMat3& B) {
     auto get = [](const SymMat3& S, int r, int c) -> double {
@@ -135,20 +166,39 @@ PIQMD_HD SymMat3 sym_sandwich(const SymMat3& A, const SymMat3& M) {
     return sym_triple_sum(A, M, A) * 0.5;
 }
 
-// Clamp symmetric 3x3 width matrix Ar to remain strictly positive-definite [a_min, a_max]
+// Clamp symmetric 3x3 width matrix Ar via Sylvester's criterion so Ar and Sigma = 1/4 Ar^{-1} are strictly SPD!
 PIQMD_HD void enforce_spd_width(SymMat3& Ar, double a_min = 0.02, double a_max = 4.0) {
-    if (!(Ar.xx > a_min)) Ar.xx = a_min;
-    if (!(Ar.yy > a_min)) Ar.yy = a_min;
-    if (!(Ar.zz > a_min)) Ar.zz = a_min;
-    if (Ar.xx > a_max) Ar.xx = a_max;
-    if (Ar.yy > a_max) Ar.yy = a_max;
-    if (Ar.zz > a_max) Ar.zz = a_max;
-    if (!(Ar.det() > a_min * a_min * a_min * 0.25)) {
-        Ar.xy *= 0.5; Ar.xz *= 0.5; Ar.yz *= 0.5;
-        if (!(Ar.det() > a_min * a_min * a_min * 0.25)) {
+    if (!(Ar.xx >= a_min)) Ar.xx = a_min;
+    if (!(Ar.yy >= a_min)) Ar.yy = a_min;
+    if (!(Ar.zz >= a_min)) Ar.zz = a_min;
+    if (!(Ar.xx <= a_max)) Ar.xx = a_max;
+    if (!(Ar.yy <= a_max)) Ar.yy = a_max;
+    if (!(Ar.zz <= a_max)) Ar.zz = a_max;
+    if (!(std::isfinite(Ar.xy))) Ar.xy = 0.0;
+    if (!(std::isfinite(Ar.xz))) Ar.xz = 0.0;
+    if (!(std::isfinite(Ar.yz))) Ar.yz = 0.0;
+    const double m_xy = 0.82 * std::sqrt(Ar.xx * Ar.yy);
+    const double m_xz = 0.82 * std::sqrt(Ar.xx * Ar.zz);
+    const double m_yz = 0.82 * std::sqrt(Ar.yy * Ar.zz);
+    if (std::fabs(Ar.xy) > m_xy) Ar.xy = (Ar.xy > 0.0 ? m_xy : -m_xy);
+    if (std::fabs(Ar.xz) > m_xz) Ar.xz = (Ar.xz > 0.0 ? m_xz : -m_xz);
+    if (std::fabs(Ar.yz) > m_yz) Ar.yz = (Ar.yz > 0.0 ? m_yz : -m_yz);
+    if (!(Ar.det() > a_min * a_min * a_min * 0.20)) {
+        Ar.xy *= 0.4; Ar.xz *= 0.4; Ar.yz *= 0.4;
+        if (!(Ar.det() > a_min * a_min * a_min * 0.20)) {
             Ar.xy = 0.0; Ar.xz = 0.0; Ar.yz = 0.0;
         }
     }
+}
+
+PIQMD_HD void clamp_phase_chirp(SymMat3& Ai, double c_max = 6.0) {
+    auto cl = [c_max](double& v) {
+        if (!(std::isfinite(v))) v = 0.0;
+        else if (v >  c_max) v =  c_max;
+        else if (v < -c_max) v = -c_max;
+    };
+    cl(Ai.xx); cl(Ai.yy); cl(Ai.zz);
+    cl(Ai.xy); cl(Ai.xz); cl(Ai.yz);
 }
 
 } // namespace piqmd

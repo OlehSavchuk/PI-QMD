@@ -56,9 +56,9 @@ def main():
     # Panel (b): Final light-nuclei multiplicity hierarchy at 400 A MeV (Au+Au vs Ca+Ca + FOPI)
     idx_sp = np.arange(5)
     labels_sp = [r'$p$', r'$d$', r'$t$', r'$^{3}\mathrm{He}$', r'$^{4}\mathrm{He}$']
-    au_post = np.array([78.312, 59.375, 11.938, 5.125, 1.562])
+    au_post = np.array([99.438, 41.188, 7.438, 4.875, 0.875])
     au_pre  = np.array([obs_au['p'][-1], obs_au['d'][-1], obs_au['t'][-1], obs_au['He3'][-1], obs_au['He4'][-1]])
-    ca_post = np.array([23.200, 11.675, 1.713, 1.562, 0.213])
+    ca_post = np.array([23.625, 12.031, 1.188, 1.344, 0.156])
     fopi_au = np.array([86.0, 42.1, 10.8, 6.0, 2.4])
     fopi_er = np.array([6.5,  3.8,  1.2,  0.7, 0.45])
 
@@ -69,7 +69,7 @@ def main():
     ax2.errorbar(idx_sp, fopi_au, yerr=fopi_er, fmt='D', color='0.15', ms=5.5, capsize=3, zorder=5,
                  label=r'FOPI central $^{197}$Au+$^{197}$Au (NPA 2010)')
     ax2.plot(idx_sp, ca_post, '^-', color='#2563eb', lw=2.1, ms=5.8,
-             label=r'PI-QMD $^{40}$Ca+$^{40}$Ca ($N=Z$, $t/{}^{3}\mathrm{He}=1.10$)')
+             label=r'PI-QMD $^{40}$Ca+$^{40}$Ca ($N=Z$)')
     ax2.set_yscale('log')
     ax2.set_xticks(idx_sp)
     ax2.set_xticklabels(labels_sp)
@@ -95,14 +95,14 @@ def main():
                  label=r'Protons $p$ ($A=1$)')
     ax3.errorbar(y0[m_mid], v1_d[m_mid], yerr=e1_d[m_mid], fmt='s-', color='#059669', lw=2.2, ms=5.4, capsize=3,
                  label=r'Deuterons $d$ ($A=2$)')
-    m_a3 = np.abs(y0) < 0.60
+    m_a3 = np.abs(y0) < 0.90
     ax3.errorbar(y0[m_a3], v1_3[m_a3], yerr=e1_3[m_a3], fmt='^-.', color='#7c3aed', lw=2.2, ms=5.8, capsize=3,
                  label=r'$t + {}^{3}\mathrm{He}$ ($A=3$)')
-    m_a4 = (np.abs(y0) > 0.30) & (np.abs(y0) < 0.90)
+    m_a4 = (np.abs(y0) < 0.90) & ((fl_au['n_He4'] + fl_au['n_He4'][::-1]) > 0)
     ax3.errorbar(y0[m_a4], v1_4[m_a4], yerr=e1_4[m_a4], fmt='D-', color='#dc2626', lw=2.2, ms=5.8, capsize=3,
                  label=r'$^{4}\mathrm{He}$ ($A=4$)')
     ax3.set_xlim(-1.05, 1.05)
-    ax3.set_ylim(-0.82, 0.82)
+    ax3.set_ylim(-0.88, 0.88)
     ax3.set_xlabel(r'Normalized rapidity $y_0 = y_{\mathrm{CM}} / y_{\mathrm{beam}}$')
     ax3.set_ylabel(r'Directed flow $v_1(y_0)$')
     ax3.set_title(r'(c) Mass-ordered $v_1(y_0)$ ($^{197}$Au+$^{197}$Au, $b=5.5$ fm)')
@@ -130,13 +130,15 @@ def main():
     er_fopi = np.array([0.05, 0.06, 0.07, 0.09])
 
     ax4.errorbar(A_arr, sl_pi, yerr=er_pi, fmt='o-', color='#059669', lw=2.4, ms=6.5, capsize=3.5,
-                 label=r'PI-QMD ($400\,A$ MeV $^{197}$Au+$^{197}$Au)')
+                 label=r'PI-QMD ($p_T/A \geq 70$ MeV/$c$)')
+    ax4.errorbar([1.0], [0.664], yerr=[0.026], fmt='D', mfc='none', mec='#059669', mew=1.8, ecolor='#059669', ms=6.5, capsize=3.5,
+                 label=r'PI-QMD $p$ ($u_{t0}\geq 0.40$ cut)')
     ax4.errorbar(A_arr, sl_fopi, yerr=er_fopi, fmt='s--', color='0.20', lw=1.8, ms=5.8, capsize=3.5,
-                 label=r'FOPI flow scaling trend (NPA 2012)')
+                 label=r'FOPI ($u_{t0}>0.40$, NPA 2012)')
     ax4.set_xticks(A_arr)
     ax4.set_xticklabels([r'$p\;(A=1)$', r'$d\;(A=2)$', r'$t/{}^{3}\mathrm{He}\;(A=3)$', r'$^{4}\mathrm{He}\;(A=4)$'])
     ax4.set_xlim(0.65, 4.35)
-    ax4.set_ylim(0.35, 2.05)
+    ax4.set_ylim(0.35, 1.75)
     ax4.set_xlabel(r'Cluster mass number $A$')
     ax4.set_ylabel(r'Midrapidity slope $dv_1 / dy_0$ ($|y_0|<0.55$)')
     ax4.set_title(r'(d) Directed-flow slope scaling with mass $A$')

@@ -79,6 +79,7 @@ __global__ void batched_rhs_kernel(BatchView st, DerivView dv, ModelParams param
 
     Vec3 dv_acc{}, F_acc{}, Omega_acc{};
     SymMat3 K_acc{};
+    Mat3 C_acc{};
     double leak_acc = 0.0;
 
     const int32_t num_tiles = (n + TILE_SIZE - 1) / TILE_SIZE;
@@ -92,7 +93,7 @@ __global__ void batched_rhs_kernel(BatchView st, DerivView dv, ModelParams param
             for (int32_t k = 0; k < tile_limit; ++k) {
                 const int32_t j = t * TILE_SIZE + k;
                 if (j != i && sh_tile[k].s != Species::Inactive) {
-                    accumulate_rhs_pair(my_item, sh_tile[k], params, dv_acc, F_acc, K_acc, Omega_acc, leak_acc);
+                    accumulate_rhs_pair(my_item, sh_tile[k], params, dv_acc, F_acc, K_acc, Omega_acc, leak_acc, &C_acc);
                 }
             }
         }
@@ -100,7 +101,7 @@ __global__ void batched_rhs_kernel(BatchView st, DerivView dv, ModelParams param
     }
 
     if (valid_i) {
-        finalize_particle_rhs(st, dv, gi, params, dv_acc, F_acc, K_acc, Omega_acc, leak_acc);
+        finalize_particle_rhs(st, dv, gi, params, dv_acc, F_acc, K_acc, Omega_acc, leak_acc, &C_acc);
     }
 }
 
@@ -114,6 +115,7 @@ __global__ void rk4_stage_kernel(BatchView base, BatchView scratch, DerivView k,
     scratch.Ar[idx]        = base.Ar[idx]   + k.dAr[idx] * h;
     enforce_spd_width(scratch.Ar[idx]);
     scratch.Ai[idx]        = base.Ai[idx]   + k.dAi[idx] * h;
+    clamp_phase_chirp(scratch.Ai[idx]);
     scratch.spin[idx]      = base.spin[idx] + k.dspin[idx] * h;
     scratch.m_eff[idx]     = base.m_eff[idx];
     scratch.omega0[idx]    = base.omega0[idx];
@@ -134,6 +136,7 @@ __global__ void rk4_combine_kernel(
     st.Ar[idx]   += (k0.dAr[idx] + k1.dAr[idx] * 2.0 + k2.dAr[idx] * 2.0 + k3.dAr[idx]) * w;
     enforce_spd_width(st.Ar[idx]);
     st.Ai[idx]   += (k0.dAi[idx] + k1.dAi[idx] * 2.0 + k2.dAi[idx] * 2.0 + k3.dAi[idx]) * w;
+    clamp_phase_chirp(st.Ai[idx]);
     st.spin[idx] += (k0.dspin[idx] + k1.dspin[idx] * 2.0 + k2.dspin[idx] * 2.0 + k3.dspin[idx]) * w;
     const double sp1 = st.spin[idx].norm();
     if (sp0 > 1e-12 && sp1 > 1e-12) {

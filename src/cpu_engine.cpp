@@ -84,12 +84,13 @@ void CpuBatchEngine::evaluate_rhs(BatchView st, DerivView dv, const ModelParams&
             }
             Vec3 dv_acc{}, F_acc{}, Omega_acc{};
             SymMat3 K_acc{};
+            Mat3 C_acc{};
             double leak_acc = 0.0;
             for (int32_t j = 0; j < n; ++j) {
                 if (i == j || items[j].s == Species::Inactive) continue;
-                accumulate_rhs_pair(items[i], items[j], params, dv_acc, F_acc, K_acc, Omega_acc, leak_acc);
+                accumulate_rhs_pair(items[i], items[j], params, dv_acc, F_acc, K_acc, Omega_acc, leak_acc, &C_acc);
             }
-            finalize_particle_rhs(st, dv, gi, params, dv_acc, F_acc, K_acc, Omega_acc, leak_acc);
+            finalize_particle_rhs(st, dv, gi, params, dv_acc, F_acc, K_acc, Omega_acc, leak_acc, &C_acc);
         }
     });
 }
@@ -123,6 +124,7 @@ void CpuBatchEngine::step_rk4(HostBatchState& state, const ModelParams& params) 
                     scratch_.Ar[g]   = state.Ar[g]   + kAr_[s][g] * h;
                     enforce_spd_width(scratch_.Ar[g]);
                     scratch_.Ai[g]   = state.Ai[g]   + kAi_[s][g] * h;
+                    clamp_phase_chirp(scratch_.Ai[g]);
                     scratch_.spin[g] = state.spin[g] + kspin_[s][g] * h;
                 }
             });
@@ -142,6 +144,7 @@ void CpuBatchEngine::step_rk4(HostBatchState& state, const ModelParams& params) 
             state.Ar[g]   += (kAr_[0][g] + kAr_[1][g] * 2.0 + kAr_[2][g] * 2.0 + kAr_[3][g]) * (dt / 6.0);
             enforce_spd_width(state.Ar[g]);
             state.Ai[g]   += (kAi_[0][g] + kAi_[1][g] * 2.0 + kAi_[2][g] * 2.0 + kAi_[3][g]) * (dt / 6.0);
+            clamp_phase_chirp(state.Ai[g]);
             state.spin[g] += (kspin_[0][g] + kspin_[1][g] * 2.0 + kspin_[2][g] * 2.0 + kspin_[3][g]) * (dt / 6.0);
             const double sp1 = state.spin[g].norm();
             if (sp0 > 1e-12 && sp1 > 1e-12) {

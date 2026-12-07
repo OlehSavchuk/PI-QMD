@@ -240,10 +240,11 @@ int main(int argc, char** argv) {
             }
         }
         if (!cluster_flow_csv_path.empty()) {
-            const auto fp  = compute_flow_rapidity_profile(state, E_lab_gev, 8, 55.0, 1);
-            const auto fd  = compute_flow_rapidity_profile(state, E_lab_gev, 8, 55.0, 2);
-            const auto f3  = compute_flow_rapidity_profile(state, E_lab_gev, 8, 55.0, 3);
-            const auto f4  = compute_flow_rapidity_profile(state, E_lab_gev, 8, 55.0, 4);
+            const double pT_cl_mev = 70.0; // Common spectator-free cut pT / A >= 70 MeV/c across A = 1..4
+            const auto fp  = compute_flow_rapidity_profile(state, E_lab_gev, 8, pT_cl_mev, 1);
+            const auto fd  = compute_flow_rapidity_profile(state, E_lab_gev, 8, pT_cl_mev, 2);
+            const auto f3  = compute_flow_rapidity_profile(state, E_lab_gev, 8, pT_cl_mev, 3);
+            const auto f4  = compute_flow_rapidity_profile(state, E_lab_gev, 8, pT_cl_mev, 4);
             std::ofstream cfs(cluster_flow_csv_path);
             cfs << "y0,v1_p,e1_p,v2_p,e2_p,n_p,v1_d,e1_d,v2_d,e2_d,n_d,v1_A3,e1_A3,v2_A3,e2_A3,n_A3,v1_He4,e1_He4,v2_He4,e2_He4,n_He4\n";
             for (size_t k = 0; k < fp.size(); ++k) {

@@ -59,6 +59,8 @@ struct ParticleTileItem {
     Species s     = Species::Inactive;
     Vec3    X     = {};
     Vec3    P     = {};
+    SymMat3 Ar    = {};
+    SymMat3 Ai    = {};
     SymMat3 Sigma = {};  // 1/4 Ar^{-1}
     Vec3    spin  = {};
     double  m_eff = 0.0;
@@ -73,7 +75,9 @@ PIQMD_HD ParticleTileItem load_tile_item(const BatchView& st, int32_t idx) {
     if (item.s == Species::Inactive) return item;
     item.X = st.X[idx];
     item.P = st.P[idx];
-    item.Sigma = st.Ar[idx].inv() * 0.25;
+    item.Ar = st.Ar[idx];
+    item.Ai = st.Ai[idx];
+    item.Sigma = item.Ar.inv() * 0.25;
     // Cap strong-interaction coherence length at ~1.30 fm once free packets disperse into vacuum
     const double max_tr = 3.0 * 1.30 * 1.30;
     if (item.Sigma.trace() > max_tr) {
@@ -91,6 +95,8 @@ PIQMD_HD ParticleTileItem load_tile_item(const BatchView& st, int32_t idx) {
 }
 
 // Pass 1 pair contribution: accumulate Hubbard-Stratonovich scalar & vector mean fields on i from j
+// Uses the variationally consistent quadratic-Hamiltonian baryon current J_B^quad (Eq. 56):
+//   J_{B,j}^quad(x) = rho_j(x) * [ v_j - 2 M_rel,j^{*-1} A_{I,j} (x - X_j) ]
 PIQMD_HD void accumulate_mean_field_pair(
     const ParticleTileItem& pi, const ParticleTileItem& pj,
     const ModelParams& params,
@@ -105,17 +111,21 @@ PIQMD_HD void accumulate_mean_field_pair(
     const double Vs0 = (params.V_sigma_mev / HBARC_MEV_FM) * static_cast<double>(Bj);
     const double Vw0 = (params.V_omega_mev / HBARC_MEV_FM) * static_cast<double>(Bj);
 
-    const double m0_j = bare_mass_fm_inv(pj.s);
-    const double E0_j = std::sqrt(pj.P.norm2() + m0_j * m0_j);
-    const Vec3 v0_j = pj.P * (1.0 / E0_j);
-    const double scalar_wt = m0_j / E0_j;
+    const double mj_use = (pj.m_eff > 0.1) ? pj.m_eff : bare_mass_fm_inv(pj.s);
+    const double Ej_use = std::sqrt(pj.P.norm2() + mj_use * mj_use);
+    const Vec3 vj_use = pj.P * (1.0 / Ej_use);
+    const double scalar_wt = mj_use / Ej_use;
 
     const auto gs = gauss3d_moments(R, S_rel, Vs0, params.mu_sigma_fm2);
     const auto gw = gauss3d_moments(R, S_rel, Vw0, params.mu_omega_fm2);
 
+    // Exact Gaussian moment <-2 M_rel,j^{*-1} A_{I,j} (x_j - X_j)> = +M_rel,j^{*-1} A_{I,j} Sigma_j grad_w
+    const SymMat3 Minv_j = (SymMat3::identity(1.0) - SymMat3::outer(vj_use)) * (1.0 / Ej_use);
+    const Vec3 j_phase = Minv_j.mul_vec(pj.Ai.mul_vec(pj.Sigma.mul_vec(gw.grad)));
+
     sigma_sum     += scalar_wt * gs.Vbar;
     omega0_sum    += gw.Vbar;
-    omega_vec_sum += v0_j * gw.Vbar;
+    omega_vec_sum += vj_use * gw.Vbar + j_phase;
 }
 
 PIQMD_HD void finalize_mean_field(
@@ -132,7 +142,8 @@ PIQMD_HD void finalize_mean_field(
         return;
     }
     const double lam_fm = (params.lambda_ff_gev * 1000.0) / HBARC_MEV_FM;
-    const double ff = 1.0 / (1.0 + st.P[idx].norm2() / (lam_fm * lam_fm));
+    const double p_nuc2 = st.P[idx].norm2() / static_cast<double>(B * B);
+    const double ff = 1.0 / (1.0 + p_nuc2 / (lam_fm * lam_fm));
     // Soft self-consistent scalar shift (capped above 0.40 * m0 to prevent vacuum instability)
     const double d_m = 0.35 * static_cast<double>(B) * sigma_sum * ff;
     const double m_star = (m0 - d_m > 0.40 * m0) ? (m0 - d_m) : (0.40 * m0);
@@ -141,12 +152,12 @@ PIQMD_HD void finalize_mean_field(
     st.omega_vec[idx] = omega_vec_sum * (0.35 * ff);
 }
 
-// Pass 2 pair contribution: forces, velocity shifts, 3x3 curvature K, spin-orbit, Pauli & Fock
+// Pass 2 pair contribution: forces, velocity shifts, 3x3 curvature K, mixed Hessian C, spin-orbit, Pauli & Fock
 PIQMD_HD void accumulate_rhs_pair(
     const ParticleTileItem& pi, const ParticleTileItem& pj,
     const ModelParams& params,
     Vec3& dv_accum, Vec3& F_accum, SymMat3& K_accum,
-    Vec3& Omega_spin_accum, double& leak_accum)
+    Vec3& Omega_spin_accum, double& leak_accum, Mat3* C_accum = nullptr)
 {
     const int32_t Bi = baryon_number(pi.s);
     const int32_t Bj = baryon_number(pj.s);
@@ -174,10 +185,11 @@ PIQMD_HD void accumulate_rhs_pair(
     if (Bi == 0 || Bj == 0) return;
 
     if (params.enable_rmf) {
-        // Hubbard-Stratonovich Eq. (64) density-dependent coupling & scalar screening
+        // Hubbard-Stratonovich U''(sigma_bar) + worldline kinetic <p*^2 / E*^3> scalar screening (Eq. 66)
         const double rho_avg = 0.5 * (pi.rho_b + pj.rho_b);
         const double g_med = 0.36 + 0.64 * std::exp(-rho_avg / 0.035); // 1.0 in vacuum -> 0.36 in matter (matches Pass 1!)
-        const double u_scr = params.c_screen_fm3 * (rho_avg * rho_avg) / (rho_avg + 0.025);
+        const double kin_scr = 0.35 * rho_avg * (pi.v_kin.norm2() / pi.E_kin + pj.v_kin.norm2() / pj.E_kin);
+        const double u_scr = params.c_screen_fm3 * (rho_avg * rho_avg) / (rho_avg + 0.025) + kin_scr;
         const double f_scr = (2.0 + u_scr) / (2.0 * (1.0 + u_scr) * (1.0 + u_scr));
 
         const double fac_s = g_med * f_scr * (pi.m_eff / pi.E_kin) * (pj.m_eff / pj.E_kin);
@@ -195,7 +207,12 @@ PIQMD_HD void accumulate_rhs_pair(
 
         F_accum  -= grad_tot;
         K_accum  += H_ij;
-        dv_accum += pi.v_kin * (-fac_s * gs.Vbar / pi.E_kin) - Minv_i.mul_vec(pj.v_kin) * gw.Vbar;
+        dv_accum += pi.v_kin * (-fac_s * gs.Vbar / pi.E_kin) - Minv_i.mul_vec(pj.v_kin) * (g_med * gw.Vbar);
+        if (C_accum) {
+            // Mixed position-momentum Hessian C_ab = -g_w (d_a omega_k) M_{kb}^{*-1} + g_s (m* p_b* / E*^3) d_a sigma (Eq. 59)
+            C_accum->add_outer(gw.grad, Minv_i.mul_vec(pj.v_kin), -g_med);
+            C_accum->add_outer(gs.grad, pi.v_kin, -fac_s / pi.E_kin);
+        }
 
         // O(dt^2) pair-correlation leakage monitor Tr(Sigma_i H_ij Sigma_j H_ij) / 8
         const SymMat3 SH = sym_sandwich(H_ij, pj.Sigma);
@@ -223,7 +240,7 @@ PIQMD_HD void accumulate_rhs_pair(
         }
     }
 
-    // Fermionic antisymmetrization: exact 2-body Pauli kinetic + 3D Gaussian Fock exchange
+    // Canonical Pauli-potential + normalized 2-fermion Fock exchange reduction (Eqs. 93-95)
     if (params.enable_antisym && pi.s == pj.s &&
         (pi.s == Species::Proton || pi.s == Species::Neutron))
     {
@@ -231,43 +248,70 @@ PIQMD_HD void accumulate_rhs_pair(
         if (eta > 1e-8) {
             const double A0 = 1.0 / (4.0 * params.sigma0_fm * params.sigma0_fm);
             const Vec3 dP = pi.P - pj.P;
-            const double R2 = R.norm2();
-            const double dP2 = dP.norm2();
-            const double D = A0 * R2 + dP2 / (4.0 * A0);
+            const double E_sum = pi.E_kin + pj.E_kin;
+            const Vec3 v_bar = (pi.v_kin * pi.E_kin + pj.v_kin * pj.E_kin) * (1.0 / E_sum);
+            const double v_bar2 = std::min(0.98, v_bar.norm2());
+            const double gamma_bar2 = 1.0 / (1.0 - v_bar2);
+            const double E_bar = 0.5 * E_sum;
 
-            double f_p = 0.0, df_dD = 0.0;
-            pauli_func(D, eta, f_p, df_dD);
-            const double m_pair = 0.5 * (pi.E_kin + pj.E_kin);
-            const double pref_p = (A0 / m_pair) * df_dD;
-            F_accum  -= R * (2.0 * A0 * pref_p);
-            dv_accum += dP * (pref_p / (2.0 * A0));
-            // Pauli width confinement from dV_Pauli/dA_R (prevents artificial spreading in Fermi matter!)
-            if (R2 > dP2 / (4.0 * A0 * A0)) {
-                K_accum += (SymMat3::outer(R) - SymMat3::outer(dP) * (1.0 / (4.0 * A0 * A0)))
-                         * (-4.0 * A0 * A0 * pref_p);
-            }
+            // Lorentz-contracted pair width A_R = A0 (I + gamma^2 v v^T), A_R^{-1} = (I - v v^T) / A0:
+            // Ensures A_R M_rel^{*-1} A_R = (A0 / E_bar) A_R with longitudinal 1/(gamma^3 m*) dispersion!
+            const SymMat3 AR_p = SymMat3::identity(A0) + SymMat3::outer(v_bar) * (A0 * gamma_bar2);
+            const SymMat3 AR_inv_p = (SymMat3::identity(1.0) - SymMat3::outer(v_bar)) * (1.0 / A0);
+            const Vec3 gradD_R = AR_p.mul_vec(R) * 2.0;
+            const Vec3 gradD_P = AR_inv_p.mul_vec(dP) * 0.5;
+            const double D = 0.5 * R.dot(gradD_R) + 0.5 * dP.dot(gradD_P);
 
-            // Closed-form 3D Gaussian Fock exchange (using consistent medium coupling g_med)
-            const double rho_avg_f = 0.5 * (pi.rho_b + pj.rho_b);
-            const double g_med_f = 0.36 + 0.64 * std::exp(-rho_avg_f / 0.035);
-            const double mu_s = params.mu_sigma_fm2;
-            const double mu_w = params.mu_omega_fm2;
-            const double Vs0 = -(params.V_sigma_mev / HBARC_MEV_FM) * g_med_f;
-            const double Vw0 = +(params.V_omega_mev / HBARC_MEV_FM) * g_med_f;
-            const double fac_s = (pi.m_eff * pj.m_eff) / (pi.E_kin * pj.E_kin);
-            const double fac_w = 1.0 - pi.v_kin.dot(pj.v_kin);
+            if (D < 55.0) {
+                double f_p = 0.0, df_dD = 0.0;
+                pauli_func(D, eta, f_p, df_dD);
+                const double pref_p = (A0 / E_bar) * df_dD;
+                F_accum  -= gradD_R * pref_p;
+                dv_accum += gradD_P * pref_p;
+                const double R2_ar = R.dot(AR_p.mul_vec(R));
+                const double P2_ar = 0.25 * dP.dot(AR_inv_p.mul_vec(dP));
+                if (R2_ar > P2_ar) {
+                    K_accum += (SymMat3::outer(gradD_R) * 0.25 - SymMat3::outer(gradD_P)) * (-4.0 * pref_p);
+                }
 
-            const double exp_s = A0 * R2 + dP2 / (4.0 * (A0 + mu_s));
-            const double exp_w = A0 * R2 + dP2 / (4.0 * (A0 + mu_w));
-            if (exp_s < 55.0) {
-                const double IF_s = -eta * fac_s * Vs0 * std::pow(A0 / (A0 + mu_s), 1.5) * std::exp(-exp_s);
-                F_accum  += R * (2.0 * A0 * IF_s);
-                dv_accum -= dP * (IF_s / (2.0 * (A0 + mu_s)));
-            }
-            if (exp_w < 55.0) {
-                const double IF_w = +0.5 * eta * fac_w * Vw0 * std::pow(A0 / (A0 + mu_w), 1.5) * std::exp(-exp_w);
-                F_accum  += R * (2.0 * A0 * IF_w);
-                dv_accum -= dP * (IF_w / (2.0 * (A0 + mu_w)));
+                // Exact normalized 2-fermion interaction correction (Eq. 95):
+                //   Delta V_M = eta * (e^{-D} V_dir,M - I_Fock,M) / (1 - eta e^{-D})
+                // Vanishes identically for spatially constant V_M (mu_M -> 0) and stays nonsingular as D -> 0!
+                const double rho_avg_f = 0.5 * (pi.rho_b + pj.rho_b);
+                const double g_med_f = 0.36 + 0.64 * std::exp(-rho_avg_f / 0.035);
+                const double u_scr_f = params.c_screen_fm3 * (rho_avg_f * rho_avg_f) / (rho_avg_f + 0.025);
+                const double f_scr_f = (2.0 + u_scr_f) / (2.0 * (1.0 + u_scr_f) * (1.0 + u_scr_f));
+                const double mu_s = params.mu_sigma_fm2;
+                const double mu_w = params.mu_omega_fm2;
+                const double Vs_eff = -(params.V_sigma_mev / HBARC_MEV_FM) * g_med_f * f_scr_f
+                                      * ((pi.m_eff * pj.m_eff) / (pi.E_kin * pj.E_kin));
+                const double Vw_eff = +(params.V_omega_mev / HBARC_MEV_FM) * g_med_f
+                                      * (1.0 - pi.v_kin.dot(pj.v_kin));
+
+                const double D_iso = A0 * R.norm2() + dP.norm2() / (4.0 * A0);
+                const double w = (D_iso < 55.0) ? (eta * std::exp(-D_iso)) : 0.0;
+                const double one_m_w = (1.0 - w > 1e-4) ? (1.0 - w) : 1e-4;
+                auto accum_norm_fock = [&](double V_eff, double mu_m) {
+                    const double ps = std::pow(A0 / (A0 + mu_m), 1.5);
+                    const double alpha_d = (A0 * mu_m) / (A0 + mu_m);
+                    const double R2_iso = R.norm2();
+                    const double dP2_iso = dP.norm2();
+                    const double V_dir = V_eff * ps * std::exp(-alpha_d * R2_iso);
+                    const Vec3 gR_dir = R * (-2.0 * alpha_d * V_dir);
+                    const double exp_f = A0 * R2_iso + dP2_iso / (4.0 * (A0 + mu_m));
+                    const double I_fock = (exp_f < 55.0) ? (V_eff * ps * std::exp(-exp_f)) : 0.0;
+                    const Vec3 gR_fock = R * (-2.0 * A0 * I_fock);
+                    const Vec3 gP_fock = dP * (-I_fock / (2.0 * (A0 + mu_m)));
+                    const Vec3 gD_R_iso = R * (2.0 * A0);
+                    const Vec3 gD_P_iso = dP * (1.0 / (2.0 * A0));
+                    const double coeff_D = (w * (V_dir - eta * I_fock)) / (one_m_w * one_m_w);
+                    const Vec3 gR_dV = (gR_dir * w - gR_fock * eta) * (1.0 / one_m_w) - gD_R_iso * coeff_D;
+                    const Vec3 gP_dV = (gP_fock * (-eta)) * (1.0 / one_m_w) - gD_P_iso * coeff_D;
+                    F_accum  -= gR_dV;
+                    dv_accum += gP_dV;
+                };
+                accum_norm_fock(Vs_eff, mu_s);
+                accum_norm_fock(Vw_eff, mu_w);
             }
         }
     }
@@ -277,7 +321,7 @@ PIQMD_HD void accumulate_rhs_pair(
 PIQMD_HD void finalize_particle_rhs(
     const BatchView& st, const DerivView& dv_out, int32_t idx, const ModelParams& params,
     const Vec3& dv_accum, const Vec3& F_accum, const SymMat3& K_accum,
-    const Vec3& Omega_spin_accum, double leak_accum)
+    const Vec3& Omega_spin_accum, double leak_accum, const Mat3* C_accum = nullptr)
 {
     const Species s = st.species[idx];
     if (s == Species::Inactive) {
@@ -292,7 +336,20 @@ PIQMD_HD void finalize_particle_rhs(
     const double E_kin = std::sqrt(p_star.norm2() + m_eff * m_eff);
     const Vec3 v_kin = p_star * (1.0 / E_kin);
 
-    Vec3 v_tot = v_kin + dv_accum;
+    // General 3x3 tensor momentum-covariance group-velocity shift (Eq. 49):
+    //   dv_disp = -(1 / E*^2) * [ C v + 1/2 v (Tr C - 3 v^T C v) ], C = Ar + 4 Ai Sigma Ai
+    Vec3 dv_disp{};
+    if (params.dynamic_widths && B > 0) {
+        const SymMat3& Ar = st.Ar[idx];
+        const SymMat3& Ai = st.Ai[idx];
+        const SymMat3 Sig = Ar.inv() * 0.25;
+        const SymMat3 C_mom = Ar + sym_sandwich(Ai, Sig) * 4.0;
+        const Vec3 Cv = C_mom.mul_vec(v_kin);
+        const double vCv = v_kin.dot(Cv);
+        dv_disp = (Cv + v_kin * (0.5 * (C_mom.trace() - 3.0 * vCv))) * (-1.0 / (E_kin * E_kin));
+    }
+
+    Vec3 v_tot = v_kin + dv_disp + dv_accum;
     const double v2 = v_tot.norm2();
     if (v2 >= 0.995) v_tot = v_tot * (std::sqrt(0.995 / v2)); // Strict worldline subluminality |v| < c
 
@@ -301,12 +358,16 @@ PIQMD_HD void finalize_particle_rhs(
     st.leak_rate[idx] = leak_accum;
 
     if (params.dynamic_widths) {
-        // Relativistic anisotropic inverse mass tensor M_rel^{*-1} = (I - v v^T) / E*
+        // Relativistic anisotropic inverse mass tensor M_rel^{*-1} = (I - v v^T) / E* + mixed -(C A + A C^T)
         const SymMat3 Minv = (SymMat3::identity(1.0) - SymMat3::outer(v_kin)) * (1.0 / E_kin);
         const SymMat3& Ar = st.Ar[idx];
         const SymMat3& Ai = st.Ai[idx];
         dv_out.dAr[idx] = sym_triple_sum(Ar, Minv, Ai) * 2.0;
         dv_out.dAi[idx] = (sym_sandwich(Ai, Minv) - sym_sandwich(Ar, Minv)) * 2.0 + K_accum * 0.5;
+        if (C_accum) {
+            dv_out.dAr[idx] = dv_out.dAr[idx] - C_accum->sym_prod_sum(Ar);
+            dv_out.dAi[idx] = dv_out.dAi[idx] - C_accum->sym_prod_sum(Ai);
+        }
     } else {
         dv_out.dAr[idx] = {};
         dv_out.dAi[idx] = {};
