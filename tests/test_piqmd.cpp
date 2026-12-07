@@ -251,6 +251,40 @@ void test_strangeness_hypernuclei_and_polarization() {
               << ", <S>=" << obs.mean_strangeness << ", P_Lambda=" << obs.lambda_pol_pct << "%)\n";
 }
 
+void test_microcanonical_recoil_and_dynamic_width_overlap() {
+    // 1. Verify dynamic 3x3 width matrix Ar matches isotropic A0 limit and responds to Lorentz contraction
+    const double A0 = 1.0 / (4.0 * 0.85 * 0.85);
+    const SymMat3 Ar_iso = SymMat3::identity(A0);
+    const SymMat3 Ar_lor = SymMat3::lorentz_contracted(A0, Vec3{0.0, 0.0, 0.8}, 1.6667);
+    const double mN = bare_mass_fm_inv(Species::Proton);
+    const double p_scalar = cluster_jacobi_2to1_prob(Vec3{0.4, 0.0, 0.3}, Vec3{0.1, 0.0, 0.0}, Vec3{-0.1, 0.0, 0.0}, mN, mN, 0.75, 0.065, 2.22457, 0.0, 0.85, 0.25, 45.0, 50.0, 1, 1);
+    const double p_mat_iso = cluster_jacobi_2to1_prob(Vec3{0.4, 0.0, 0.3}, Vec3{0.1, 0.0, 0.0}, Vec3{-0.1, 0.0, 0.0}, mN, mN, 0.75, 0.065, 2.22457, 0.0, 0.85, 0.25, 45.0, 50.0, 1, 1, &Ar_iso, &Ar_iso);
+    const double p_mat_lor = cluster_jacobi_2to1_prob(Vec3{0.4, 0.0, 0.3}, Vec3{0.1, 0.0, 0.0}, Vec3{-0.1, 0.0, 0.0}, mN, mN, 0.75, 0.065, 2.22457, 0.0, 0.85, 0.25, 45.0, 50.0, 1, 1, &Ar_lor, &Ar_lor);
+    PIQMD_ASSERT(std::fabs(p_scalar - p_mat_iso) < 1e-12, "3x3 isotropic width overlap must match scalar A0 limit");
+    PIQMD_ASSERT(std::fabs(p_mat_lor - p_mat_iso) > 1e-4, "3x3 Lorentz-contracted width must modulate overlap");
+
+    // 2. Verify exact microcanonical 4-momentum conservation in p + n + k -> d + k'
+    HostBatchState st;
+    st.allocate(1, 8);
+    st.num_slots[0] = 3;
+    st.species[0] = Species::Proton;  st.X[0] = {0.2, 0.0, 0.0}; st.P[0] = {0.35, 0.10, 0.20}; st.m_eff[0] = mN;
+    st.species[1] = Species::Neutron; st.X[1] = {-0.2, 0.0, 0.0}; st.P[1] = {0.15, -0.05, 0.10}; st.m_eff[1] = mN;
+    st.species[2] = Species::Proton;  st.X[2] = {0.0, 1.2, 0.0}; st.P[2] = {-0.20, 0.40, -0.30}; st.m_eff[2] = mN;
+    for (int k = 0; k < 3; ++k) st.Ar[k] = Ar_iso;
+    const Vec3 P_before = st.P[0] + st.P[1] + st.P[2];
+    const double E_before = std::sqrt(st.P[0].norm2() + mN * mN)
+                          + std::sqrt(st.P[1].norm2() + mN * mN)
+                          + std::sqrt(st.P[2].norm2() + mN * mN);
+    merge_two_into_cluster(st.view(), 0, 1, Species::Deuteron, Vec3{0.0, 0.0, 1.0}, 0);
+    const Vec3 P_after = st.P[0] + st.P[2];
+    const double E_after = std::sqrt(st.P[0].norm2() + st.m_eff[0] * st.m_eff[0])
+                         + std::sqrt(st.P[2].norm2() + st.m_eff[2] * st.m_eff[2]);
+    PIQMD_ASSERT((P_after - P_before).norm() < 1e-12, "Microcanonical recoil must conserve 3-momentum exactly");
+    PIQMD_ASSERT(std::fabs(E_after - E_before) < 1e-12, "Microcanonical recoil must conserve energy exactly");
+    std::cout << "[PASS] test_microcanonical_recoil_and_dynamic_width_overlap (|dE|="
+              << std::fabs(E_after - E_before) << ", |dP|=" << (P_after - P_before).norm() << ")\n";
+}
+
 int main() {
     test_free_aspect_ratio_preservation();
     test_antisymmetrization_pauli_fock();
@@ -259,6 +293,7 @@ int main() {
     test_batched_heavy_ion_conservation();
     test_light_clusters_and_excited_states();
     test_strangeness_hypernuclei_and_polarization();
+    test_microcanonical_recoil_and_dynamic_width_overlap();
     std::cout << "All PI-QMD physics & numerical tests passed!\n";
     return 0;
 }

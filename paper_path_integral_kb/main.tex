@@ -1,0 +1,208 @@
+\pdfoutput=1
+\documentclass[aps,prc,onecolumn,11pt,tightenlines,floatfix,superscriptaddress,a4paper,nofootinbib,notitlepage]{revtex4-2}
+\usepackage[colorlinks=true,linktocpage=true,linkcolor=blue,citecolor=blue,allcolors=blue]{hyperref}
+\usepackage{amsmath,amssymb,bm}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\renewcommand{\labelitemi}{$\bullet$}
+
+\newcommand{\Tr}{\operatorname{Tr}}
+\newcommand{\mean}[1]{\langle #1 \rangle}
+\newcommand{\D}{\mathcal{D}}
+
+\begin{document}
+
+\title{A Path-Integral Formulation of Kadanoff--Baym Quantum Transport:\texorpdfstring{\\}{ }Closed-Time-Path Worldlines, Hubbard--Stratonovich Fluctuations, and Dynamic-Width Coherent States}
+
+\author{Oleh Savchuk}
+\affiliation{International Research Laboratory for Nuclear Physics and Nuclear Astrophysics (IRL-NPA), CNRS/IN2P3 and Michigan State University, East Lansing, MI 48824, USA}
+\date{\today}
+
+\begin{abstract}
+Non-equilibrium quantum many-body dynamics is governed by the Schwinger--Keldysh closed-time-path (CTP) generating functional $Z_{\mathrm{CTP}}$. Conventional Kadanoff--Baym transport converts $Z_{\mathrm{CTP}}$ into two-time integro-differential equations for Green's functions $G^{\lessgtr}(x_1,x_2)$, whose $O(N_t^3 N_x^3 N_p^3)$ memory cost and multi-body Bethe--Salpeter cluster hierarchy render exact $(3+1)$-dimensional simulations of inhomogeneous heavy-ion collisions intractable. Here we formulate the dual path-integral route: we evaluate $Z_{\mathrm{CTP}}$ directly in worldline coherent-state form through four controlled reductions. First, Hubbard--Stratonovich decoupling on both the $+$ and $-$ contour branches separates smooth causal mean fields $(\bar{\sigma},\bar{\omega}_\mu)$ and kinetic screening $m_{\sigma,\mathrm{eff}}^2$ from difference-field fluctuations $\Delta\sigma = \sigma_+ - \sigma_-$, which unpack into a Kubo--Martin--Schwinger (KMS) noise field $\xi(x)$ dual to the Kadanoff--Baym self-energy $\Sigma^{\lessgtr}$. Second, projecting onto an antisymmetrized symplectic manifold of relativistic $3\times 3$ dynamic-width Gaussian wave packets yields conserved currents, anisotropic inertia $\mathcal{M}_{\mathrm{rel}}^{*-1}$, and Fock/Pauli exchange at $O(N^2)$ cost. Third, coarse-graining across $\tau_c \ll \Delta\tau_{\mathrm{cg}} \ll \tau_{\mathrm{rxn}}$ reduces two-time memory to a step-size-independent Markovian master generator with controlled $O(\tau_c/\tau_{\mathrm{rxn}})$ accuracy and direct extensions to colored memory, off-shell masses, and microcanonical neighbor recoil. Finally, orthogonal composite sectors unify bound clusters, $1/m_N^*$ zero-point and Pauli unbinding, and spin-$\frac{1}{2}$ Bloch-vector relaxation.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction: Two Routes Through the Closed-Time-Path Functional}\label{sec:intro}
+
+Describing the real-time evolution of strongly interacting, inhomogeneous relativistic many-body systems---such as heavy-ion collisions from sub-GeV nuclear multifragmentation to baryon-rich fireballs at SIS18, FAIR, and RHIC---requires a framework that simultaneously retains quantum localization, relativistic covariance, fermionic antisymmetrization, in-medium screening, collisional broadening, spin transport, and the dynamical formation and dissociation of composite bound states. The exact starting point for all such non-equilibrium phenomena is the Schwinger--Keldysh closed-time-path (CTP) generating functional $Z_{\mathrm{CTP}}$~\cite{Schwinger1961,Keldysh1964,CalzettaHu1988,Berges2004}.
+
+Historically, non-equilibrium quantum transport has pursued one primary route from $Z_{\mathrm{CTP}}$: deriving Schwinger--Dyson equations of motion for two-point Green's functions $G^{\lessgtr}(x_1,x_2)$ on the CTP contour---the \textbf{Kadanoff--Baym (KB) equations}~\cite{KadanoffBaym1962,Danielewicz1984}. While conceptually exact at a given two-particle-irreducible (2PI) loop truncation, solving the full KB equations in $(3+1)$ dimensions faces two severe barriers:
+\begin{enumerate}
+\item \emph{The $O(N_t^3)$ two-time memory wall}: Because $G^{\lessgtr}(\bm{r}_1,t_1;\bm{r}_2,t_2)$ depends on eight spacetime coordinates and its collision integral $\int_{t_0}^{t_1} d\bar{t}\,\Sigma^R(t_1,\bar{t})G^<(\bar{t},t_2)$ couples every time step to the entire past, exact two-time KB solutions have remained restricted to spatially homogeneous $(0+1)$-dimensional boxes~\cite{Danielewicz1984,Berges2004}. Practical 3D implementations must apply a first-order gradient expansion in $t_1 - t_2 \to \omega$ to obtain off-shell test-particle transport~\cite{BotermansMalfliet1990,CassingJuchem2000}.
+\item \emph{The multi-body bound-state hierarchy}: Describing light nuclei ($d, t, {}^{3}\mathrm{He}, {}^{4}\mathrm{He}$) and hypernuclei ($^{3}_{\Lambda}\mathrm{H}, {}^{4}_{\Lambda}\mathrm{H}$) inside the Green's-function formalism requires solving coupled two-, three-, and four-body in-medium Bethe--Salpeter / Faddeev $T$-matrices concurrently with $G^{\lessgtr}$~\cite{Ropke1982}.
+\end{enumerate}
+
+In this paper, we formulate the \textbf{dual path-integral route} through the exact same closed-time-path functional $Z_{\mathrm{CTP}}$. Rather than eliminating the functional integral in favor of 8D integro-differential equations for $G^{\lessgtr}$, we retain the path-integral representation and pass directly from $Z_{\mathrm{CTP}}$ to a $(3+1)$-dimensional relativistic worldline coherent-state transport theory through four explicit, systematically controlled approximations: (i)~Hubbard--Stratonovich (HS) Keldysh rotation into average and difference fields $(\bar{\sigma},\Delta\sigma)$, (ii)~worldline projection onto a symplectic $3\times 3$ dynamic-width Gaussian manifold, (iii)~coarse-grained reduction of the Feynman--Vernon influence functional over $\tau_c \ll \Delta\tau_{\mathrm{cg}} \ll \tau_{\mathrm{rxn}}$, and (iv)~orthogonal composite-cluster Fock sectors coupled with mixed-state spin-$\frac{1}{2}$ Bloch transport. Natural units $\hbar = c = k_B = 1$ are used throughout.
+
+\section{Exact Closed-Time-Path Functional and Hubbard--Stratonovich Keldysh Rotation}\label{sec:ctp_hs}
+
+Consider an interacting relativistic system of fermions $\psi$ initialized in a density operator $\hat{\rho}_0$ at $t_0$ and evolved to $t_f$. Expectation values of arbitrary operators $\hat{\mathcal{O}}(t_f)$ follow from the closed-time-path generating functional~\cite{Schwinger1961,Keldysh1964,CalzettaHu1988}:
+\begin{equation}\label{eq:Z_ctp}
+\begin{aligned}
+Z_{\mathrm{CTP}}[\rho_0; J_+, J_-]
+&= \Tr\!\bigl[\hat{U}_{J_+}(t_f,t_0)\,\hat{\rho}_0\,\hat{U}_{J_-}^\dagger(t_f,t_0)\bigr]\\
+&= \int \D\psi_+\,\D\psi_-\,\rho_0[\psi_+(t_0),\psi_-(t_0)]\,
+\exp\!\Bigl\{i\bigl(S[\psi_+] - S[\psi_-]\bigr) + i\,(J_+\psi_+ - J_-\psi_-)\Bigr\},
+\end{aligned}
+\end{equation}
+where $\psi_+$ propagates forward ($t_0 \to t_f$) and $\psi_-$ propagates backward ($t_f \to t_0$), tied together by the trace boundary condition $\psi_+(t_f) = \psi_-(t_f)$. Setting $J_+ = J_- = J$ yields the exact unitarity identity $Z_{\mathrm{CTP}}[\rho_0; J, J] \equiv 1$.
+
+Let the interaction action consist of attractive scalar density couplings $\mathcal{J}_S(x) = \bar{\psi}\psi$ and repulsive vector baryon current couplings $J_B^\mu(x) = \bar{\psi}\gamma^\mu\psi$ mediated by short-range propagators $V_S(x-y)$ and $V_{V,\mu\nu}(x-y)$:
+\begin{equation}\label{eq:S_int}
+S_{\mathrm{int}}[\psi] = +\frac{1}{2}\int d^4x\,d^4y\,\mathcal{J}_S(x)V_S(x-y)\mathcal{J}_S(y)
+- \frac{1}{2}\int d^4x\,d^4y\,J_B^\mu(x)V_{V,\mu\nu}(x-y)J_B^\nu(y).
+\end{equation}
+Applying the exact Hubbard--Stratonovich Gaussian identity~\cite{Stratonovich1957,Hubbard1959} independently on both the $+$ and $-$ branches introduces auxiliary scalar and vector fields $(\sigma_+,\sigma_-)$ and $(\omega_{\mu+},\omega_{\mu-})$ so that matter fields enter quadratically in each branch. Performing the Keldysh rotation to average (classical) and difference (quantum) fields,
+\begin{equation}\label{eq:keldysh_rot}
+\bar{\sigma} = \frac{\sigma_+ + \sigma_-}{2}, \qquad \Delta\sigma = \sigma_+ - \sigma_-,
+\qquad
+\bar{\omega}_\mu = \frac{\omega_{\mu+} + \omega_{\mu-}}{2}, \qquad \Delta\omega_\mu = \omega_{\mu+} - \omega_{\mu-},
+\end{equation}
+separates the free meson action cleanly into a causal bilinear form:
+\begin{equation}\label{eq:S_meson_keldysh}
+\begin{aligned}
+S_{\mathrm{M}}[\sigma_+,\omega_+] - S_{\mathrm{M}}[\sigma_-,\omega_-]
+= \int d^4x\,\Bigl[&-\Delta\sigma(\Box + m_\sigma^2)\bar{\sigma} - U'(\bar{\sigma})\Delta\sigma\\
+&+ \Delta\omega_\mu\bigl(g^{\mu\nu}(\Box + m_\omega^2) - \partial^\mu\partial^\nu\bigr)\bar{\omega}_\nu\Bigr] + O(\Delta^3).
+\end{aligned}
+\end{equation}
+
+\section{Worldline Representation, Kinetic Screening, and the Feynman--Vernon Noise Field}\label{sec:worldline_fv}
+
+Passing to the first-quantized relativistic worldline representation (introducing Schwinger proper-time einbeins $e_a(\lambda)$ along $N$ tracked baryon worldlines~\cite{Kleinert2009}) and tracing out the unobserved surrounding medium yields the Feynman--Vernon effective action $\Gamma_{\mathrm{eff}}[\bar{\sigma},\Delta\sigma,\bar{\omega},\Delta\omega]$~\cite{FeynmanVernon1963,CalzettaHu1988}. Expanding $\Gamma_{\mathrm{eff}}$ in powers of the contour difference fields $(\Delta\sigma, \Delta\omega_\mu)$ immediately recovers three fundamental Kadanoff--Baym structures directly inside the path integral:
+\begin{enumerate}
+\item \emph{First order in $\Delta\sigma, \Delta\omega_\mu$ (Hartree mean fields and Dirac effective mass)}: Extremizing the phase linear in $\Delta\sigma$ enforces the causal retarded field equations $(\Box + m_\sigma^2)\bar{\sigma} + U'(\bar{\sigma}) = g_\sigma\rho_S^{\mathrm{ret}}$, reducing each baryon's effective mass to $m_a^*(x) = m_a - g_{\sigma a}\bar{\sigma}(x)$ and shifting canonical momenta relative to kinetic momenta, $\bm{p}_a^* = \bm{P}_a - g_{\omega a}\bar{\bm{\omega}}(x)$. Because $m_\sigma \approx 550~\mathrm{MeV}$ and $m_\omega \approx 783~\mathrm{MeV}$ are short-ranged relative to a nucleon packet width $\sigma_0 \approx 0.85~\mathrm{fm}$, the derivative expansion $(\Box + m_M^2)^{-1} = m_M^{-2} - m_M^{-4}\Box + \cdots$ yields smooth, grid-free analytical mean fields across Gaussian wave-packet overlaps.
+\item \emph{Second-order scalar response (in-medium kinetic screening)}: Eliminating the einbein $e_a^* = 1/E_a^*(\sigma)$ from $E_a^*(\sigma) = \sqrt{\bm{p}_a^{*2} + (m_a - g_\sigma\sigma)^2}$ gives the strictly positive relativistic curvature $\partial^2 E_a^*/\partial\sigma^2 = g_\sigma^2\bm{p}_a^{*2}/E_a^{*3} \ge 0$, which vanishes for static point particles but remains nonzero for moving or quantum-localized wave packets. Adding this susceptibility to $m_\sigma^2 + U''(\bar{\sigma})$ yields the screened scalar mass squared:
+\begin{equation}\label{eq:m_sigma_screen}
+m_{\sigma,\mathrm{eff}}^2(x) = m_\sigma^2 + U''(\bar{\sigma}) + g_\sigma^2\sum_{a=1}^N \left\langle\frac{\hat{\bm{p}}_a^{*2}}{\hat{E}_a^{*3}}\,\delta^{(3)}(\bm{x}-\hat{\bm{x}}_a)\right\rangle_\psi,
+\end{equation}
+which screens scalar attraction ($G_{\sigma,\mathrm{eff}} = g_\sigma^2/m_{\sigma,\mathrm{eff}}^2$) in dense matter---the path-integral counterpart of the resummed scalar polarization tensor $\Pi_\sigma$ in 2PI Kadanoff--Baym.
+\item \emph{Quadratic in $\Delta\sigma$ (Feynman--Vernon damping and stochastic $\xi$ field)}: Integrating out surrounding thermal/non-equilibrium hadrons generates a real Gaussian damping functional in $\Delta\sigma$, $\exp[-\frac{1}{2}\int d^4x\,d^4x'\,\Delta\sigma(x)\,\mathcal{N}_{\mathrm{med}}(x,x')\,\Delta\sigma(x')]$. Applying the Hubbard--Stratonovich identity a \emph{second} time in reverse unpacks $\Delta\sigma^2$ into a real stochastic noise field $\xi(x)$ shifting $\bar{\sigma}(x) \to \bar{\sigma}(x) + \xi(x)$:
+\begin{equation}\label{eq:xi_unpack}
+\begin{aligned}
+\exp\!\left[-\frac{1}{2}\int\!\!\int \Delta\sigma\,\mathcal{N}_{\mathrm{med}}\,\Delta\sigma\right]
+&= \int \D\xi\,P[\xi]\,\exp\!\left(+i\,g_\sigma\int d^4x\,\xi(x)\,\Delta\sigma(x)\right),\\
+\mean{\xi(x)\xi(x')} &= g_\sigma^{-2}\mathcal{N}_{\mathrm{med}}(x,x').
+\end{aligned}
+\end{equation}
+Here $\xi(x)$ is the exact path-integral dual of the Kadanoff--Baym collisional self-energy $\Sigma^{\lessgtr}(x,x')$: it vanishes identically in vacuum ($\rho_B = 0 \implies \mathcal{N}_{\mathrm{med}} = 0$), preserves unitarity at $\Delta\sigma = 0$, and carries screened local variance $g_\sigma^2\mean{\xi^2(\bm{R})} \propto g_\sigma^4\rho_B(\bm{R})/m_{\sigma,\mathrm{eff}}^4(\rho_B)$.
+\end{enumerate}
+
+\section{Symplectic Coherent-State Manifold: Dynamic-Width Gaussian Worldlines and Antisymmetrization}\label{sec:gaussian_manifold}
+
+To bypass the 8D $(x_1,x_2)$ grid of $G^{\lessgtr}$ while retaining quantum localization, Lorentz contraction, and exact spatial--momentum correlations, we project the tracked $N$-body state onto a finite-dimensional symplectic manifold of normalized $3\times 3$ dynamic-width Gaussian spinor packets:
+\begin{equation}\label{eq:gauss_psi}
+\psi_i(\bm{x},t) = \frac{\chi(\bm{\zeta}_i)}{(2\pi)^{3/4}(\det\Sigma_i)^{1/4}}
+\exp\!\Bigl[-\frac{1}{4}(\bm{x}-\bm{R}_i)^{\!\top}\Sigma_i^{-1}(\bm{x}-\bm{R}_i)
++ i\,\bm{P}_i\cdot(\bm{x}-\bm{R}_i) + \frac{i}{2}(\bm{x}-\bm{R}_i)^{\!\top}\Pi_i(\bm{x}-\bm{R}_i)\Bigr],
+\end{equation}
+where $\Sigma_i(t)$ is a symmetric positive-definite spatial variance matrix, $\Pi_i(t)$ is its canonically conjugate phase-chirp matrix, and $\bm{\zeta}_i(t) = \chi^\dagger\bm{\sigma}\chi$ is the Bloch spin vector. Expanding the single-particle Dirac energy around centroid $\bm{p}_i^*$ to second order yields
+\begin{equation}\label{eq:E_quad}
+\mean{\sqrt{\hat{\bm{p}}_i^{*2} + m_i^{*2}}}_{\psi_i}
+\approx E_i^* + \frac{1}{2}\Tr\!\Bigl[\mathcal{M}_{\mathrm{rel},i}^{*-1}\Bigl(\frac{1}{4}\Sigma_i^{-1} + 4\,\Pi_i\Sigma_i\Pi_i\Bigr)\Bigr],
+\qquad
+\mathcal{M}_{\mathrm{rel},i}^{*-1} = \frac{I_3 - \bm{v}_i\bm{v}_i^{\!\top}}{E_i^*},
+\end{equation}
+where the anisotropic inverse-mass tensor $\mathcal{M}_{\mathrm{rel},i}^{*-1}$ distinguishes longitudinal ($\propto \gamma^{-3}$) from transverse ($\propto \gamma^{-1}$) dispersion, preserving exact Lorentz contraction along free and accelerated worldlines. Extremizing the coherent-state action $\int dt\,[i\mean{\Psi|\dot{\Psi}} - \mean{\Psi|\hat{H}|\Psi}]$ yields coupled symplectic equations for $(\bm{R}_i,\bm{P}_i,\Sigma_i,\Pi_i)$:
+\begin{equation}\label{eq:symp_width}
+\begin{aligned}
+\dot{\Sigma}_i &= 2\bigl(\Sigma_i\Pi_i\mathcal{M}_{\mathrm{rel},i}^{*-1} + \mathcal{M}_{\mathrm{rel},i}^{*-1}\Pi_i\Sigma_i\bigr) + \mathcal{C}_i^{\!\top}\Sigma_i + \Sigma_i\mathcal{C}_i,\\
+\dot{\Pi}_i &= \frac{1}{8}\bigl(\Sigma_i^{-1}\mathcal{M}_{\mathrm{rel},i}^{*-1}\Sigma_i^{-1} - 16\,\Pi_i\mathcal{M}_{\mathrm{rel},i}^{*-1}\Pi_i\bigr) - \mathcal{C}_i\Pi_i - \Pi_i\mathcal{C}_i^{\!\top} - \frac{\partial V_{\mathrm{pot}}}{\partial\Sigma_i},
+\end{aligned}
+\end{equation}
+paired with the variationally consistent quadratic Gaussian current $\bm{J}_B^{\mathrm{quad}} = \sum_i \rho_i[\dot{\bm{R}}_i + L_i(\bm{x}-\bm{R}_i)]$ ($\dot{\Sigma}_i = L_i\Sigma_i + \Sigma_i L_i^{\!\top}$), which obeys local continuity $\partial_\mu J_B^{\mathrm{quad},\mu} = 0$ identically and guarantees exact particle--field energy conservation.
+
+For identical fermions, antisymmetrizing into a normalized Slater determinant $|\Psi_{\mathrm{det}}\rangle = (\det B)^{-1/2}\det[\psi_a(\bm{x}_b)]$ ($B_{ab} = \langle\psi_a|\psi_b\rangle$) modifies \emph{both} the Hamiltonian expectation value (producing normalized two-fermion Gaussian Fock exchange and kinetic Pauli energy) \emph{and} the kinetic symplectic one-form:
+\begin{equation}\label{eq:slater_kin}
+i\langle\Psi_{\mathrm{det}}|\dot{\Psi}_{\mathrm{det}}\rangle
+= i\sum_{a,b}(B^{-1})_{ba}\langle\psi_a|\dot{\psi}_b\rangle - \frac{i}{2}\frac{d}{dt}\ln\det B.
+\end{equation}
+Crucially, the difference between Eq.~\eqref{eq:slater_kin} and $\sum_a i\langle\psi_a|\dot{\psi}_a\rangle$ is non-exact and enters at the same overlap order $|B_{ab}|^2$ as the exchange kinetic energy; retaining both ensures that free identical fermions propagate without spurious self-acceleration, while relativistic exchange inertia inherits the anisotropic tensor $\mathcal{M}_{\mathrm{rel}}^{*-1}$ of Eq.~\eqref{eq:E_quad}.
+
+\section{From Two-Time Memory to Step-Local Transport: Coarse-Graining Window and KMS Balance}\label{sec:markov_kms}
+
+On the full CTP contour $[t_0,t_f]$, the noise kernel $\mathcal{N}_{\mathrm{med}}(t_1 - t_2)$ in Eq.~\eqref{eq:xi_unpack} couples all past and future times. Reducing this two-time memory functional to a tractable $O(N_t)$ evolution requires a controlled separation of three physical time scales:
+\begin{equation}\label{eq:timescales}
+\tau_c \sim \frac{1}{\omega_c} \;\ll\; \Delta\tau_{\mathrm{cg}} \;\ll\; \tau_{\mathrm{rxn}} = \frac{1}{\Gamma_{\mathrm{rxn}}},
+\qquad
+\epsilon_{\mathrm{Markov}} \equiv \frac{\tau_c}{\tau_{\mathrm{rxn}}} = \frac{\Gamma_{\mathrm{rxn}}}{\omega_c} \ll 1.
+\end{equation}
+Here $\tau_c$ is the decay time of bath correlations $C_\xi(t_1 - t_2)$ (combining short virtual meson exchange $\sim m_\sigma^{-1} \approx 0.36~\mathrm{fm}/c$ and soft hadronic recoil $\omega_c^{-1} \sim 3.5\text{--}4.5~\mathrm{fm}/c$), while $\tau_{\mathrm{rxn}}$ is the mean time between inelastic or cluster transitions. Over the intermediate coarse-graining window $\Delta\tau_{\mathrm{cg}}$, changing variables to $\bar{t} = \frac{1}{2}(t_1+t_2)$ and $\tau = t_1 - t_2$ allows the relative-time integral to converge within $|\tau| \lesssim \tau_c$ up to $O(\tau_c/\Delta\tau_{\mathrm{cg}})$ boundary corners:
+\begin{equation}\label{eq:golden_rule_ctp}
+\int_0^{\Delta\tau_{\mathrm{cg}}}\!dt_1\int_0^{\Delta\tau_{\mathrm{cg}}}\!dt_2\,
+e^{\pm i\Delta E^*(t_1-t_2)}C_\xi(t_1-t_2)
+\;\approx\; \Delta\tau_{\mathrm{cg}}\int_{-\infty}^{+\infty}\!d\tau\,e^{\pm i\Delta E^*\tau}C_\xi(\tau)
+\;=\; \Delta\tau_{\mathrm{cg}}\,S_\xi(\pm\Delta E^*).
+\end{equation}
+Dividing by $\Delta\tau_{\mathrm{cg}}$ yields a step-size-independent Markovian master generator $\dot{P}(t) = \Gamma(\Delta E^*)P(t)$, which can then be integrated on any finer numerical RK4 mesh $\Delta t_{\mathrm{num}} \ll \Delta\tau_{\mathrm{cg}}$ via $1 - e^{-\Gamma\Delta t_{\mathrm{num}}}$ without incurring artificial $\hbar/\Delta t_{\mathrm{num}}$ energy broadening.
+
+Crucially, unlike a naive classical real noise field (which obeys $S_\xi^{\mathrm{cl}}(+\Delta E^*) = S_\xi^{\mathrm{cl}}(-\Delta E^*)$ and therefore drives any two-level system to $T \to \infty$), the quantum fluctuation--dissipation / Kubo--Martin--Schwinger (KMS) relation on the CTP contour enforces exact thermal asymmetry between energy emission ($+$) and absorption ($-$):
+\begin{equation}\label{eq:kms_kernel}
+S_\xi^{\pm}(\Delta E^*;\rho_B,T)
+= \gamma_{\mathrm{cat}}(\rho_B)\,\min\!\bigl(1,\,e^{\pm\Delta E^*/T}\bigr)\,
+\exp\!\left[-\frac{\Delta E^{*2}}{2\,\omega_c(T)^2}\right],
+\qquad
+\frac{S_\xi^+(\Delta E^*)}{S_\xi^-(\Delta E^*)} = e^{+\Delta E^*/T},
+\end{equation}
+where $\gamma_{\mathrm{cat}}(\rho_B) \propto g_\sigma^4\rho_B/m_{\sigma,\mathrm{eff}}^4(\rho_B)$ vanishes identically in vacuum ($\rho_B = 0$) and drops below the expansion rate during dilute expansion, enforcing dynamical kinetic freeze-out.
+
+\subsection{\texorpdfstring{Short-Range Meson Interaction Time, K\"all\'en--Lehmann Spectral Widths $A(m)$, and Microcanonical Recoil}{Short-Range Meson Interaction Time, Kallen-Lehmann Spectral Widths A(m), and Microcanonical Recoil}}
+
+A natural question is why we evolve $3\times 3$ spatial widths $\Sigma_i(t)$ at equal CM time $t$ rather than shrinking a $4\times 4$ particle time width $\sigma_{t,i}$ so particles interact only when close in time. Two exact physical principles dictate this separation:
+\begin{enumerate}
+\item \emph{Short temporal range belongs in the meson propagator, not in $\sigma_{t,i}$}: By energy--time uncertainty ($\sigma_E \sim \hbar/(2\sigma_t)$), squeezing a nucleon's own time width to $\sigma_t \approx 0.3~\mathrm{fm}/c$ forces an unphysical vacuum off-shell spread $\sigma_E \approx 330~\mathrm{MeV}$ (and unsynchronized proper-time centers $T_i(\tau) = \gamma_i\tau$ cause fast and slow particles to miss each other in time). Instead, keeping nucleons synchronized on equal CM time $t$ while letting the heavy meson propagator $V_{\sigma,\omega}(t_1 - t_2, \bm{x}_1 - \bm{x}_2)$ enforce the short interaction window $|t_1 - t_2| \lesssim m_M^{-1} \approx 0.25\text{--}0.36~\mathrm{fm}/c$ ensures local spacetime interaction without destroying the vacuum mass shell.
+\item \emph{K\"all\'en--Lehmann proper-time spectral function $A(m;\rho_B,T)$}: Off-shell temporal widths of resonances ($\Delta(1232), A^*$) and colliding baryons enter cleanly in invariant-mass space via
+\begin{equation}\label{eq:kallen_lehmann}
+G_{\mathrm{med}}^R(p) = \int_0^\infty dm^2\,A(m;\rho_B,T)\int_0^\infty ds\,\exp\!\bigl[i s\,(p^2 - m^2 + i 0^+)\bigr],
+\end{equation}
+where each particle carries a sampled invariant mass $m_i \sim A(m;\rho_B,T)$ inside its synchronized proper-time propagator ($e_i = m_i/E_i$) while keeping its $3\times 3$ dynamic spatial Gaussian $\Sigma_i(t)$. Decomposing a vacuum Breit--Wigner Lorentzian as a positive Gaussian scale mixture $\sum_k c_k G_{\sigma_k}(m - m_0)$ yields an exact closed-form Voigt profile $A^{\mathrm{med}} = A^{\mathrm{vac,BW}} * G_{\sigma_E(\rho_B)}$ under HS noise $\xi$, collapsing identically to $\delta(m - m_N)$ for nucleons and exact $P$-wave Lorentzians for $\Delta(1232)$ as $\rho_B \to 0$.
+\item \emph{Microcanonical bath energy conservation ($1 + 2 + k \leftrightarrow C + k'$)}: While an implicit KMS bath conserves 3-momentum exactly and energy only in the canonical ensemble, transferring the exact recoil $(\Delta E^*, \Delta\bm{P})$ directly to the nearest overlapping neighbor wave packet $k$ inside the meson interaction range ($R_{ck} \lesssim 2.8~\mathrm{fm}$) guarantees $E_C + E_k' = E_1 + E_2 + E_k$ and $\bm{P}_C + \bm{P}_k' = \bm{P}_1 + \bm{P}_2 + \bm{P}_k$ to machine precision, ensuring that the medium literally gains $+\Delta E^*$ during $2\to 1$ capture and loses $-\Delta E^*$ during $1\to 2$ breakup.
+\end{enumerate}
+
+\section{Orthogonal Bound-State Sectors, In-Medium Unbinding, and Spin Transport}\label{sec:clusters_spin}
+
+Rather than solving coupled multi-body Bethe--Salpeter $T$-matrices on an 8D grid, composite bound states ($d, t, {}^{3}\mathrm{He}, {}^{4}\mathrm{He}$, continuum resonances $A^*$, and $s$-shell hypernuclei $^{3}_{\Lambda}\mathrm{H}, {}^{4}_{\Lambda}\mathrm{H}, {}^{4}_{\Lambda}\mathrm{He}$) are represented as orthogonal auxiliary worldline sectors ($\langle C|1+2\rangle = 0$) with vector-field-invariant Jacobi relative momentum $\bm{q}_{12} = (B_2\bm{P}_1 - B_1\bm{P}_2)/(B_1+B_2)$ (canceling $B_a\bar{\bm{\omega}}$ identically). Two exact ingredients already present in the Gaussian worldline Hamiltonian determine \emph{when} a bound pole exists without phenomenological Mott density cutoffs:
+\begin{equation}\label{eq:dB_unbinding}
+\Delta B^*(m_N^*,f_{C,p},f_{C,n}) = \Delta B_0 - T_{\mathrm{zp},0}\!\left[\left(\frac{m_N}{m_N^*} - 1\right) + \alpha_P\bigl(f_{C,p} + f_{C,n}\bigr)\right],
+\qquad \alpha_P = \frac{A_0}{A_0 + A_{\mathrm{int}}},
+\end{equation}
+where $f_{C,a}$ is the exact Slater-determinant Gaussian overlap with surrounding identical nucleons~\cite{Ropke1982} and $T_{\mathrm{zp},0}(m_N/m_N^* - 1)$ is the relativistic scalar-mass zero-point kinetic shift. Simultaneously, spin-$\frac{1}{2}$ hyperons and nucleons carry exact mixed-state density-matrix Bloch vectors $\bm{\zeta}_i = \Tr(\hat{\rho}_i\bm{\sigma}) = 2\mean{\bm{S}_i}$ evolving under linear collisional spin--vorticity relaxation and Thomas/BMT precession~\cite{Becattini2017}:
+\begin{equation}\label{eq:spin_relax}
+\frac{d\bm{\zeta}_i}{dt} = -\Gamma_{\mathrm{spin}}(\rho_B)\,\bigl[\bm{\zeta}_i(t) - s_{\mathrm{res}}\,\bm{\zeta}_{\mathrm{eq}}(\bm{X}_i,\bm{P}_i,t)\bigr] + \bm{\Omega}_{\mathrm{spin}}\times\bm{\zeta}_i.
+\end{equation}
+
+\section{Formal Dictionary to 2PI Kadanoff--Baym and Programmatic Outlook}\label{sec:dictionary}
+
+Table~\ref{tab:kb_dict} summarizes the one-to-one structural correspondence between equation-of-motion 2PI Kadanoff--Baym theory and our worldline path-integral formulation starting from the same generating functional $Z_{\mathrm{CTP}}$.
+
+\begin{table}[t!]
+\centering
+\caption{One-to-one correspondence between equation-of-motion 2PI Kadanoff--Baym transport and the worldline coherent-state path-integral formulation (\textsc{PI-QMD}) starting from the exact Schwinger--Keldysh functional $Z_{\mathrm{CTP}}$.}
+\label{tab:kb_dict}
+\begin{ruledtabular}
+{\footnotesize
+\begin{tabular}{lll}
+Object in $Z_{\mathrm{CTP}}$ & 2PI Kadanoff--Baym (EoM route) & Path-Integral Kadanoff--Baym (\textsc{PI-QMD}) \\
+\hline
+State representation & Two-time $G^{\lessgtr}(\bm{r}_1,t_1;\bm{r}_2,t_2)$ (8D) & Symplectic Gaussians $(\bm{R}_i,\bm{P}_i,\Sigma_i,\Pi_i,\bm{\zeta}_i)$ \\
+Hartree--Fock $\Sigma_{\mathrm{HF}}$ & Tadpole + exchange diagrams & HS average $(\bar{\sigma},\bar{\omega}_\mu)$ + Slater Fock/Pauli \\
+Polarization $\Pi_\sigma$ & One-loop fermion bubble & Kinetic screening $m_{\sigma,\mathrm{eff}}^2$ (Eq.~\ref{eq:m_sigma_screen}) \\
+Collisional $\Sigma^{\lessgtr}$ & Memory $\int d\bar{t}\,\Sigma^R G^<$ ($O(N_t^3)$) & $\Delta\sigma \to$ KMS noise $\xi(x)$ ($O(N_t)$, $\epsilon_{\mathrm{Markov}}\ll 1$) \\
+Bound clusters & Multi-body Bethe--Salpeter $T$-matrices & Orthogonal Jacobi sectors + $1/m_N^*$, $f_{C,a}$ \\
+Spin transport & Axial Wigner function $\mathcal{A}^\mu(x,p)$ & Bloch vector $\bm{\zeta}_i$ + vortical relaxation \\
+\end{tabular}}
+\end{ruledtabular}
+\end{table}
+
+This path-integral reformulation opens three concrete next steps:
+\begin{enumerate}
+\item \emph{Exact $(0+1)$-dimensional Kadanoff--Baym benchmarking}: Solving exact two-time Kadanoff--Baym equations for nucleons coupled to an auxiliary deuteron dimer in a homogeneous expanding box will directly quantify the $O(\epsilon_{\mathrm{Markov}})$ memory corrections to Eq.~\eqref{eq:kms_kernel}.
+\item \emph{Beyond-Markovian off-shell and microcanonical upgrades}: Coupling dynamic off-shell masses $M_i(t)$ (first-order gradient KB) and microcanonical neighbor-recoil HS kicks ($1+2+k \leftrightarrow C+k$) into 3D \textsc{PI-QMD} removes local temperature extraction $T(\bm{X}_c)$ and captures finite-memory spectral broadening in dense matter.
+\item \emph{Multi-messenger $(3+1)$-dimensional heavy-ion phenomenology}: Applying this unified worldline hierarchy simultaneously to FOPI, HADES, CBM/FAIR, and STAR Fixed-Target data---spanning light nuclei, hypernuclei, global and local spin polarization, and femtoscopic space-time correlations---provides a direct experimental test of non-equilibrium quantum transport in baryon-rich matter.
+\end{enumerate}
+
+\bibliography{refs}
+
+\end{document}
