@@ -167,6 +167,10 @@ struct ModelParams {
     bool enable_light_clusters = true; // Enable t, 3He, 4He, and excited 4He*/5He/5Li channels
     bool enable_strangeness = true; // Enable BB/piN -> BYK, Lambda spin-vorticity, and 3_Lambda H / 4_Lambda H/He
     int32_t strange_oversample = 1; // Weighted worldline oversampling M_s >= 1 (conserves weighted B, Q, S = 0!)
+    double gamma0_fm      = 0.25;   // Screened O(rho_B) medium catalysis prefactor [fm^-1]
+    double omega_c0_mev   = 28.0;   // Zero-temperature KMS bath recoil bandwidth baseline [MeV]
+    double alpha_pauli    = 0.85;   // Slater-determinant Pauli shift coefficient in in-medium binding
+    bool unpolarized_lambda_birth = false; // Initialize Lambda Bloch vector at 0 to test pure relaxation
 };
 
 } // namespace piqmd

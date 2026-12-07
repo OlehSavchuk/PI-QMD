@@ -149,9 +149,9 @@ PIQMD_HD double local_medium_temperature_mev(
 }
 
 // Screened O(lambda^2 rho_B) medium catalysis rate [fm^-1]: linear in rho_B -> 0, strictly 0 in vacuum!
-PIQMD_HD double medium_catalysis_rate_fm(double rho_ratio) {
+PIQMD_HD double medium_catalysis_rate_fm(double rho_ratio, double gamma0_fm = 0.25) {
     if (rho_ratio <= 1e-5) return 0.0;
-    return 0.25 * (rho_ratio / 0.22) / (1.0 + 0.55 * rho_ratio);
+    return gamma0_fm * (rho_ratio / 0.22) / (1.0 + 0.55 * rho_ratio);
 }
 
 // KMS bath spectral weight S_KMS^{+-}(dE_mev; omega_c_mev, T_mev):
@@ -412,10 +412,10 @@ PIQMD_HD double pauli_cluster_constituent_occ(
 }
 
 // Pure path-integral in-medium binding shift from m*/m zero-point kinetic energy + Pauli shift (zero n_Mott parameters!)
-PIQMD_HD double in_medium_binding_mev(double dB0_mev, double A_int_fm2, double mu0_mev, double m_star_ratio, double f_pauli_sum) {
+PIQMD_HD double in_medium_binding_mev(double dB0_mev, double A_int_fm2, double mu0_mev, double m_star_ratio, double f_pauli_sum, double alpha_pauli = 0.85) {
     const double r_m = (m_star_ratio > 0.40) ? m_star_ratio : 0.40;
     const double T_zp0_mev = (3.0 * A_int_fm2 * HBARC_MEV_FM * HBARC_MEV_FM) / (2.0 * mu0_mev);
-    return dB0_mev - T_zp0_mev * ((1.0 / r_m - 1.0) + 0.85 * f_pauli_sum);
+    return dB0_mev - T_zp0_mev * ((1.0 / r_m - 1.0) + alpha_pauli * f_pauli_sum);
 }
 
 PIQMD_HD void merge_two_into_cluster(
@@ -561,7 +561,9 @@ PIQMD_HD bool try_associated_strangeness_pair(
     st.Ar[gL] = SymMat3::lorentz_contracted(A0, v_pair, EL / mL);
     st.Ai[gL] = {};
     const double T_loc = local_medium_temperature_mev(st, b, X_vtx, A0);
-    Vec3 sp_lam = sample_lambda_vortical_spin(st, b, X_vtx, st.P[gL], T_loc, A0, rng);
+    Vec3 sp_lam = params.unpolarized_lambda_birth
+        ? Vec3{}
+        : sample_lambda_vortical_spin(st, b, X_vtx, st.P[gL], T_loc, A0, rng);
     // Above +77 MeV Sigma0-Lambda mass gap, primary Sigma0 -> Lambda + gamma M1 decay flips spin by -1/3!
     int32_t is_sig0 = 0;
     if (eps_gev > 0.077) {
@@ -650,14 +652,14 @@ PIQMD_HD void run_event_reactions(
         } else if (params.enable_deuteron && si == Species::Deuteron && params.sigma_E_mev > 0.1) {
             // KMS 1->2 breakup: zero-point unbinding when dB* <= 0, plus O(rho_B) KMS bath absorption when dB* > 0!
             const double rho_loc = (st.omega0[gi] / 3.392) / 0.16;
-            const double gamma_cat = medium_catalysis_rate_fm(rho_loc);
+            const double gamma_cat = medium_catalysis_rate_fm(rho_loc, params.gamma0_fm);
             const double T_loc = local_medium_temperature_mev(st, b, st.X[gi], A0);
-            const double omega_c = 28.0 + 0.45 * T_loc;
+            const double omega_c = params.omega_c0_mev + 0.45 * T_loc;
             const double m_rat = st.m_eff[gi] / bare_mass_fm_inv(si);
             const Vec3 p_nuc = st.P[gi] * 0.5;
             const double fp = pauli_cluster_constituent_occ(st, b, i, -1, Species::Proton,  st.X[gi], p_nuc, st.spin[gi], 0.130, A0);
             const double fn = pauli_cluster_constituent_occ(st, b, i, -1, Species::Neutron, st.X[gi], p_nuc, st.spin[gi], 0.130, A0);
-            const double dB_star = in_medium_binding_mev(2.22457, 0.065, 0.5 * 938.918, m_rat, fp + fn);
+            const double dB_star = in_medium_binding_mev(2.22457, 0.065, 0.5 * 938.918, m_rat, fp + fn, params.alpha_pauli);
             double rate_br = 0.0;
             if (dB_star <= 0.0) {
                 rate_br = std::min(0.80, (-dB_star) / HBARC_MEV_FM);
@@ -701,9 +703,9 @@ PIQMD_HD void run_event_reactions(
         {
             // KMS 1->2 breakup for bound t, 3He, 4He (O(rho_B) catalysis + KMS bath absorption!)
             const double rho_loc = (st.omega0[gi] / 3.392) / 0.16;
-            const double gamma_cat = medium_catalysis_rate_fm(rho_loc);
+            const double gamma_cat = medium_catalysis_rate_fm(rho_loc, params.gamma0_fm);
             const double T_loc = local_medium_temperature_mev(st, b, st.X[gi], A0);
-            const double omega_c = 28.0 + 0.45 * T_loc;
+            const double omega_c = params.omega_c0_mev + 0.45 * T_loc;
             const double m_rat = st.m_eff[gi] / bare_mass_fm_inv(si);
             const Vec3 p_nuc = st.P[gi] * (1.0 / static_cast<double>(baryon_number(si)));
             const double A_cn = (si == Species::Helium4) ? 0.310 : 0.210;
@@ -712,7 +714,7 @@ PIQMD_HD void run_event_reactions(
             const double dB0  = (si == Species::Helium4) ? 19.814 : ((si == Species::Triton) ? 6.257 : 5.493);
             const double Aint = (si == Species::Helium4) ? 0.155  : 0.105;
             const double mu0  = ((si == Species::Helium4) ? 0.75 : (2.0 / 3.0)) * 938.918;
-            const double dB_star = in_medium_binding_mev(dB0, Aint, mu0, m_rat, fp + fn);
+            const double dB_star = in_medium_binding_mev(dB0, Aint, mu0, m_rat, fp + fn, params.alpha_pauli);
             double rate_br = 0.0;
             if (dB_star <= 0.0) {
                 rate_br = std::min(0.80, (-dB_star) / HBARC_MEV_FM);
@@ -743,7 +745,7 @@ PIQMD_HD void run_event_reactions(
             const double gamma_mev = (si == Species::Helium4Star) ? 0.84 : ((si == Species::Helium5) ? 0.65 : 1.23);
             const double m_i = st.m_eff[gi];
             const double E_i = std::sqrt(st.P[gi].norm2() + m_i * m_i);
-            const double rate_dec = ((gamma_mev / HBARC_MEV_FM) + 0.20 * medium_catalysis_rate_fm(rho_loc)) * (m_i / E_i);
+            const double rate_dec = ((gamma_mev / HBARC_MEV_FM) + 0.20 * medium_catalysis_rate_fm(rho_loc, params.gamma0_fm)) * (m_i / E_i);
             if (rng_uniform(rng) < (1.0 - std::exp(-rate_dec * dt))) {
                 const int32_t slot2 = find_free_slot(st, b);
                 if (slot2 >= 0) {
@@ -762,9 +764,9 @@ PIQMD_HD void run_event_reactions(
         } else if (params.enable_strangeness && params.enable_deuteron && is_hypernucleus(si)) {
             // KMS 1->2 breakup for bound 3_Lambda H -> d + Lambda and 4_Lambda H/He -> t/3He + Lambda
             const double rho_loc = (st.omega0[gi] / 3.392) / 0.16;
-            const double gamma_cat = medium_catalysis_rate_fm(rho_loc);
+            const double gamma_cat = medium_catalysis_rate_fm(rho_loc, params.gamma0_fm);
             const double T_loc = local_medium_temperature_mev(st, b, st.X[gi], A0);
-            const double omega_c = 28.0 + 0.45 * T_loc;
+            const double omega_c = params.omega_c0_mev + 0.45 * T_loc;
             const double m_rat = st.m_eff[gi] / bare_mass_fm_inv(si);
             const Vec3 p_nuc = st.P[gi] * (1.0 / static_cast<double>(baryon_number(si)));
             const double A_cn = (si == Species::Hypertriton) ? 0.065 : 0.160;
@@ -773,7 +775,7 @@ PIQMD_HD void run_event_reactions(
             const double dB0  = (si == Species::Hypertriton) ? 0.250 : ((si == Species::HyperH4) ? 2.120 : 2.390);
             const double Aint = (si == Species::Hypertriton) ? 0.028 : 0.084;
             const double mu0  = (si == Species::Hypertriton) ? 701.0 : 800.0;
-            const double dB_star = in_medium_binding_mev(dB0, Aint, mu0, m_rat, 0.35 * (fp + fn));
+            const double dB_star = in_medium_binding_mev(dB0, Aint, mu0, m_rat, 0.35 * (fp + fn), params.alpha_pauli);
             double rate_br = (dB_star <= 0.0) ? std::min(0.80, (-dB_star) / HBARC_MEV_FM)
                            : ((gamma_cat > 1e-6) ? (0.065 * gamma_cat * kms_bath_spectral_weight(dB_star, omega_c, T_loc, -1.0)) : 0.0);
             if (rate_br > 0.0 && rng_uniform(rng) < (1.0 - std::exp(-rate_br * dt))) {
@@ -822,7 +824,7 @@ PIQMD_HD void run_event_reactions(
             // (a0) Sequential 2->1 hypernuclear Jacobi chain: d+Lambda -> 3_Lambda H, t/3He+Lambda & 3_Lambda H+N -> 4_Lambda H/He
             if (params.enable_strangeness && params.enable_deuteron && has_strange) {
                 const double rho_ratio = (0.5 * (st.omega0[gi] + st.omega0[gj]) / 3.392) / 0.16;
-                const double gamma_cat = medium_catalysis_rate_fm(rho_ratio);
+                const double gamma_cat = medium_catalysis_rate_fm(rho_ratio, params.gamma0_fm);
                 if (gamma_cat > 1e-6) {
                     const bool i_str = (strangeness_number(si) < 0);
                     const int32_t gY = i_str ? gi : gj, gC = i_str ? gj : gi;
@@ -833,13 +835,13 @@ PIQMD_HD void run_event_reactions(
                         const Vec3 p_nuc = (st.P[gC] + st.P[gY]) * (1.0 / B_sum);
                         const double m_rat = (st.m_eff[gC] + st.m_eff[gY]) / (bare_mass_fm_inv(sC) + bare_mass_fm_inv(sY));
                         const double T_loc = local_medium_temperature_mev(st, b, X_cm, A0);
-                        const double omega_c = 28.0 + 0.45 * T_loc;
+                        const double omega_c = params.omega_c0_mev + 0.45 * T_loc;
                         const double fp = pauli_cluster_constituent_occ(st, b, i, j, Species::Proton,  X_cm, p_nuc, st.spin[gY], 0.140, A0);
                         const double fn = pauli_cluster_constituent_occ(st, b, i, j, Species::Neutron, X_cm, p_nuc, st.spin[gY], 0.140, A0);
                         double rate_hyp = 0.0;
                         Species sHyp = Species::Inactive;
                         if (sY == Species::Lambda && sC == Species::Deuteron) {
-                            const double dB_st = in_medium_binding_mev(0.250, 0.028, 701.0, m_rat, 0.35 * (fp + fn));
+                            const double dB_st = in_medium_binding_mev(0.250, 0.028, 701.0, m_rat, 0.35 * (fp + fn), params.alpha_pauli);
                             if (dB_st > 0.0) {
                                 const double W_j12 = std::max(0.0, (1.0 - st.spin[gC].dot(st.spin[gY])) / 3.0);
                                 rate_hyp = (1.0 - 0.5 * fp) * (1.0 - 0.5 * fn) * cluster_jacobi_2to1_prob(
@@ -850,15 +852,15 @@ PIQMD_HD void run_event_reactions(
                             sHyp = (sC == Species::Triton) ? Species::HyperH4 : Species::HyperHe4;
                             const double dB0 = (sC == Species::Triton) ? 2.120 : 2.390;
                             const double dB1 = (sC == Species::Triton) ? 1.030 : 0.980;
-                            const double dB_s0 = in_medium_binding_mev(dB0, 0.084, 800.0, m_rat, 0.35 * (fp + fn));
-                            const double dB_s1 = in_medium_binding_mev(dB1, 0.072, 800.0, m_rat, 0.35 * (fp + fn));
+                            const double dB_s0 = in_medium_binding_mev(dB0, 0.084, 800.0, m_rat, 0.35 * (fp + fn), params.alpha_pauli);
+                            const double dB_s1 = in_medium_binding_mev(dB1, 0.072, 800.0, m_rat, 0.35 * (fp + fn), params.alpha_pauli);
                             const double sd = st.spin[gC].dot(st.spin[gY]);
                             if (dB_s0 > 0.0) rate_hyp += cluster_jacobi_2to1_prob(R, st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], std::max(0.0, 0.25 * (1.0 - sd)), 0.084, dB_s0, 0.0, params.sigma0_fm, gamma_cat, omega_c, T_loc, baryon_number(si), baryon_number(sj));
                             if (dB_s1 > 0.0) rate_hyp += cluster_jacobi_2to1_prob(R, st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], std::max(0.0, 0.25 * (3.0 + sd)), 0.072, dB_s1, 0.0, params.sigma0_fm, gamma_cat, omega_c, T_loc, baryon_number(si), baryon_number(sj));
                             rate_hyp *= (1.0 - 0.5 * fp) * (1.0 - 0.5 * fn);
                         } else if (sY == Species::Hypertriton && is_nucleon(sC)) {
                             sHyp = (sC == Species::Neutron) ? Species::HyperH4 : Species::HyperHe4;
-                            const double dB_st = in_medium_binding_mev((sC == Species::Neutron) ? 8.35 : 7.86, 0.095, 710.0, m_rat, 0.45 * (fp + fn));
+                            const double dB_st = in_medium_binding_mev((sC == Species::Neutron) ? 8.35 : 7.86, 0.095, 710.0, m_rat, 0.45 * (fp + fn), params.alpha_pauli);
                             if (dB_st > 0.0) {
                                 rate_hyp = (1.0 - fp) * (1.0 - fn) * cluster_jacobi_2to1_prob(
                                     R, st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], 1.0, 0.095, dB_st, 0.0, params.sigma0_fm, gamma_cat, omega_c, T_loc, baryon_number(si), baryon_number(sj));
@@ -889,7 +891,7 @@ PIQMD_HD void run_event_reactions(
                  (si == Species::Neutron && sj == Species::Proton)))
             {
                 const double rho_ratio = (0.5 * (st.omega0[gi] + st.omega0[gj]) / 3.392) / 0.16;
-                const double gamma_cat = medium_catalysis_rate_fm(rho_ratio);
+                const double gamma_cat = medium_catalysis_rate_fm(rho_ratio, params.gamma0_fm);
                 if (gamma_cat > 1e-6) {
                     const double m_rat = 0.5 * (st.m_eff[gi] + st.m_eff[gj]) / bare_mass_fm_inv(Species::Proton);
                     const Vec3 X_cm = (st.X[gi] + st.X[gj]) * 0.5;
@@ -898,10 +900,10 @@ PIQMD_HD void run_event_reactions(
                     if (s_sum.norm2() > 1.0) s_sum = s_sum * (1.0 / s_sum.norm());
                     const double fp = pauli_cluster_constituent_occ(st, b, i, j, Species::Proton,  X_cm, p_nuc, s_sum, 0.130, A0);
                     const double fn = pauli_cluster_constituent_occ(st, b, i, j, Species::Neutron, X_cm, p_nuc, s_sum, 0.130, A0);
-                    const double dB_star = in_medium_binding_mev(2.22457, 0.065, 0.5 * 938.918, m_rat, fp + fn);
+                    const double dB_star = in_medium_binding_mev(2.22457, 0.065, 0.5 * 938.918, m_rat, fp + fn, params.alpha_pauli);
                     if (dB_star > 0.0) {
                         const double T_loc = local_medium_temperature_mev(st, b, X_cm, A0);
-                        const double omega_c = 28.0 + 0.45 * T_loc;
+                        const double omega_c = params.omega_c0_mev + 0.45 * T_loc;
                         const double W_spn_d = std::min(1.0, std::max(0.0, 0.25 * (3.0 + st.spin[gi].dot(st.spin[gj]))));
                         const double w_rate = (1.0 - fp) * (1.0 - fn) * cluster_jacobi_2to1_prob(
                             R, st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], W_spn_d, 0.065, dB_star, 0.0, params.sigma0_fm, gamma_cat, omega_c, T_loc, 1, 1);
@@ -917,14 +919,14 @@ PIQMD_HD void run_event_reactions(
             // (a2) Sequential 2->1 chain: t, 3He, 4He, and excited 4He*, 5He, 5Li (O(rho_B) catalysis + KMS bath!)
             if (params.enable_deuteron && params.enable_light_clusters) {
                 const double rho_ratio = (0.5 * (st.omega0[gi] + st.omega0[gj]) / 3.392) / 0.16;
-                const double gamma_cat = medium_catalysis_rate_fm(rho_ratio);
+                const double gamma_cat = medium_catalysis_rate_fm(rho_ratio, params.gamma0_fm);
                 if (gamma_cat > 1e-6) {
                     const double B_sum = static_cast<double>(baryon_number(si) + baryon_number(sj));
                     const Vec3 X_cm = (st.X[gi] * static_cast<double>(baryon_number(si)) + st.X[gj] * static_cast<double>(baryon_number(sj))) * (1.0 / B_sum);
                     const Vec3 p_nuc = (st.P[gi] + st.P[gj]) * (1.0 / B_sum);
                     const double m_rat = (st.m_eff[gi] + st.m_eff[gj]) / (bare_mass_fm_inv(si) + bare_mass_fm_inv(sj));
                     const double T_loc = local_medium_temperature_mev(st, b, X_cm, A0);
-                    const double omega_c = 28.0 + 0.45 * T_loc;
+                    const double omega_c = params.omega_c0_mev + 0.45 * T_loc;
 
                     // d + N -> t / 3He
                     if ((si == Species::Deuteron && is_nucleon(sj)) || (is_nucleon(si) && sj == Species::Deuteron)) {
@@ -934,7 +936,7 @@ PIQMD_HD void run_event_reactions(
                         const double fp = pauli_cluster_constituent_occ(st, b, i, j, Species::Proton,  X_cm, p_nuc, st.spin[gN], 0.210, A0);
                         const double fn = pauli_cluster_constituent_occ(st, b, i, j, Species::Neutron, X_cm, p_nuc, st.spin[gN], 0.210, A0);
                         const double dB0 = (sOut == Species::Triton) ? 6.257 : (5.493 + 0.75);
-                        const double dB_star = in_medium_binding_mev(dB0, 0.105, (2.0 / 3.0) * 938.918, m_rat, fp + fn);
+                        const double dB_star = in_medium_binding_mev(dB0, 0.105, (2.0 / 3.0) * 938.918, m_rat, fp + fn, params.alpha_pauli);
                         if (dB_star > 0.0) {
                             const double W_spn = std::max(0.0, (1.0 - st.spin[gi].dot(st.spin[gj])) / 3.0);
                             const double p3 = (1.0 - fp) * (1.0 - fn) * cluster_jacobi_2to1_prob(
@@ -955,7 +957,7 @@ PIQMD_HD void run_event_reactions(
                         const double fp = pauli_cluster_constituent_occ(st, b, i, j, Species::Proton,  X_cm, p_nuc, st.spin[gN], 0.310, A0);
                         const double fn = pauli_cluster_constituent_occ(st, b, i, j, Species::Neutron, X_cm, p_nuc, st.spin[gN], 0.310, A0);
                         const double dB0 = (sN == Species::Proton) ? 19.814 : 20.578;
-                        const double dB_star = in_medium_binding_mev(dB0, 0.155, 0.75 * 938.918, m_rat, fp + fn);
+                        const double dB_star = in_medium_binding_mev(dB0, 0.155, 0.75 * 938.918, m_rat, fp + fn, params.alpha_pauli);
                         double p_gs = 0.0;
                         if (dB_star > 0.0) {
                             const double W_s0 = std::max(0.0, 0.25 * (1.0 - st.spin[gi].dot(st.spin[gj])));
@@ -979,7 +981,7 @@ PIQMD_HD void run_event_reactions(
                     else if (si == Species::Deuteron && sj == Species::Deuteron) {
                         const double fp = pauli_cluster_constituent_occ(st, b, i, j, Species::Proton,  X_cm, p_nuc, st.spin[gi], 0.310, A0);
                         const double fn = pauli_cluster_constituent_occ(st, b, i, j, Species::Neutron, X_cm, p_nuc, st.spin[gi], 0.310, A0);
-                        const double dB_star = in_medium_binding_mev(23.847, 0.145, 938.918, m_rat, fp + fn);
+                        const double dB_star = in_medium_binding_mev(23.847, 0.145, 938.918, m_rat, fp + fn, params.alpha_pauli);
                         if (dB_star > 0.0) {
                             const double W_s0 = std::max(0.0, 2.0 * (1.0 - st.spin[gi].dot(st.spin[gj])) / 9.0);
                             const double p_dd = (1.0 - fp) * (1.0 - fn) * cluster_jacobi_2to1_prob(

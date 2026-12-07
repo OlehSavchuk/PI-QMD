@@ -27,6 +27,8 @@ int main(int argc, char** argv) {
     bool print_flow = false;
     std::string flow_csv_path;
     std::string cluster_flow_csv_path;
+    std::string cluster_flow_fopi_csv_path;
+    std::string event_yields_csv_path;
     std::string freezeout_csv_path;
     std::string traj_csv_path;
     int32_t dump_every = 2;
@@ -53,10 +55,16 @@ int main(int argc, char** argv) {
         else if (arg == "--no-el")    params.enable_elastic_nn = false;
         else if (arg == "--no-strange") params.enable_strangeness = false;
         else if (arg == "--strange-oversample") params.strange_oversample = std::max(1, next_i());
+        else if (arg == "--gamma0")      params.gamma0_fm    = next_d();
+        else if (arg == "--omega-c0")    params.omega_c0_mev = next_d();
+        else if (arg == "--alpha-pauli") params.alpha_pauli  = next_d();
+        else if (arg == "--unpol-lambda-birth") params.unpolarized_lambda_birth = true;
         else if (arg == "--flow")       print_flow    = true;
-        else if (arg == "--flow-csv")         { flow_csv_path = next_s(); print_flow = true; }
-        else if (arg == "--cluster-flow-csv") { cluster_flow_csv_path = next_s(); print_flow = true; }
-        else if (arg == "--freezeout-csv")    freezeout_csv_path = next_s();
+        else if (arg == "--flow-csv")              { flow_csv_path = next_s(); print_flow = true; }
+        else if (arg == "--cluster-flow-csv")      { cluster_flow_csv_path = next_s(); print_flow = true; }
+        else if (arg == "--cluster-flow-fopi-csv") { cluster_flow_fopi_csv_path = next_s(); print_flow = true; }
+        else if (arg == "--event-yields-csv")      event_yields_csv_path = next_s();
+        else if (arg == "--freezeout-csv")         freezeout_csv_path = next_s();
         else if (arg == "--dump-traj")        traj_csv_path = next_s();
         else if (arg == "--dump-every") dump_every    = std::max(1, next_i());
         else if (arg == "--help" || arg == "-h") {
@@ -152,10 +160,11 @@ int main(int argc, char** argv) {
         for (int32_t s = 1; s <= steps; ++s) {
             const double t_cur = s * params.dt_fm;
             gpu_engine.step_rk4(params);
-            if (s % report_every == 0 || s == steps) {
-                gpu_engine.download(state);
-                print_row(t_cur);
-            }
+            const bool need_dl = (!traj_csv_path.empty() && (s % dump_every == 0 || s == steps))
+                              || (s % report_every == 0 || s == steps);
+            if (need_dl) gpu_engine.download(state);
+            if (!traj_csv_path.empty() && (s % dump_every == 0 || s == steps)) dump_snapshot(t_cur);
+            if (s % report_every == 0 || s == steps) print_row(t_cur);
         }
     } else
 #endif
@@ -191,6 +200,33 @@ int main(int argc, char** argv) {
                 fofs << static_cast<int>(sp) << "," << A << "," << electric_charge(sp) << ","
                      << state.t_fo[g] << "," << state.rho_fo[g] << "," << state.from_res[g] << "," << pT_mev << "\n";
             }
+        }
+    }
+    if (!event_yields_csv_path.empty()) {
+        std::ofstream yofs(event_yields_csv_path);
+        yofs << "event,p,n,d,t,He3,He4,Lambda,K0S,H3L,H4L,He4L\n";
+        for (int32_t b = 0; b < batch_size; ++b) {
+            double np = 0, nn = 0, nd = 0, nt = 0, nhe3 = 0, nhe4 = 0, nL = 0, nk0 = 0, nh3l = 0, nh4l = 0, nhe4l = 0;
+            for (int32_t i = 0; i < state.num_slots[b]; ++i) {
+                const size_t g = static_cast<size_t>(b) * static_cast<size_t>(state.max_particles) + static_cast<size_t>(i);
+                const double w = state.weight[g];
+                switch (state.species[g]) {
+                    case Species::Proton:      np    += w; break;
+                    case Species::Neutron:     nn    += w; break;
+                    case Species::Deuteron:    nd    += w; break;
+                    case Species::Triton:      nt    += w; break;
+                    case Species::Helium3:     nhe3  += w; break;
+                    case Species::Helium4:     nhe4  += w; break;
+                    case Species::Lambda:      nL    += w; break;
+                    case Species::Kaon0:       nk0   += 0.5 * w; break;
+                    case Species::Hypertriton: nh3l  += w; break;
+                    case Species::HyperH4:     nh4l  += w; break;
+                    case Species::HyperHe4:    nhe4l += w; break;
+                    default: break;
+                }
+            }
+            yofs << b << "," << np << "," << nn << "," << nd << "," << nt << "," << nhe3 << "," << nhe4 << ","
+                 << nL << "," << nk0 << "," << nh3l << "," << nh4l << "," << nhe4l << "\n";
         }
     }
     const auto final_obs = CpuBatchEngine::compute_observables(state);
@@ -251,13 +287,13 @@ int main(int argc, char** argv) {
                     << b.v2 << "," << b.v2_err << "," << b.count << "\n";
             }
         }
-        if (!cluster_flow_csv_path.empty()) {
-            const double pT_cl_mev = 70.0; // Common spectator-free cut pT / A >= 70 MeV/c across A = 1..4
-            const auto fp  = compute_flow_rapidity_profile(state, E_lab_gev, 8, pT_cl_mev, 1);
-            const auto fd  = compute_flow_rapidity_profile(state, E_lab_gev, 8, pT_cl_mev, 2);
-            const auto f3  = compute_flow_rapidity_profile(state, E_lab_gev, 8, pT_cl_mev, 3);
-            const auto f4  = compute_flow_rapidity_profile(state, E_lab_gev, 8, pT_cl_mev, 4);
-            std::ofstream cfs(cluster_flow_csv_path);
+        auto write_cluster_flow = [&](const std::string& path, double pT_cut_mev) {
+            if (path.empty()) return;
+            const auto fp = compute_flow_rapidity_profile(state, E_lab_gev, 8, pT_cut_mev, 1);
+            const auto fd = compute_flow_rapidity_profile(state, E_lab_gev, 8, pT_cut_mev, 2);
+            const auto f3 = compute_flow_rapidity_profile(state, E_lab_gev, 8, pT_cut_mev, 3);
+            const auto f4 = compute_flow_rapidity_profile(state, E_lab_gev, 8, pT_cut_mev, 4);
+            std::ofstream cfs(path);
             cfs << "y0,v1_p,e1_p,v2_p,e2_p,n_p,v1_d,e1_d,v2_d,e2_d,n_d,v1_A3,e1_A3,v2_A3,e2_A3,n_A3,v1_He4,e1_He4,v2_He4,e2_He4,n_He4\n";
             for (size_t k = 0; k < fp.size(); ++k) {
                 cfs << fp[k].y0_center << ","
@@ -266,7 +302,9 @@ int main(int argc, char** argv) {
                     << f3[k].v1 << "," << f3[k].v1_err << "," << f3[k].v2 << "," << f3[k].v2_err << "," << f3[k].count << ","
                     << f4[k].v1 << "," << f4[k].v1_err << "," << f4[k].v2 << "," << f4[k].v2_err << "," << f4[k].count << "\n";
             }
-        }
+        };
+        write_cluster_flow(cluster_flow_csv_path, 70.0);
+        write_cluster_flow(cluster_flow_fopi_csv_path, pT_fopi_mev);
     }
     return 0;
 }
