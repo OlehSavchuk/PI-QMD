@@ -157,12 +157,13 @@ PIQMD_HD void finalize_mean_field(
     st.omega_vec[idx] = omega_vec_sum * (0.35 * ff);
 }
 
-// Pass 2 pair contribution: forces, velocity shifts, 3x3 curvature K, mixed Hessian C, spin-orbit, Pauli & Fock
+// Pass 2 pair contribution: forces, velocity shifts, 3x3 curvature K, mixed Hessian C, temporal curvature T, spin-orbit, Pauli & Fock
 PIQMD_HD void accumulate_rhs_pair(
     const ParticleTileItem& pi, const ParticleTileItem& pj,
     const ModelParams& params,
     Vec3& dv_accum, Vec3& F_accum, SymMat3& K_accum,
-    Vec3& Omega_spin_accum, double& leak_accum, Mat3* C_accum = nullptr)
+    Vec3& Omega_spin_accum, double& leak_accum, Mat3* C_accum = nullptr,
+    double* T_curv_accum = nullptr)
 {
     const int32_t Bi = baryon_number(pi.s);
     const int32_t Bj = baryon_number(pj.s);
@@ -222,6 +223,10 @@ PIQMD_HD void accumulate_rhs_pair(
         F_accum  -= grad_tot;
         K_accum  += H_ij;
         dv_accum += pi.v_kin * (-fac_s * gs.Vbar / pi.E_kin) - Minv_i.mul_vec(pj.v_kin) * (g_med * gw.Vbar);
+        if (T_curv_accum) {
+            const Vec3 dv_ij = pi.v_kin - pj.v_kin;
+            *T_curv_accum += H_ij.quad_form(dv_ij);
+        }
         if (C_accum) {
             // Mixed position-momentum Hessian C_ab = -g_w (d_a omega_k) M_{kb}^{*-1} + g_s (m* p_b* / E*^3) d_a sigma (Eq. 59)
             C_accum->add_outer(gw.grad, Minv_i.mul_vec(pj.v_kin), -g_med);
@@ -331,16 +336,19 @@ PIQMD_HD void accumulate_rhs_pair(
     }
 }
 
-// Finalize single-particle worldline derivatives (centroid, momentum, 3x3 width A, spin)
+// Finalize single-particle worldline derivatives (centroid, momentum, 3x3 width A, energy-time width Z_E = 1/A_E, spin)
 PIQMD_HD void finalize_particle_rhs(
     const BatchView& st, const DerivView& dv_out, int32_t idx, const ModelParams& params,
     const Vec3& dv_accum, const Vec3& F_accum, const SymMat3& K_accum,
-    const Vec3& Omega_spin_accum, double leak_accum, const Mat3* C_accum = nullptr)
+    const Vec3& Omega_spin_accum, double leak_accum, const Mat3* C_accum = nullptr,
+    double T_curv_accum = 0.0)
 {
     const Species s = st.species[idx];
     if (s == Species::Inactive) {
         dv_out.dX[idx] = {}; dv_out.dP[idx] = {};
         dv_out.dAr[idx] = {}; dv_out.dAi[idx] = {}; dv_out.dspin[idx] = {};
+        if (dv_out.dZEr) dv_out.dZEr[idx] = 0.0;
+        if (dv_out.dZEi) dv_out.dZEi[idx] = 0.0;
         st.leak_rate[idx] = 0.0;
         return;
     }
@@ -382,9 +390,27 @@ PIQMD_HD void finalize_particle_rhs(
             dv_out.dAr[idx] = dv_out.dAr[idx] - C_accum->sym_prod_sum(Ar);
             dv_out.dAi[idx] = dv_out.dAi[idx] - C_accum->sym_prod_sum(Ai);
         }
+        if (dv_out.dZEr && dv_out.dZEi && st.ZEr && st.ZEi) {
+            const double lam_fm = (params.lambda_ff_gev * 1000.0) / HBARC_MEV_FM;
+            const double lam2 = lam_fm * lam_fm;
+            const double B_d = (B > 0) ? static_cast<double>(B) : 1.0;
+            const double p_nuc2 = st.P[idx].norm2() / (B_d * B_d);
+            const double ff = 1.0 / (1.0 + p_nuc2 / lam2);
+            const double m0 = bare_mass_fm_inv(s);
+            const double sig_net = st.omega0[idx] - (m0 - m_eff) * (m_eff / E_kin);
+            const double E_nuc = E_kin / B_d;
+            const double re_sig_pp = (B > 0 && params.enable_rmf)
+                ? (sig_net * (2.0 * ff / lam2) * (4.0 * ff * E_nuc * E_nuc / lam2 - 1.0))
+                : 0.0;
+            const double zr = st.ZEr[idx], zi = st.ZEi[idx];
+            dv_out.dZEr[idx] = re_sig_pp * zr * zi;
+            dv_out.dZEi[idx] = 2.0 * T_curv_accum - 0.5 * re_sig_pp * (zr * zr - zi * zi);
+        }
     } else {
         dv_out.dAr[idx] = {};
         dv_out.dAi[idx] = {};
+        if (dv_out.dZEr) dv_out.dZEr[idx] = 0.0;
+        if (dv_out.dZEi) dv_out.dZEi[idx] = 0.0;
     }
 
     dv_out.dspin[idx] = params.enable_spin ? Omega_spin_accum.cross(st.spin[idx]) : Vec3{};

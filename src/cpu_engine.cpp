@@ -45,6 +45,8 @@ CpuBatchEngine::CpuBatchEngine(int32_t batch_size, int32_t max_particles, int32_
         kP_[s].resize(total);
         kAr_[s].resize(total);
         kAi_[s].resize(total);
+        kZEr_[s].resize(total);
+        kZEi_[s].resize(total);
         kspin_[s].resize(total);
     }
 }
@@ -85,12 +87,12 @@ void CpuBatchEngine::evaluate_rhs(BatchView st, DerivView dv, const ModelParams&
             Vec3 dv_acc{}, F_acc{}, Omega_acc{};
             SymMat3 K_acc{};
             Mat3 C_acc{};
-            double leak_acc = 0.0;
+            double leak_acc = 0.0, T_curv_acc = 0.0;
             for (int32_t j = 0; j < n; ++j) {
                 if (i == j || items[j].s == Species::Inactive) continue;
-                accumulate_rhs_pair(items[i], items[j], params, dv_acc, F_acc, K_acc, Omega_acc, leak_acc, &C_acc);
+                accumulate_rhs_pair(items[i], items[j], params, dv_acc, F_acc, K_acc, Omega_acc, leak_acc, &C_acc, &T_curv_acc);
             }
-            finalize_particle_rhs(st, dv, gi, params, dv_acc, F_acc, K_acc, Omega_acc, leak_acc, &C_acc);
+            finalize_particle_rhs(st, dv, gi, params, dv_acc, F_acc, K_acc, Omega_acc, leak_acc, &C_acc, T_curv_acc);
         }
     });
 }
@@ -108,7 +110,8 @@ void CpuBatchEngine::step_rk4(HostBatchState& state, const ModelParams& params) 
     scratch_.weight    = state.weight;
 
     for (int s = 0; s < 4; ++s) {
-        DerivView dv{kX_[s].data(), kP_[s].data(), kAr_[s].data(), kAi_[s].data(), kspin_[s].data()};
+        DerivView dv{kX_[s].data(), kP_[s].data(), kAr_[s].data(), kAi_[s].data(),
+                     kZEr_[s].data(), kZEi_[s].data(), kspin_[s].data()};
         if (s == 0) {
             evaluate_rhs(state.view(), dv, params);
         } else {
@@ -126,6 +129,9 @@ void CpuBatchEngine::step_rk4(HostBatchState& state, const ModelParams& params) 
                     enforce_spd_width(scratch_.Ar[g]);
                     scratch_.Ai[g]   = state.Ai[g]   + kAi_[s][g] * h;
                     clamp_phase_chirp(scratch_.Ai[g]);
+                    scratch_.ZEr[g]  = state.ZEr[g]  + kZEr_[s][g] * h;
+                    scratch_.ZEi[g]  = state.ZEi[g]  + kZEi_[s][g] * h;
+                    clamp_energy_width_z(scratch_.ZEr[g], scratch_.ZEi[g]);
                     scratch_.spin[g] = state.spin[g] + kspin_[s][g] * h;
                 }
             });
@@ -146,6 +152,9 @@ void CpuBatchEngine::step_rk4(HostBatchState& state, const ModelParams& params) 
             enforce_spd_width(state.Ar[g]);
             state.Ai[g]   += (kAi_[0][g] + kAi_[1][g] * 2.0 + kAi_[2][g] * 2.0 + kAi_[3][g]) * (dt / 6.0);
             clamp_phase_chirp(state.Ai[g]);
+            state.ZEr[g]  += (kZEr_[0][g] + kZEr_[1][g] * 2.0 + kZEr_[2][g] * 2.0 + kZEr_[3][g]) * (dt / 6.0);
+            state.ZEi[g]  += (kZEi_[0][g] + kZEi_[1][g] * 2.0 + kZEi_[2][g] * 2.0 + kZEi_[3][g]) * (dt / 6.0);
+            clamp_energy_width_z(state.ZEr[g], state.ZEi[g]);
             state.spin[g] += (kspin_[0][g] + kspin_[1][g] * 2.0 + kspin_[2][g] * 2.0 + kspin_[3][g]) * (dt / 6.0);
             const double sp1 = state.spin[g].norm();
             if (sp0 > 1e-12 && sp1 > 1e-12) {
@@ -228,6 +237,8 @@ void init_heavy_ion_batch(
                 const Vec3 v_beam{0.0, 0.0, sign_z * v_cm};
                 vw.Ar[g] = SymMat3::lorentz_contracted(A0, v_beam, gamma_cm);
                 vw.Ai[g] = {};
+                vw.ZEr[g] = initial_ze_real(A0);
+                vw.ZEi[g] = 0.0;
                 vw.spin[g] = rng_isotropic_unit(rng);
                 vw.m_eff[g] = bare_mass_fm_inv(vw.species[g]);
             }
@@ -290,6 +301,9 @@ BatchObservables CpuBatchEngine::compute_observables(const HostBatchState& state
                 const SymMat3 Sig = state.Ar[g].inv() * 0.25;
                 obs.mean_sigma_trans += wt * std::sqrt(0.5 * (Sig.xx + Sig.yy));
                 obs.mean_sigma_long  += wt * std::sqrt(Sig.zz > 0.0 ? Sig.zz : 0.0);
+                if (!state.ZEr.empty()) {
+                    obs.mean_sigma_E_mev += wt * particle_sigma_E_mev(state.ZEr[g], state.ZEi[g]);
+                }
                 n_baryons_for_width  += wt;
 
                 const double m0 = bare_mass_fm_inv(s);
@@ -371,6 +385,7 @@ BatchObservables CpuBatchEngine::compute_observables(const HostBatchState& state
     if (n_baryons_for_width > 0.0) {
         obs.mean_sigma_trans /= n_baryons_for_width;
         obs.mean_sigma_long  /= n_baryons_for_width;
+        obs.mean_sigma_E_mev /= n_baryons_for_width;
     }
     obs.var_xz = (sum_yz2 > 1e-12) ? (sum_yx2 / sum_yz2) : 0.0;
     return obs;

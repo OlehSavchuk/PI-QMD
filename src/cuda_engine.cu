@@ -80,7 +80,7 @@ __global__ void batched_rhs_kernel(BatchView st, DerivView dv, ModelParams param
     Vec3 dv_acc{}, F_acc{}, Omega_acc{};
     SymMat3 K_acc{};
     Mat3 C_acc{};
-    double leak_acc = 0.0;
+    double leak_acc = 0.0, T_curv_acc = 0.0;
 
     const int32_t num_tiles = (n + TILE_SIZE - 1) / TILE_SIZE;
     for (int32_t t = 0; t < num_tiles; ++t) {
@@ -93,7 +93,7 @@ __global__ void batched_rhs_kernel(BatchView st, DerivView dv, ModelParams param
             for (int32_t k = 0; k < tile_limit; ++k) {
                 const int32_t j = t * TILE_SIZE + k;
                 if (j != i && sh_tile[k].s != Species::Inactive) {
-                    accumulate_rhs_pair(my_item, sh_tile[k], params, dv_acc, F_acc, K_acc, Omega_acc, leak_acc, &C_acc);
+                    accumulate_rhs_pair(my_item, sh_tile[k], params, dv_acc, F_acc, K_acc, Omega_acc, leak_acc, &C_acc, &T_curv_acc);
                 }
             }
         }
@@ -101,7 +101,7 @@ __global__ void batched_rhs_kernel(BatchView st, DerivView dv, ModelParams param
     }
 
     if (valid_i) {
-        finalize_particle_rhs(st, dv, gi, params, dv_acc, F_acc, K_acc, Omega_acc, leak_acc, &C_acc);
+        finalize_particle_rhs(st, dv, gi, params, dv_acc, F_acc, K_acc, Omega_acc, leak_acc, &C_acc, T_curv_acc);
     }
 }
 
@@ -116,6 +116,9 @@ __global__ void rk4_stage_kernel(BatchView base, BatchView scratch, DerivView k,
     enforce_spd_width(scratch.Ar[idx]);
     scratch.Ai[idx]        = base.Ai[idx]   + k.dAi[idx] * h;
     clamp_phase_chirp(scratch.Ai[idx]);
+    scratch.ZEr[idx]       = base.ZEr[idx]  + k.dZEr[idx] * h;
+    scratch.ZEi[idx]       = base.ZEi[idx]  + k.dZEi[idx] * h;
+    clamp_energy_width_z(scratch.ZEr[idx], scratch.ZEi[idx]);
     scratch.spin[idx]      = base.spin[idx] + k.dspin[idx] * h;
     scratch.m_eff[idx]     = base.m_eff[idx];
     scratch.omega0[idx]    = base.omega0[idx];
@@ -138,6 +141,9 @@ __global__ void rk4_combine_kernel(
     enforce_spd_width(st.Ar[idx]);
     st.Ai[idx]   += (k0.dAi[idx] + k1.dAi[idx] * 2.0 + k2.dAi[idx] * 2.0 + k3.dAi[idx]) * w;
     clamp_phase_chirp(st.Ai[idx]);
+    st.ZEr[idx]  += (k0.dZEr[idx] + k1.dZEr[idx] * 2.0 + k2.dZEr[idx] * 2.0 + k3.dZEr[idx]) * w;
+    st.ZEi[idx]  += (k0.dZEi[idx] + k1.dZEi[idx] * 2.0 + k2.dZEi[idx] * 2.0 + k3.dZEi[idx]) * w;
+    clamp_energy_width_z(st.ZEr[idx], st.ZEi[idx]);
     st.spin[idx] += (k0.dspin[idx] + k1.dspin[idx] * 2.0 + k2.dspin[idx] * 2.0 + k3.dspin[idx]) * w;
     const double sp1 = st.spin[idx].norm();
     if (sp0 > 1e-12 && sp1 > 1e-12) {
@@ -160,6 +166,8 @@ void alloc_device_batch(BatchView& v, int32_t B, int32_t N_max) {
     PIQMD_CUDA_CHECK(cudaMalloc(&v.P,         tot * sizeof(Vec3)));
     PIQMD_CUDA_CHECK(cudaMalloc(&v.Ar,        tot * sizeof(SymMat3)));
     PIQMD_CUDA_CHECK(cudaMalloc(&v.Ai,        tot * sizeof(SymMat3)));
+    PIQMD_CUDA_CHECK(cudaMalloc(&v.ZEr,       tot * sizeof(double)));
+    PIQMD_CUDA_CHECK(cudaMalloc(&v.ZEi,       tot * sizeof(double)));
     PIQMD_CUDA_CHECK(cudaMalloc(&v.spin,      tot * sizeof(Vec3)));
     PIQMD_CUDA_CHECK(cudaMalloc(&v.m_eff,     tot * sizeof(double)));
     PIQMD_CUDA_CHECK(cudaMalloc(&v.omega0,    tot * sizeof(double)));
@@ -173,7 +181,7 @@ void alloc_device_batch(BatchView& v, int32_t B, int32_t N_max) {
 
 void free_device_batch(BatchView& v) {
     cudaFree(v.species); cudaFree(v.X); cudaFree(v.P);
-    cudaFree(v.Ar); cudaFree(v.Ai); cudaFree(v.spin);
+    cudaFree(v.Ar); cudaFree(v.Ai); cudaFree(v.ZEr); cudaFree(v.ZEi); cudaFree(v.spin);
     cudaFree(v.m_eff); cudaFree(v.omega0); cudaFree(v.omega_vec);
     cudaFree(v.leak_rate); cudaFree(v.from_res); cudaFree(v.weight); cudaFree(v.num_slots); cudaFree(v.rng_state);
     v = {};
@@ -192,6 +200,8 @@ CudaBatchEngine::CudaBatchEngine(int32_t batch_size, int32_t max_particles)
         PIQMD_CUDA_CHECK(cudaMalloc(&d_k_[s].dP,    tot * sizeof(Vec3)));
         PIQMD_CUDA_CHECK(cudaMalloc(&d_k_[s].dAr,   tot * sizeof(SymMat3)));
         PIQMD_CUDA_CHECK(cudaMalloc(&d_k_[s].dAi,   tot * sizeof(SymMat3)));
+        PIQMD_CUDA_CHECK(cudaMalloc(&d_k_[s].dZEr,  tot * sizeof(double)));
+        PIQMD_CUDA_CHECK(cudaMalloc(&d_k_[s].dZEi,  tot * sizeof(double)));
         PIQMD_CUDA_CHECK(cudaMalloc(&d_k_[s].dspin, tot * sizeof(Vec3)));
     }
 }
@@ -201,7 +211,9 @@ CudaBatchEngine::~CudaBatchEngine() {
     free_device_batch(d_scratch_);
     for (int s = 0; s < 4; ++s) {
         cudaFree(d_k_[s].dX); cudaFree(d_k_[s].dP);
-        cudaFree(d_k_[s].dAr); cudaFree(d_k_[s].dAi); cudaFree(d_k_[s].dspin);
+        cudaFree(d_k_[s].dAr); cudaFree(d_k_[s].dAi);
+        cudaFree(d_k_[s].dZEr); cudaFree(d_k_[s].dZEi);
+        cudaFree(d_k_[s].dspin);
     }
 }
 
@@ -212,6 +224,8 @@ void CudaBatchEngine::upload(const HostBatchState& h) {
     PIQMD_CUDA_CHECK(cudaMemcpy(d_state_.P,         h.P.data(),         tot * sizeof(Vec3),     cudaMemcpyHostToDevice));
     PIQMD_CUDA_CHECK(cudaMemcpy(d_state_.Ar,        h.Ar.data(),        tot * sizeof(SymMat3),  cudaMemcpyHostToDevice));
     PIQMD_CUDA_CHECK(cudaMemcpy(d_state_.Ai,        h.Ai.data(),        tot * sizeof(SymMat3),  cudaMemcpyHostToDevice));
+    PIQMD_CUDA_CHECK(cudaMemcpy(d_state_.ZEr,       h.ZEr.data(),       tot * sizeof(double),   cudaMemcpyHostToDevice));
+    PIQMD_CUDA_CHECK(cudaMemcpy(d_state_.ZEi,       h.ZEi.data(),       tot * sizeof(double),   cudaMemcpyHostToDevice));
     PIQMD_CUDA_CHECK(cudaMemcpy(d_state_.spin,      h.spin.data(),      tot * sizeof(Vec3),     cudaMemcpyHostToDevice));
     PIQMD_CUDA_CHECK(cudaMemcpy(d_state_.m_eff,     h.m_eff.data(),     tot * sizeof(double),   cudaMemcpyHostToDevice));
     PIQMD_CUDA_CHECK(cudaMemcpy(d_state_.omega0,    h.omega0.data(),    tot * sizeof(double),   cudaMemcpyHostToDevice));
@@ -231,6 +245,8 @@ void CudaBatchEngine::download(HostBatchState& h) const {
     PIQMD_CUDA_CHECK(cudaMemcpy(h.P.data(),         d_state_.P,         tot * sizeof(Vec3),     cudaMemcpyDeviceToHost));
     PIQMD_CUDA_CHECK(cudaMemcpy(h.Ar.data(),        d_state_.Ar,        tot * sizeof(SymMat3),  cudaMemcpyDeviceToHost));
     PIQMD_CUDA_CHECK(cudaMemcpy(h.Ai.data(),        d_state_.Ai,        tot * sizeof(SymMat3),  cudaMemcpyDeviceToHost));
+    PIQMD_CUDA_CHECK(cudaMemcpy(h.ZEr.data(),       d_state_.ZEr,       tot * sizeof(double),   cudaMemcpyDeviceToHost));
+    PIQMD_CUDA_CHECK(cudaMemcpy(h.ZEi.data(),       d_state_.ZEi,       tot * sizeof(double),   cudaMemcpyDeviceToHost));
     PIQMD_CUDA_CHECK(cudaMemcpy(h.spin.data(),      d_state_.spin,      tot * sizeof(Vec3),     cudaMemcpyDeviceToHost));
     PIQMD_CUDA_CHECK(cudaMemcpy(h.m_eff.data(),     d_state_.m_eff,     tot * sizeof(double),   cudaMemcpyDeviceToHost));
     PIQMD_CUDA_CHECK(cudaMemcpy(h.omega0.data(),    d_state_.omega0,    tot * sizeof(double),   cudaMemcpyDeviceToHost));

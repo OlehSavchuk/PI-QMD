@@ -32,6 +32,7 @@ int main(int argc, char** argv) {
     std::string freezeout_csv_path;
     std::string traj_csv_path;
     int32_t dump_every = 2;
+    uint64_t base_seed = 20261205ULL;
     ModelParams params;
 
     for (int i = 1; i < argc; ++i) {
@@ -55,8 +56,6 @@ int main(int argc, char** argv) {
         else if (arg == "--no-el")    params.enable_elastic_nn = false;
         else if (arg == "--no-strange") params.enable_strangeness = false;
         else if (arg == "--strange-oversample") params.strange_oversample = std::max(1, next_i());
-        else if (arg == "--gamma0")      params.gamma0_fm    = next_d();
-        else if (arg == "--omega-c0")    params.omega_c0_mev = next_d();
         else if (arg == "--alpha-pauli") params.alpha_pauli  = next_d();
         else if (arg == "--unpol-lambda-birth") params.unpolarized_lambda_birth = true;
         else if (arg == "--flow")       print_flow    = true;
@@ -67,6 +66,7 @@ int main(int argc, char** argv) {
         else if (arg == "--freezeout-csv")         freezeout_csv_path = next_s();
         else if (arg == "--dump-traj")        traj_csv_path = next_s();
         else if (arg == "--dump-every") dump_every    = std::max(1, next_i());
+        else if (arg == "--seed")       base_seed     = std::strtoull(next_s().c_str(), nullptr, 10);
         else if (arg == "--help" || arg == "-h") {
             std::cout << "Usage: pi-qmd [--events B] [--A1 A1 --Z1 Z1 --A2 A2 --Z2 Z2]\n"
                       << "                  [--elab GeV/A] [--b fm] [--steps N] [--dt fm]\n"
@@ -76,7 +76,7 @@ int main(int argc, char** argv) {
     }
 
     HostBatchState state;
-    init_heavy_ion_batch(state, batch_size, A1, Z1, A2, Z2, E_lab_gev, b_fm, params);
+    init_heavy_ion_batch(state, batch_size, A1, Z1, A2, Z2, E_lab_gev, b_fm, params, base_seed);
 
     bool use_cuda = false;
 #if defined(PIQMD_USE_CUDA)
@@ -125,7 +125,7 @@ int main(int argc, char** argv) {
         traj_ofs.open(traj_csv_path);
         traj_ofs << "frame,t_fm,id,species,x,y,z,px,py,pz,sxx,sxz,szz,spin_x,spin_y,spin_z\n";
         obs_ofs.open(traj_csv_path + ".obs.csv");
-        obs_ofs << "frame,t_fm,N,p,n,Delta,pi,d,t,He3,He4,Astar,sig_T,sig_L,rho_c_n0,eps_c_gev,eps_ex_mev\n";
+        obs_ofs << "frame,t_fm,N,p,n,Delta,pi,d,t,He3,He4,Astar,sig_T,sig_L,sig_E_mev,rho_c_n0,eps_c_gev,eps_ex_mev\n";
     }
     int32_t dump_frame = 0;
     auto dump_snapshot = [&](double t_cur) {
@@ -136,7 +136,7 @@ int main(int argc, char** argv) {
                 << obs.mean_deltas << "," << obs.mean_pions << "," << obs.mean_deuterons << ","
                 << obs.mean_tritons << "," << obs.mean_helium3 << "," << obs.mean_helium4 << ","
                 << obs.mean_excited_clust << ","
-                << obs.mean_sigma_trans << "," << obs.mean_sigma_long << ","
+                << obs.mean_sigma_trans << "," << obs.mean_sigma_long << "," << obs.mean_sigma_E_mev << ","
                 << obs.central_rho_n0 << "," << obs.central_eps_gev << "," << obs.central_eps_ex_mev << "\n";
         for (int32_t i = 0; i < state.num_slots[0]; ++i) {
             const Species sp = state.species[i];

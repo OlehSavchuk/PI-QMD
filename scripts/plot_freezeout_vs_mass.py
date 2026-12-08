@@ -69,7 +69,7 @@ def main():
     style_square_ax(ax1)
 
     # Panel (b): Local baryon density rho_FO / n_0 at primary reaction freeze-out + vacuum free-streaming floor
-    ax2.axhspan(0.0, 0.05, color='#ede9fe', alpha=0.55, label=r'Free-streaming regime ($\gamma_{\mathrm{cat}}\tau_{\mathrm{exp}} \ll 1$)')
+    ax2.axhspan(0.0, 0.05, color='#ede9fe', alpha=0.55, label=r'Free-streaming regime ($\Gamma_{\mathrm{3b}}\tau_{\mathrm{exp}} \ll 1$)')
     ax2.errorbar(A - 0.04, au_rm, yerr=au_re, fmt='o-', color='#059669', lw=2.3, ms=6.2, capsize=3.5,
                  label=r'$^{197}$Au+$^{197}$Au $\langle\rho_{\mathrm{FO}}\rangle / n_0$ ($b=2$ fm)')
     ax2.errorbar(A + 0.04, ca_rm, yerr=ca_re, fmt='^-', color='#2563eb', lw=2.2, ms=6.0, capsize=3.5,

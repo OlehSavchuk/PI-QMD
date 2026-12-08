@@ -154,30 +154,28 @@ void test_spin_norm_and_spin_orbit_splitting() {
               << " deg, down=" << th_dn << " deg)\n";
 }
 
-// 4. Verify 2->1 deuteron spin-triplet selection rule, KMS balance & O(rho_B) vacuum freeze-out
+// 4. Verify bath-free 2->1 deuteron spin-triplet selection rule, dynamic energy width & vacuum freeze-out
 void test_deuteron_2to1_selection_rules() {
     const Vec3 r{0.8, 0.0, 0.0}, q{0.15, 0.0, 0.0};
     const double mN = bare_mass_fm_inv(Species::Proton);
 
-    const double p_vac     = deuteron_2to1_prob(r, q, {0, 0, 1}, {0, 0, 1}, mN, 0.85, 0.0, 18.0, 60.0, +1.0);
-    const double p_aligned = deuteron_2to1_prob(r, q, {0, 0, 1}, {0, 0, 1}, mN, 0.85, 0.25, 18.0, 60.0, +1.0);
-    const double p_rev     = deuteron_2to1_prob(r, q, {0, 0, 1}, {0, 0, 1}, mN, 0.85, 0.25, 18.0, 60.0, -1.0);
-    const double p_unpol   = deuteron_2to1_prob(r, q, {0, 0, 0}, {0, 0, 0}, mN, 0.85, 0.25, 18.0, 60.0, +1.0);
-    const double p_opp     = deuteron_2to1_prob(r, q, {0, 0, 1}, {0, 0,-1}, mN, 0.85, 0.25, 18.0, 60.0, +1.0);
-    const double dE_mev    = ((q.norm2() / mN) * HBARC_MEV_FM) + 2.22457;
+    const double p_vac     = deuteron_2to1_prob(r, q, {0, 0, 1}, {0, 0, 1}, mN, 0.85, 0.0,  30.0);
+    const double p_aligned = deuteron_2to1_prob(r, q, {0, 0, 1}, {0, 0, 1}, mN, 0.85, 0.25, 30.0);
+    const double p_broad   = deuteron_2to1_prob(r, q, {0, 0, 1}, {0, 0, 1}, mN, 0.85, 0.25, 45.0);
+    const double p_unpol   = deuteron_2to1_prob(r, q, {0, 0, 0}, {0, 0, 0}, mN, 0.85, 0.25, 30.0);
+    const double p_opp     = deuteron_2to1_prob(r, q, {0, 0, 1}, {0, 0,-1}, mN, 0.85, 0.25, 30.0);
 
-    PIQMD_ASSERT(p_vac == 0.0, "Vacuum selection rule violated at gamma_cat = 0");
-    PIQMD_ASSERT(std::fabs((p_aligned / p_rev) - std::exp(dE_mev / 60.0)) < 1e-11, "KMS ratio violated");
+    PIQMD_ASSERT(p_vac == 0.0, "Vacuum selection rule violated at gamma_3body = 0");
+    PIQMD_ASSERT(p_broad > p_aligned, "Broader dynamical energy width Sigma_E must enhance off-shell capture");
     PIQMD_ASSERT(std::fabs(p_unpol / p_aligned - 0.75) < 1e-12, "Unpolarized 3/4 spin weight wrong");
     PIQMD_ASSERT(std::fabs(p_opp / p_aligned - 0.50) < 1e-12, "Opposite-spin 1/2 weight wrong");
-    std::cout << "[PASS] test_deuteron_2to1_selection_rules (KMS ratio=" << p_aligned / p_rev << ")\n";
+    std::cout << "[PASS] test_deuteron_2to1_selection_rules (broad/base=" << p_broad / p_aligned << ")\n";
 }
 
 // 5. Verify exact baryon number B and electric charge Q conservation in batched heavy-ion runs
 void test_batched_heavy_ion_conservation() {
     ModelParams params;
     params.dt_fm = 0.10;
-    params.sigma_E_mev = 20.0;
 
     HostBatchState state;
     const int32_t B_ev = 8;
@@ -213,10 +211,10 @@ void test_light_clusters_and_excited_states() {
     const double W_par   = 0.0;       // Stretched |+1>|up> -> J=3/2 Pauli-blocked in 1s triton!
     const double W_anti  = 2.0 / 3.0; // |+1>|down> Clebsch-Gordan |<1,1; 1/2,-1/2 | 1/2,1/2>|^2 = 2/3
 
-    const double p_vac   = cluster_jacobi_2to1_prob(r, P_d, P_n, md, mn, W_unpol, 0.105, 6.257, 0.0, 0.85, 0.0,  20.0, 60.0);
-    const double p_unpol = cluster_jacobi_2to1_prob(r, P_d, P_n, md, mn, W_unpol, 0.105, 6.257, 0.0, 0.85, 0.25, 20.0, 60.0);
-    const double p_par   = cluster_jacobi_2to1_prob(r, P_d, P_n, md, mn, W_par,   0.105, 6.257, 0.0, 0.85, 0.25, 20.0, 60.0);
-    const double p_anti  = cluster_jacobi_2to1_prob(r, P_d, P_n, md, mn, W_anti,  0.105, 6.257, 0.0, 0.85, 0.25, 20.0, 60.0);
+    const double p_vac   = cluster_jacobi_2to1_prob(r, P_d, P_n, md, mn, W_unpol, 0.105, 6.257, 0.0, 0.85, 0.0,  32.0);
+    const double p_unpol = cluster_jacobi_2to1_prob(r, P_d, P_n, md, mn, W_unpol, 0.105, 6.257, 0.0, 0.85, 0.25, 32.0);
+    const double p_par   = cluster_jacobi_2to1_prob(r, P_d, P_n, md, mn, W_par,   0.105, 6.257, 0.0, 0.85, 0.25, 32.0);
+    const double p_anti  = cluster_jacobi_2to1_prob(r, P_d, P_n, md, mn, W_anti,  0.105, 6.257, 0.0, 0.85, 0.25, 32.0);
 
     PIQMD_ASSERT(p_vac == 0.0, "Triton vacuum selection rule violated");
     PIQMD_ASSERT(p_par == 0.0, "Triton stretched J=3/2 spin must vanish");
@@ -230,9 +228,9 @@ void test_strangeness_hypernuclei_and_polarization() {
     const double md = bare_mass_fm_inv(Species::Deuteron);
     const double mL = bare_mass_fm_inv(Species::Lambda);
     const Vec3 P_d{0.0, 0.0, 0.30}, P_L{0.0, 0.0, 0.15}; // Co-moving B_d=2, B_L=1 -> q_12 == 0!
-    const double h_vac   = cluster_jacobi_2to1_prob(r, P_d, P_L, md, mL, 1.0 / 3.0, 0.028, 0.25, 0.0, 0.85, 0.0,  28.0, 60.0, 2, 1);
-    const double h_unpol = cluster_jacobi_2to1_prob(r, P_d, P_L, md, mL, 1.0 / 3.0, 0.028, 0.25, 0.0, 0.85, 0.25, 28.0, 60.0, 2, 1);
-    const double h_str   = cluster_jacobi_2to1_prob(r, P_d, P_L, md, mL, 0.0,       0.028, 0.25, 0.0, 0.85, 0.25, 28.0, 60.0, 2, 1);
+    const double h_vac   = cluster_jacobi_2to1_prob(r, P_d, P_L, md, mL, 1.0 / 3.0, 0.028, 0.25, 0.0, 0.85, 0.0,  32.0, 2, 1);
+    const double h_unpol = cluster_jacobi_2to1_prob(r, P_d, P_L, md, mL, 1.0 / 3.0, 0.028, 0.25, 0.0, 0.85, 0.25, 32.0, 2, 1);
+    const double h_str   = cluster_jacobi_2to1_prob(r, P_d, P_L, md, mL, 0.0,       0.028, 0.25, 0.0, 0.85, 0.25, 32.0, 2, 1);
     PIQMD_ASSERT(h_vac == 0.0 && h_str == 0.0 && h_unpol > 0.0, "Hypertriton selection rules failed");
 
     ModelParams params;
@@ -257,19 +255,37 @@ void test_microcanonical_recoil_and_dynamic_width_overlap() {
     const SymMat3 Ar_iso = SymMat3::identity(A0);
     const SymMat3 Ar_lor = SymMat3::lorentz_contracted(A0, Vec3{0.0, 0.0, 0.8}, 1.6667);
     const double mN = bare_mass_fm_inv(Species::Proton);
-    const double p_scalar = cluster_jacobi_2to1_prob(Vec3{0.4, 0.0, 0.3}, Vec3{0.1, 0.0, 0.0}, Vec3{-0.1, 0.0, 0.0}, mN, mN, 0.75, 0.065, 2.22457, 0.0, 0.85, 0.25, 45.0, 50.0, 1, 1);
-    const double p_mat_iso = cluster_jacobi_2to1_prob(Vec3{0.4, 0.0, 0.3}, Vec3{0.1, 0.0, 0.0}, Vec3{-0.1, 0.0, 0.0}, mN, mN, 0.75, 0.065, 2.22457, 0.0, 0.85, 0.25, 45.0, 50.0, 1, 1, &Ar_iso, &Ar_iso);
-    const double p_mat_lor = cluster_jacobi_2to1_prob(Vec3{0.4, 0.0, 0.3}, Vec3{0.1, 0.0, 0.0}, Vec3{-0.1, 0.0, 0.0}, mN, mN, 0.75, 0.065, 2.22457, 0.0, 0.85, 0.25, 45.0, 50.0, 1, 1, &Ar_lor, &Ar_lor);
+    const double p_scalar = cluster_jacobi_2to1_prob(Vec3{0.4, 0.0, 0.3}, Vec3{0.1, 0.0, 0.0}, Vec3{-0.1, 0.0, 0.0}, mN, mN, 0.75, 0.065, 2.22457, 0.0, 0.85, 0.25, 35.0, 1, 1);
+    const double p_mat_iso = cluster_jacobi_2to1_prob(Vec3{0.4, 0.0, 0.3}, Vec3{0.1, 0.0, 0.0}, Vec3{-0.1, 0.0, 0.0}, mN, mN, 0.75, 0.065, 2.22457, 0.0, 0.85, 0.25, 35.0, 1, 1, &Ar_iso, &Ar_iso);
+    const double p_mat_lor = cluster_jacobi_2to1_prob(Vec3{0.4, 0.0, 0.3}, Vec3{0.1, 0.0, 0.0}, Vec3{-0.1, 0.0, 0.0}, mN, mN, 0.75, 0.065, 2.22457, 0.0, 0.85, 0.25, 35.0, 1, 1, &Ar_lor, &Ar_lor);
     PIQMD_ASSERT(std::fabs(p_scalar - p_mat_iso) < 1e-12, "3x3 isotropic width overlap must match scalar A0 limit");
     PIQMD_ASSERT(std::fabs(p_mat_lor - p_mat_iso) > 1e-4, "3x3 Lorentz-contracted width must modulate overlap");
     const SymMat3 Ai_hub = SymMat3::identity(-0.12);
-    const double p_outward = cluster_jacobi_2to1_prob(Vec3{1.1, 0.0, 0.0}, Vec3{0.35, 0.0, 0.0}, Vec3{-0.35, 0.0, 0.0}, mN, mN, 0.75, 0.065, 2.22457, 0.0, 0.85, 0.25, 45.0, 50.0, 1, 1, &Ar_iso, &Ar_iso, &Ai_hub, &Ai_hub);
-    const double p_inward  = cluster_jacobi_2to1_prob(Vec3{1.1, 0.0, 0.0}, Vec3{-0.35, 0.0, 0.0}, Vec3{0.35, 0.0, 0.0}, mN, mN, 0.75, 0.065, 2.22457, 0.0, 0.85, 0.25, 45.0, 50.0, 1, 1, &Ar_iso, &Ar_iso, &Ai_hub, &Ai_hub);
+    const double p_outward = cluster_jacobi_2to1_prob(Vec3{1.1, 0.0, 0.0}, Vec3{0.35, 0.0, 0.0}, Vec3{-0.35, 0.0, 0.0}, mN, mN, 0.75, 0.065, 2.22457, 0.0, 0.85, 0.25, 35.0, 1, 1, &Ar_iso, &Ar_iso, &Ai_hub, &Ai_hub);
+    const double p_inward  = cluster_jacobi_2to1_prob(Vec3{1.1, 0.0, 0.0}, Vec3{-0.35, 0.0, 0.0}, Vec3{0.35, 0.0, 0.0}, mN, mN, 0.75, 0.065, 2.22457, 0.0, 0.85, 0.25, 35.0, 1, 1, &Ar_iso, &Ar_iso, &Ai_hub, &Ai_hub);
     PIQMD_ASSERT(p_outward > p_inward, "Outward Hubble phase chirp (Ai < 0, q . r > 0) must favor outward over inward pairs");
-    PIQMD_ASSERT(effective_kms_bandwidth_mev(28.0, 0.0, 40.0) == 28.0 + 0.45 * 40.0, "Off-shell nucleon width must vanish in vacuum");
-    PIQMD_ASSERT(effective_kms_bandwidth_mev(28.0, 1.0, 40.0) > 28.0 + 0.45 * 40.0, "Off-shell nucleon width must broaden KMS kernel in medium");
 
-    // 2. Verify exact microcanonical 4-momentum conservation in p + n + k -> d + k'
+    // 2. Verify dynamical energy-time width evolution Eq. (47) during binary collision & exact zero vacuum 3-body rate
+    {
+        ModelParams pe;
+        pe.dt_fm = 0.05; pe.enable_elastic_nn = false; pe.enable_inelastic = false; pe.enable_deuteron = false;
+        HostBatchState se;
+        se.allocate(1, 4);
+        se.num_slots[0] = 2;
+        se.species[0] = Species::Proton;  se.X[0] = {+0.3, 0.0, -1.6}; se.P[0] = {0.0, 0.0, +2.4}; se.m_eff[0] = mN;
+        se.species[1] = Species::Neutron; se.X[1] = {-0.3, 0.0, +1.6}; se.P[1] = {0.0, 0.0, -2.4}; se.m_eff[1] = mN;
+        const double sigE_init = particle_sigma_E_mev(se.ZEr[0], se.ZEi[0]);
+        CpuBatchEngine eng_e(1, 4, 1);
+        eng_e.run(se, pe, 28); // right near closest approach!
+        const double sigE_mid = particle_sigma_E_mev(se.ZEr[0], se.ZEi[0]);
+        PIQMD_ASSERT(sigE_mid > sigE_init + 0.5, "Temporal curvature T_a must dynamically broaden sigma_E(t) during collision");
+        int32_t gk_vac = -1;
+        uint64_t rng_v = 42ULL;
+        const double w_vac = eval_3body_capture_rate(se.view(), 0, 0, 1, Species::Deuteron, 0.75, 0.065, 2.22457, 0.0, 0.85, rng_v, gk_vac);
+        PIQMD_ASSERT(w_vac == 0.0 && gk_vac == -1, "2-particle vacuum capture rate without neighbor k must be identically zero");
+    }
+
+    // 3. Verify exact microcanonical 4-momentum conservation in p + n + k -> d + k' AND d + k -> p + n + k'
     HostBatchState st;
     st.allocate(1, 8);
     st.num_slots[0] = 3;
@@ -277,18 +293,37 @@ void test_microcanonical_recoil_and_dynamic_width_overlap() {
     st.species[1] = Species::Neutron; st.X[1] = {-0.2, 0.0, 0.0}; st.P[1] = {0.15, -0.05, 0.10}; st.m_eff[1] = mN;
     st.species[2] = Species::Proton;  st.X[2] = {0.0, 1.2, 0.0}; st.P[2] = {-0.20, 0.40, -0.30}; st.m_eff[2] = mN;
     for (int k = 0; k < 3; ++k) st.Ar[k] = Ar_iso;
+    int32_t gk_cat = -1;
+    uint64_t rng_c = 777ULL;
+    const double w_3b = eval_3body_capture_rate(st.view(), 0, 0, 1, Species::Deuteron, 0.75, 0.065, 2.22457, 0.0, 0.85, rng_c, gk_cat);
+    PIQMD_ASSERT(w_3b > 0.0 && gk_cat == 2, "3-body capture catalysis must identify overlapping neighbor k=2");
     const Vec3 P_before = st.P[0] + st.P[1] + st.P[2];
     const double E_before = std::sqrt(st.P[0].norm2() + mN * mN)
                           + std::sqrt(st.P[1].norm2() + mN * mN)
                           + std::sqrt(st.P[2].norm2() + mN * mN);
-    merge_two_into_cluster(st.view(), 0, 1, Species::Deuteron, Vec3{0.0, 0.0, 1.0}, 0);
+    merge_two_into_cluster(st.view(), 0, 1, Species::Deuteron, Vec3{0.0, 0.0, 1.0}, 0, gk_cat);
     const Vec3 P_after = st.P[0] + st.P[2];
     const double E_after = std::sqrt(st.P[0].norm2() + st.m_eff[0] * st.m_eff[0])
                          + std::sqrt(st.P[2].norm2() + st.m_eff[2] * st.m_eff[2]);
-    PIQMD_ASSERT((P_after - P_before).norm() < 1e-12, "Microcanonical recoil must conserve 3-momentum exactly");
-    PIQMD_ASSERT(std::fabs(E_after - E_before) < 1e-12, "Microcanonical recoil must conserve energy exactly");
-    std::cout << "[PASS] test_microcanonical_recoil_and_dynamic_width_overlap (|dE|="
-              << std::fabs(E_after - E_before) << ", |dP|=" << (P_after - P_before).norm() << ")\n";
+    PIQMD_ASSERT((P_after - P_before).norm() < 1e-12, "Microcanonical capture recoil must conserve 3-momentum exactly");
+    PIQMD_ASSERT(std::fabs(E_after - E_before) < 1e-12, "Microcanonical capture recoil must conserve energy exactly");
+
+    // Now test reverse 2->3 microcanonical breakup d + k -> p + n + k' with high dt so jump triggers!
+    ModelParams pb;
+    bool broke = try_3body_collisional_breakup(
+        st.view(), 0, 0, Species::Proton, Species::Neutron, 0.065, 2.22457, 1.0, A0, 500.0, pb, rng_c, true, true);
+    PIQMD_ASSERT(broke, "Above-threshold d + k must undergo microcanonical 2->3 collisional breakup");
+    Vec3 P_br{};
+    double E_br = 0.0;
+    for (int32_t i = 0; i < st.num_slots[0]; ++i) {
+        if (st.species[i] == Species::Inactive) continue;
+        P_br += st.P[i];
+        E_br += std::sqrt(st.P[i].norm2() + st.m_eff[i] * st.m_eff[i]);
+    }
+    PIQMD_ASSERT((P_br - P_before).norm() < 1e-12, "Microcanonical 2->3 breakup must conserve 3-momentum to 1e-12");
+    PIQMD_ASSERT(std::fabs(E_br - E_before) < 1e-12, "Microcanonical 2->3 breakup must conserve energy to 1e-12");
+    std::cout << "[PASS] test_microcanonical_recoil_and_dynamic_width_overlap (|dE_br|="
+              << std::fabs(E_br - E_before) << ", |dP_br|=" << (P_br - P_before).norm() << ")\n";
 }
 
 int main() {

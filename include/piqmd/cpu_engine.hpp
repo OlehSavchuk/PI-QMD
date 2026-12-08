@@ -22,6 +22,7 @@ struct BatchObservables {
     double mean_excited_clust = 0.0; // <4He* + 5He + 5Li>
     double mean_sigma_trans   = 0.0;
     double mean_sigma_long    = 0.0;
+    double mean_sigma_E_mev   = 0.0;
     double mean_leak_rate     = 0.0;
     double var_xz             = 0.0; // FOPI nuclear stopping ratio Var(y_x) / Var(y_z)
     double v1_slope_midrap    = 0.0; // dv1/dy0 for |y0| < 0.5
@@ -77,6 +78,7 @@ private:
     HostBatchState scratch_;
     std::vector<Vec3>    kX_[4], kP_[4], kspin_[4];
     std::vector<SymMat3> kAr_[4], kAi_[4];
+    std::vector<double>  kZEr_[4], kZEi_[4];
 
     void evaluate_rhs(BatchView st, DerivView dv, const ModelParams& params);
 };

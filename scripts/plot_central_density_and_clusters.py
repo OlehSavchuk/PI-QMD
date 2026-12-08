@@ -39,12 +39,15 @@ def main():
              label=r'Baryon density $\rho_{B,\mathrm{cent}} / n_0$')
     ax1.plot(t_ca, 3.0 * np.maximum(0.0, ex_rat_ca), '-.', color='#d97706', lw=1.9,
              label=r'$3\times \varepsilon_{\mathrm{ex,cent}} / \varepsilon_0$')
+    if 'sig_E_mev' in ca.dtype.names:
+        ax1.plot(t_ca, ca['sig_E_mev'] / 20.0, ':', color='#059669', lw=2.1,
+                 label=r'Dynamic width $\langle\sigma_E(t)\rangle / (20\;\mathrm{MeV})$')
     ax1.set_xlim(0.0, 33.0)
-    ax1.set_ylim(0.0, 3.10)
+    ax1.set_ylim(0.0, 3.30)
     ax1.set_xlabel(r'Collision time $t$ [fm/$c$]')
-    ax1.set_ylabel(r'Central density ($\varepsilon_0 = m_N n_0 = 0.150$ GeV/fm$^3$)')
-    ax1.set_title(r'(a) $^{40}$Ca+$^{40}$Ca ($1.5\,A$ GeV): central $\rho_B$ & $\varepsilon$')
-    ax1.legend(loc='upper right', fontsize=7.6)
+    ax1.set_ylabel(r'Normalized density / energy width')
+    ax1.set_title(r'(a) $^{40}$Ca+$^{40}$Ca ($1.5\,A$ GeV): $\rho_B$, $\varepsilon$ & $\langle\sigma_E\rangle$')
+    ax1.legend(loc='upper right', fontsize=7.3)
     style_square_ax(ax1)
 
     # (b) Central density & energy density in 197Au+197Au (0.40 A GeV, b = 2.0 fm)
@@ -53,19 +56,22 @@ def main():
     ex_rat_au  = (au['eps_ex_mev'] * 1e-3) / EPS0_GEV
     ax2.axvspan(17.0, 31.0, color='#fef3c7', alpha=0.50, label='Core compression')
     ax2.axvspan(32.0, 63.0, color='#d1fae5', alpha=0.42, label='Shell coalescence window')
-    ax2.axhline(0.44, color='0.45', lw=1.1, ls=':', label=r'Bound threshold ($0.44\,n_0$)')
+    ax2.axhline(0.44, color='0.45', lw=1.1, ls=':')
     ax2.plot(t_au, eps_rat_au, '-', color='#dc2626', lw=2.4,
              label=r'Energy density $\varepsilon_{\mathrm{cent}} / \varepsilon_0$')
     ax2.plot(t_au, au['rho_c_n0'], '--', color='#2563eb', lw=2.2,
              label=r'Baryon density $\rho_{B,\mathrm{cent}} / n_0$')
     ax2.plot(t_au, 5.0 * np.maximum(0.0, ex_rat_au), '-.', color='#d97706', lw=1.9,
              label=r'$5\times \varepsilon_{\mathrm{ex,cent}} / \varepsilon_0$')
+    if 'sig_E_mev' in au.dtype.names:
+        ax2.plot(t_au, au['sig_E_mev'] / 20.0, ':', color='#059669', lw=2.1,
+                 label=r'Dynamic width $\langle\sigma_E(t)\rangle / (20\;\mathrm{MeV})$')
     ax2.set_xlim(0.0, 65.0)
-    ax2.set_ylim(0.0, 3.55)
+    ax2.set_ylim(0.0, 3.65)
     ax2.set_xlabel(r'Collision time $t$ [fm/$c$]')
-    ax2.set_ylabel(r'Central density ($\varepsilon_0 = m_N n_0 = 0.150$ GeV/fm$^3$)')
-    ax2.set_title(r'(b) $^{197}$Au+$^{197}$Au ($0.4\,A$ GeV): central $\rho_B$ & $\varepsilon$')
-    ax2.legend(loc='upper right', fontsize=7.6)
+    ax2.set_ylabel(r'Normalized density / energy width')
+    ax2.set_title(r'(b) $^{197}$Au+$^{197}$Au ($0.4\,A$ GeV): $\rho_B$, $\varepsilon$ & $\langle\sigma_E\rangle$')
+    ax2.legend(loc='upper right', fontsize=7.3)
     style_square_ax(ax2)
 
     # (c) Real-time cluster yields vs t in 40Ca+40Ca (1.50 A GeV) aligned below panel (a)

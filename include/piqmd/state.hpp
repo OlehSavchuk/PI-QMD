@@ -16,6 +16,8 @@ struct BatchView {
     Vec3*     P         = nullptr;
     SymMat3*  Ar        = nullptr;
     SymMat3*  Ai        = nullptr;
+    double*   ZEr       = nullptr;
+    double*   ZEi       = nullptr;
     Vec3*     spin      = nullptr;
     double*   m_eff     = nullptr;
     double*   omega0    = nullptr;
@@ -42,6 +44,8 @@ struct DerivView {
     Vec3*    dP    = nullptr;
     SymMat3* dAr   = nullptr;
     SymMat3* dAi   = nullptr;
+    double*  dZEr  = nullptr;
+    double*  dZEi  = nullptr;
     Vec3*    dspin = nullptr;
 };
 
@@ -54,6 +58,8 @@ struct HostBatchState {
     std::vector<Vec3>     P;
     std::vector<SymMat3>  Ar;
     std::vector<SymMat3>  Ai;
+    std::vector<double>   ZEr;
+    std::vector<double>   ZEi;
     std::vector<Vec3>     spin;
     std::vector<double>   m_eff;
     std::vector<double>   omega0;
@@ -77,6 +83,8 @@ struct HostBatchState {
         P.assign(total, Vec3{});
         Ar.assign(total, SymMat3::identity(0.25));
         Ai.assign(total, SymMat3{});
+        ZEr.assign(total, initial_ze_real(1.0 / (4.0 * 0.85 * 0.85)));
+        ZEi.assign(total, 0.0);
         spin.assign(total, Vec3{});
         m_eff.assign(total, bare_mass_fm_inv(Species::Proton));
         omega0.assign(total, 0.0);
@@ -96,7 +104,8 @@ struct HostBatchState {
     BatchView view() {
         return {
             batch_size, max_particles,
-            species.data(), X.data(), P.data(), Ar.data(), Ai.data(), spin.data(),
+            species.data(), X.data(), P.data(), Ar.data(), Ai.data(),
+            ZEr.data(), ZEi.data(), spin.data(),
             m_eff.data(), omega0.data(), omega_vec.data(), leak_rate.data(),
             t_fo.data(), rho_fo.data(), from_res.data(), weight.data(),
             num_slots.data(), rng_state.data(), t_sim

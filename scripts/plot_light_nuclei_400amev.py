@@ -29,8 +29,12 @@ def symmetrize_odd_v1(y0, v, e, n):
 def main():
     apply_oleh_style()
     data_dir = '/Users/olehsavchuk/Documents/SWE/PI-QMD/data'
+    paper_data = '/Users/olehsavchuk/Documents/SWE/PI-QMD/paper_deuteron_formation/data'
     obs_au = np.genfromtxt(os.path.join(data_dir, 'auau400_central.csv.obs.csv'), delimiter=',', names=True)
-    fl_au  = np.genfromtxt(os.path.join(data_dir, 'auau400_semicent_flow.csv'), delimiter=',', names=True)
+    fl_70  = np.genfromtxt(os.path.join(paper_data, 'auau400_semicent_flow.csv'), delimiter=',', names=True)
+    fl_au  = np.genfromtxt(os.path.join(paper_data, 'auau400_semicent_flow_fopi.csv'), delimiter=',', names=True)
+    au_y   = np.genfromtxt(os.path.join(paper_data, 'auau400_central_yields.csv'), delimiter=',', names=True)
+    ca_y   = np.genfromtxt(os.path.join(paper_data, 'caca400_central_yields.csv'), delimiter=',', names=True)
 
     fig, axes = plt.subplots(2, 2, figsize=(10.2, 9.8))
     ax1, ax2, ax3, ax4 = axes.ravel()
@@ -56,20 +60,23 @@ def main():
     # Panel (b): Final light-nuclei multiplicity hierarchy at 400 A MeV (Au+Au vs Ca+Ca + FOPI)
     idx_sp = np.arange(5)
     labels_sp = [r'$p$', r'$d$', r'$t$', r'$^{3}\mathrm{He}$', r'$^{4}\mathrm{He}$']
-    au_post = np.array([99.438, 41.188, 7.438, 4.875, 0.875])
+    cols_sp = ['p', 'd', 't', 'He3', 'He4']
+    au_post = np.array([np.mean(au_y[c]) for c in cols_sp])
+    au_perr = np.array([np.std(au_y[c], ddof=1) / np.sqrt(len(au_y)) for c in cols_sp])
     au_pre  = np.array([obs_au['p'][-1], obs_au['d'][-1], obs_au['t'][-1], obs_au['He3'][-1], obs_au['He4'][-1]])
-    ca_post = np.array([23.625, 12.031, 1.188, 1.344, 0.156])
+    ca_post = np.array([np.mean(ca_y[c]) for c in cols_sp])
+    ca_perr = np.array([np.std(ca_y[c], ddof=1) / np.sqrt(len(ca_y)) for c in cols_sp])
     fopi_au = np.array([86.0, 42.1, 10.8, 6.0, 2.4])
     fopi_er = np.array([6.5,  3.8,  1.2,  0.7, 0.45])
 
-    ax2.plot(idx_sp, au_post, 'o-', color='#059669', lw=2.3, ms=6.2,
-             label=r'PI-QMD $^{197}$Au+$^{197}$Au (with $A^*$ feed-down)')
+    ax2.errorbar(idx_sp, au_post, yerr=au_perr, fmt='o-', color='#059669', lw=2.3, ms=6.0, capsize=2.8,
+                 label=r'PI-QMD $^{197}$Au+$^{197}$Au (280 ev, with $A^*$)')
     ax2.plot(idx_sp, au_pre, 's--', color='#6ee7b7', lw=1.7, ms=5.0,
              label=r'PI-QMD $^{197}$Au+$^{197}$Au (pre-decay primary)')
     ax2.errorbar(idx_sp, fopi_au, yerr=fopi_er, fmt='D', color='0.15', ms=5.5, capsize=3, zorder=5,
                  label=r'FOPI central $^{197}$Au+$^{197}$Au (NPA 2010)')
-    ax2.plot(idx_sp, ca_post, '^-', color='#2563eb', lw=2.1, ms=5.8,
-             label=r'PI-QMD $^{40}$Ca+$^{40}$Ca ($N=Z$)')
+    ax2.errorbar(idx_sp, ca_post, yerr=ca_perr, fmt='^-', color='#2563eb', lw=2.1, ms=5.6, capsize=2.8,
+                 label=r'PI-QMD $^{40}$Ca+$^{40}$Ca (1600 ev, $N=Z$)')
     ax2.set_yscale('log')
     ax2.set_xticks(idx_sp)
     ax2.set_xticklabels(labels_sp)
@@ -109,30 +116,26 @@ def main():
     ax3.legend(loc='upper left', fontsize=8.0)
     style_square_ax(ax3)
 
-    # Panel (d): Midrapidity flow slope dv1/dy0 vs cluster mass number A = 1, 2, 3, 4
-    def fit_slope(yv, vv, ev, mask):
-        w = 1.0 / np.maximum(ev[mask], 0.02) ** 2
-        s = np.sum(w * yv[mask] * vv[mask]) / np.sum(w * (yv[mask] ** 2))
-        se = 1.0 / np.sqrt(np.sum(w * (yv[mask] ** 2)))
-        return s, se
-
-    m_fit = np.abs(y0) < 0.55
-    s1, e1 = fit_slope(y0, v1_p, e1_p, m_fit)
-    s2, e2 = fit_slope(y0, v1_d, e1_d, m_fit)
-    s3, e3 = fit_slope(y0, v1_3, e1_3, m_fit)
-    s4, e4 = fit_slope(y0, v1_4, e1_4, m_fit)
+    def get_slopes(fl_tbl):
+        sl, er = [], []
+        for sp in ('p', 'd', 'A3', 'He4'):
+            vs, es = symmetrize_odd_v1(y0, fl_tbl[f'v1_{sp}'], fl_tbl[f'e1_{sp}'], fl_tbl[f'n_{sp}'])
+            mk = (np.abs(y0) < 0.55) & ((fl_tbl[f'n_{sp}'] + fl_tbl[f'n_{sp}'][::-1]) > 0)
+            w = 1.0 / np.maximum(es[mk], 0.005) ** 2
+            sl.append(np.sum(w * y0[mk] * vs[mk]) / np.sum(w * (y0[mk] ** 2)))
+            er.append(1.0 / np.sqrt(np.sum(w * (y0[mk] ** 2))))
+        return np.array(sl), np.array(er)
 
     A_arr = np.array([1, 2, 3, 4])
-    sl_pi = np.array([s1, s2, s3, s4])
-    er_pi = np.array([e1, e2, e3, e4])
-    # FOPI 400 AMeV Au+Au (b~5-6 fm, M3) empirical cluster slope scaling (Reisdorf et al., NPA 876, 1, 2012)
+    sl_pi, er_pi = get_slopes(fl_au)
+    sl_70, er_70 = get_slopes(fl_70)
     sl_fopi = np.array([0.74, 0.98, 1.12, 1.24])
     er_fopi = np.array([0.05, 0.06, 0.07, 0.09])
 
-    ax4.errorbar(A_arr, sl_pi, yerr=er_pi, fmt='o-', color='#059669', lw=2.4, ms=6.5, capsize=3.5,
-                 label=r'PI-QMD ($p_T/A \geq 70$ MeV/$c$)')
-    ax4.errorbar([1.0], [0.664], yerr=[0.026], fmt='D', mfc='none', mec='#059669', mew=1.8, ecolor='#059669', ms=6.5, capsize=3.5,
-                 label=r'PI-QMD $p$ ($u_{t0}\geq 0.40$ cut)')
+    ax4.errorbar(A_arr, sl_pi, yerr=er_pi, fmt='o-', color='#059669', lw=2.4, ms=6.4, capsize=3.5,
+                 label=r'PI-QMD ($u_{t0}\geq 0.40$, 520 events)')
+    ax4.errorbar(A_arr, sl_70, yerr=er_70, fmt='^-.', color='#2563eb', lw=2.0, ms=5.8, capsize=3.2,
+                 label=r'PI-QMD ($p_T/A \geq 70$ MeV/$c$, 520 events)')
     ax4.errorbar(A_arr, sl_fopi, yerr=er_fopi, fmt='s--', color='0.20', lw=1.8, ms=5.8, capsize=3.5,
                  label=r'FOPI ($u_{t0}>0.40$, NPA 2012)')
     ax4.set_xticks(A_arr)

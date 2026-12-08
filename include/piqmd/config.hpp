@@ -154,8 +154,7 @@ struct ModelParams {
     double mu_omega_fm2   = 0.72;   // Vector Gaussian range [fm^-2]
     double lambda_ff_gev  = 2.05;   // Covariant meson-nucleon vertex cutoff [GeV]
     double c_screen_fm3   = 2.00;   // HS scalar screening calibrated to K0 ~ 230 MeV saturation EoS
-    double sigma_E_mev    = 18.0;   // Energy smearing for 2<->1 deuteron coalescence [MeV]
-    bool dynamic_widths   = true;   // Evolve 3x3 complex symmetric width A_i(t)
+    bool dynamic_widths   = true;   // Evolve 3x3 spatial width A_i(t) and energy-time width A_{E,i}(t)
     bool enable_rmf       = true;   // Relativistic sigma-omega worldline interactions
     bool enable_coulomb   = true;   // Smeared Gaussian Coulomb repulsion between charged hadrons
     bool enable_hs_nlo    = true;   // Include -laplacian/m_M^2 Hubbard-Stratonovich NLO
@@ -163,12 +162,10 @@ struct ModelParams {
     bool enable_spin      = true;   // Evolve spin precession + coherent sigma+omega_0 L.S
     bool enable_elastic_nn = true;  // Pauli-blocked short-range hard-core NN->NN scattering
     bool enable_inelastic = true;   // Enable NN<->NDelta and Delta<->Npi transitions
-    bool enable_deuteron  = true;   // Enable spin-projected 2<->1 p+n<->d coalescence
+    bool enable_deuteron  = true;   // Enable bath-free dynamic-width 1+2+k <-> d+k' coalescence
     bool enable_light_clusters = true; // Enable t, 3He, 4He, and excited 4He*/5He/5Li channels
     bool enable_strangeness = true; // Enable BB/piN -> BYK, Lambda spin-vorticity, and 3_Lambda H / 4_Lambda H/He
     int32_t strange_oversample = 1; // Weighted worldline oversampling M_s >= 1 (conserves weighted B, Q, S = 0!)
-    double gamma0_fm      = 0.25;   // Screened O(rho_B) medium catalysis prefactor [fm^-1]
-    double omega_c0_mev   = 28.0;   // Zero-temperature KMS bath recoil bandwidth baseline [MeV]
     double alpha_pauli    = 0.85;   // Slater-determinant Pauli shift coefficient in in-medium binding
     bool unpolarized_lambda_birth = false; // Initialize Lambda Bloch vector at 0 to test pure relaxation
 };
