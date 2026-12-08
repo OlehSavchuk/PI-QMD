@@ -262,6 +262,12 @@ void test_microcanonical_recoil_and_dynamic_width_overlap() {
     const double p_mat_lor = cluster_jacobi_2to1_prob(Vec3{0.4, 0.0, 0.3}, Vec3{0.1, 0.0, 0.0}, Vec3{-0.1, 0.0, 0.0}, mN, mN, 0.75, 0.065, 2.22457, 0.0, 0.85, 0.25, 45.0, 50.0, 1, 1, &Ar_lor, &Ar_lor);
     PIQMD_ASSERT(std::fabs(p_scalar - p_mat_iso) < 1e-12, "3x3 isotropic width overlap must match scalar A0 limit");
     PIQMD_ASSERT(std::fabs(p_mat_lor - p_mat_iso) > 1e-4, "3x3 Lorentz-contracted width must modulate overlap");
+    const SymMat3 Ai_hub = SymMat3::identity(-0.12);
+    const double p_outward = cluster_jacobi_2to1_prob(Vec3{1.1, 0.0, 0.0}, Vec3{0.35, 0.0, 0.0}, Vec3{-0.35, 0.0, 0.0}, mN, mN, 0.75, 0.065, 2.22457, 0.0, 0.85, 0.25, 45.0, 50.0, 1, 1, &Ar_iso, &Ar_iso, &Ai_hub, &Ai_hub);
+    const double p_inward  = cluster_jacobi_2to1_prob(Vec3{1.1, 0.0, 0.0}, Vec3{-0.35, 0.0, 0.0}, Vec3{0.35, 0.0, 0.0}, mN, mN, 0.75, 0.065, 2.22457, 0.0, 0.85, 0.25, 45.0, 50.0, 1, 1, &Ar_iso, &Ar_iso, &Ai_hub, &Ai_hub);
+    PIQMD_ASSERT(p_outward > p_inward, "Outward Hubble phase chirp (Ai < 0, q . r > 0) must favor outward over inward pairs");
+    PIQMD_ASSERT(effective_kms_bandwidth_mev(28.0, 0.0, 40.0) == 28.0 + 0.45 * 40.0, "Off-shell nucleon width must vanish in vacuum");
+    PIQMD_ASSERT(effective_kms_bandwidth_mev(28.0, 1.0, 40.0) > 28.0 + 0.45 * 40.0, "Off-shell nucleon width must broaden KMS kernel in medium");
 
     // 2. Verify exact microcanonical 4-momentum conservation in p + n + k -> d + k'
     HostBatchState st;

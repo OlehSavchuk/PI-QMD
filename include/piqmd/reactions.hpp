@@ -154,6 +154,14 @@ PIQMD_HD double medium_catalysis_rate_fm(double rho_ratio, double gamma0_fm = 0.
     return gamma0_fm * (rho_ratio / 0.22) / (1.0 + 0.55 * rho_ratio);
 }
 
+// In-medium nucleon energy-time Gaussian width sigma_{E,N}(rho_B, T) [MeV] (vanishes identically in vacuum rho_B -> 0!)
+PIQMD_HD double effective_kms_bandwidth_mev(double omega_c0_mev, double rho_ratio, double T_mev) {
+    const double om_bath = omega_c0_mev + 0.45 * T_mev;
+    if (rho_ratio <= 1e-5) return om_bath;
+    const double sig_E_N = (12.0 + 0.12 * T_mev) * (rho_ratio / (1.0 + 0.55 * rho_ratio));
+    return std::sqrt(om_bath * om_bath + 2.0 * sig_E_N * sig_E_N);
+}
+
 // KMS bath spectral weight S_KMS^{+-}(dE_mev; omega_c_mev, T_mev):
 //   direction = +1 (2->1 emission into bath), -1 (1->2 absorption from bath)
 //   Symmetric recoil envelope exp(-dE^2 / 2 omega_c^2) * min(1, exp(+-dE / T)):
@@ -206,7 +214,8 @@ PIQMD_HD double cluster_jacobi_2to1_prob(
     double sigma0_fm, double gamma_cat_fm,
     double omega_c_mev = 18.0, double T_mev = 60.0,
     int32_t B1_in = 0, int32_t B2_in = 0,
-    const SymMat3* Ar1 = nullptr, const SymMat3* Ar2 = nullptr)
+    const SymMat3* Ar1 = nullptr, const SymMat3* Ar2 = nullptr,
+    const SymMat3* Ai1 = nullptr, const SymMat3* Ai2 = nullptr)
 {
     if (gamma_cat_fm <= 1e-9 || W_spin <= 0.0) return 0.0;
     const double om_tot_mev = (gamma_res_mev > 0.01)
@@ -227,15 +236,50 @@ PIQMD_HD double cluster_jacobi_2to1_prob(
 
     double pref = 0.0, sp_arg = 0.0;
     if (Ar1 && Ar2) {
-        // Exact 3x3 dynamic-width relative Gaussian overlap matching Eq. (10) (harmonic sum A_pkt_rel = (Ar1^-1 + Ar2^-1)^-1)
-        const SymMat3 A_pkt_rel = (Ar1->inv() + Ar2->inv()).inv();
-        const SymMat3 S_tot = A_pkt_rel + SymMat3::identity(A_int_fm2);
-        const double det_rel = A_pkt_rel.det(), det_tot = S_tot.det();
-        if (det_rel <= 1e-24 || det_tot <= 1e-24) return 0.0;
-        const SymMat3 S_inv = S_tot.inv();
-        pref = std::sqrt(det_rel * std::pow(4.0 * A_int_fm2, 3.0)) / det_tot;
-        sp_arg = r_12.dot(A_pkt_rel.mul_vec(S_inv.mul_vec(r_12 * (2.0 * A_int_fm2))))
-               + 0.5 * q_12.dot(S_inv.mul_vec(q_12));
+        // Exact 3x3 complex dynamic-width relative Gaussian overlap A_rel = (A_1^-1 + A_2^-1)^-1
+        // with A_a = Ar_a + i Ai_a (retaining Ai_a preserves full momentum covariance C_p = Ar + Ai Ar^-1 Ai
+        // and outward Hubble phase-chirp alignment during expansion!)
+        const SymMat3 zero_I{};
+        SymMat3 R1 = *Ar1, R2 = *Ar2;
+        SymMat3 I1 = Ai1 ? *Ai1 : zero_I;
+        SymMat3 I2 = Ai2 ? *Ai2 : zero_I;
+        // Enforce strong-interaction collisional coherence scale (~0.90 fm / sqrt(B_a), matching physics_kernels.hpp)
+        // while preserving full 3x3 Lorentz-contracted & shear-tilted tensor anisotropy!
+        const double max_tr1 = (3.0 * 0.86 * 0.86) / B1_est;
+        const double tr1 = (R1.inv() * 0.25).trace();
+        if (tr1 > max_tr1) { const double s1 = tr1 / max_tr1; R1 = R1 * s1; I1 = I1 * (1.0 / s1); }
+        const double max_tr2 = (3.0 * 0.86 * 0.86) / B2_est;
+        const double tr2 = (R2.inv() * 0.25).trace();
+        if (tr2 > max_tr2) { const double s2 = tr2 / max_tr2; R2 = R2 * s2; I2 = I2 * (1.0 / s2); }
+
+        const SymMat3 Ar1_inv = R1.inv();
+        const SymMat3 Ar2_inv = R2.inv();
+        const SymMat3 W1 = R1 + sym_sandwich(I1, Ar1_inv);
+        const SymMat3 W2 = R2 + sym_sandwich(I2, Ar2_inv);
+        const SymMat3 SR1 = W1.inv();
+        const SymMat3 SR2 = W2.inv();
+        const SymMat3 SI1 = sym_triple_sum(Ar1_inv, I1, SR1) * 0.5;
+        const SymMat3 SI2 = sym_triple_sum(Ar2_inv, I2, SR2) * 0.5;
+        const SymMat3 SR = SR1 + SR2;
+        const SymMat3 SI = SI1 + SI2;
+        const SymMat3 SR_inv = SR.inv();
+        const SymMat3 U_rel = SR + sym_sandwich(SI, SR_inv);
+        const SymMat3 Ar_rel = U_rel.inv();
+        const SymMat3 Ai_rel = sym_triple_sum(SR_inv, SI, Ar_rel) * 0.5;
+
+        const SymMat3 M_R = Ar_rel + SymMat3::identity(A_int_fm2);
+        const double det_rel = Ar_rel.det(), det_MR = M_R.det();
+        if (det_rel <= 1e-24 || det_MR <= 1e-24) return 0.0;
+        const SymMat3 M_R_inv = M_R.inv();
+        const SymMat3 W_M = M_R + sym_sandwich(Ai_rel, M_R_inv);
+        const double det_WM = W_M.det();
+        if (det_WM <= 1e-24) return 0.0;
+        const SymMat3 W_M_inv = W_M.inv();
+
+        pref = std::sqrt((det_rel * std::pow(4.0 * A_int_fm2, 3.0)) / (det_MR * det_WM));
+        const Vec3 q_eff = q_12 + Ai_rel.mul_vec(M_R_inv.mul_vec(r_12)) * (2.0 * A_int_fm2);
+        sp_arg = (2.0 * A_int_fm2) * r_12.dot(Ar_rel.mul_vec(M_R_inv.mul_vec(r_12)))
+               + 0.5 * q_eff.dot(W_M_inv.mul_vec(q_eff));
     } else {
         const double A_pkt_rel = ((B1_est * B2_est) / (B1_est + B2_est)) * A0;
         const double denom = A_pkt_rel + A_int_fm2;
@@ -488,8 +532,8 @@ PIQMD_HD void merge_two_into_cluster(
     st.species[gi] = s_out;
     st.X[gi] = X_cm;
     st.P[gi] = P_out;
-    st.Ar[gi] = (st.Ar[gi] + st.Ar[gj]) * 0.5;
-    st.Ai[gi] = (st.Ai[gi] + st.Ai[gj]) * 0.5;
+    st.Ar[gi] = st.Ar[gi] + st.Ar[gj];
+    st.Ai[gi] = st.Ai[gi] + st.Ai[gj];
     st.spin[gi] = spin_out;
     st.m_eff[gi] = mC_eff;
     st.species[gj] = Species::Inactive;
@@ -713,7 +757,7 @@ PIQMD_HD void run_event_reactions(
             const double rho_loc = (st.omega0[gi] / 3.392) / 0.16;
             const double gamma_cat = medium_catalysis_rate_fm(rho_loc, params.gamma0_fm);
             const double T_loc = local_medium_temperature_mev(st, b, st.X[gi], A0);
-            const double omega_c = params.omega_c0_mev + 0.45 * T_loc;
+            const double omega_c = effective_kms_bandwidth_mev(params.omega_c0_mev, rho_loc, T_loc);
             const double m_rat = st.m_eff[gi] / bare_mass_fm_inv(si);
             const Vec3 p_nuc = st.P[gi] * 0.5;
             const double fp = pauli_cluster_constituent_occ(st, b, i, -1, Species::Proton,  st.X[gi], p_nuc, st.spin[gi], 0.130, A0);
@@ -764,7 +808,7 @@ PIQMD_HD void run_event_reactions(
             const double rho_loc = (st.omega0[gi] / 3.392) / 0.16;
             const double gamma_cat = medium_catalysis_rate_fm(rho_loc, params.gamma0_fm);
             const double T_loc = local_medium_temperature_mev(st, b, st.X[gi], A0);
-            const double omega_c = params.omega_c0_mev + 0.45 * T_loc;
+            const double omega_c = effective_kms_bandwidth_mev(params.omega_c0_mev, rho_loc, T_loc);
             const double m_rat = st.m_eff[gi] / bare_mass_fm_inv(si);
             const Vec3 p_nuc = st.P[gi] * (1.0 / static_cast<double>(baryon_number(si)));
             const double A_cn = (si == Species::Helium4) ? 0.310 : 0.210;
@@ -825,7 +869,7 @@ PIQMD_HD void run_event_reactions(
             const double rho_loc = (st.omega0[gi] / 3.392) / 0.16;
             const double gamma_cat = medium_catalysis_rate_fm(rho_loc, params.gamma0_fm);
             const double T_loc = local_medium_temperature_mev(st, b, st.X[gi], A0);
-            const double omega_c = params.omega_c0_mev + 0.45 * T_loc;
+            const double omega_c = effective_kms_bandwidth_mev(params.omega_c0_mev, rho_loc, T_loc);
             const double m_rat = st.m_eff[gi] / bare_mass_fm_inv(si);
             const Vec3 p_nuc = st.P[gi] * (1.0 / static_cast<double>(baryon_number(si)));
             const double A_cn = (si == Species::Hypertriton) ? 0.065 : 0.160;
@@ -894,7 +938,7 @@ PIQMD_HD void run_event_reactions(
                         const Vec3 p_nuc = (st.P[gC] + st.P[gY]) * (1.0 / B_sum);
                         const double m_rat = (st.m_eff[gC] + st.m_eff[gY]) / (bare_mass_fm_inv(sC) + bare_mass_fm_inv(sY));
                         const double T_loc = local_medium_temperature_mev(st, b, X_cm, A0);
-                        const double omega_c = params.omega_c0_mev + 0.45 * T_loc;
+                        const double omega_c = effective_kms_bandwidth_mev(params.omega_c0_mev, rho_ratio, T_loc);
                         const double fp = pauli_cluster_constituent_occ(st, b, i, j, Species::Proton,  X_cm, p_nuc, st.spin[gY], 0.140, A0);
                         const double fn = pauli_cluster_constituent_occ(st, b, i, j, Species::Neutron, X_cm, p_nuc, st.spin[gY], 0.140, A0);
                         double rate_hyp = 0.0;
@@ -904,7 +948,7 @@ PIQMD_HD void run_event_reactions(
                             if (dB_st > 0.0) {
                                 const double W_j12 = std::max(0.0, (1.0 - st.spin[gC].dot(st.spin[gY])) / 3.0);
                                 rate_hyp = (1.0 - 0.5 * fp) * (1.0 - 0.5 * fn) * cluster_jacobi_2to1_prob(
-                                    R, st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], W_j12, 0.028, dB_st, 0.0, params.sigma0_fm, gamma_cat, omega_c, T_loc, baryon_number(si), baryon_number(sj), &st.Ar[gi], &st.Ar[gj]);
+                                    R, st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], W_j12, 0.028, dB_st, 0.0, params.sigma0_fm, gamma_cat, omega_c, T_loc, baryon_number(si), baryon_number(sj), &st.Ar[gi], &st.Ar[gj], &st.Ai[gi], &st.Ai[gj]);
                                 sHyp = Species::Hypertriton;
                             }
                         } else if (sY == Species::Lambda && (sC == Species::Triton || sC == Species::Helium3)) {
@@ -914,15 +958,15 @@ PIQMD_HD void run_event_reactions(
                             const double dB_s0 = in_medium_binding_mev(dB0, 0.084, 800.0, m_rat, 0.35 * (fp + fn), params.alpha_pauli);
                             const double dB_s1 = in_medium_binding_mev(dB1, 0.072, 800.0, m_rat, 0.35 * (fp + fn), params.alpha_pauli);
                             const double sd = st.spin[gC].dot(st.spin[gY]);
-                            if (dB_s0 > 0.0) rate_hyp += cluster_jacobi_2to1_prob(R, st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], std::max(0.0, 0.25 * (1.0 - sd)), 0.084, dB_s0, 0.0, params.sigma0_fm, gamma_cat, omega_c, T_loc, baryon_number(si), baryon_number(sj), &st.Ar[gi], &st.Ar[gj]);
-                            if (dB_s1 > 0.0) rate_hyp += cluster_jacobi_2to1_prob(R, st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], std::max(0.0, 0.25 * (3.0 + sd)), 0.072, dB_s1, 0.0, params.sigma0_fm, gamma_cat, omega_c, T_loc, baryon_number(si), baryon_number(sj), &st.Ar[gi], &st.Ar[gj]);
+                            if (dB_s0 > 0.0) rate_hyp += cluster_jacobi_2to1_prob(R, st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], std::max(0.0, 0.25 * (1.0 - sd)), 0.084, dB_s0, 0.0, params.sigma0_fm, gamma_cat, omega_c, T_loc, baryon_number(si), baryon_number(sj), &st.Ar[gi], &st.Ar[gj], &st.Ai[gi], &st.Ai[gj]);
+                            if (dB_s1 > 0.0) rate_hyp += cluster_jacobi_2to1_prob(R, st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], std::max(0.0, 0.25 * (3.0 + sd)), 0.072, dB_s1, 0.0, params.sigma0_fm, gamma_cat, omega_c, T_loc, baryon_number(si), baryon_number(sj), &st.Ar[gi], &st.Ar[gj], &st.Ai[gi], &st.Ai[gj]);
                             rate_hyp *= (1.0 - 0.5 * fp) * (1.0 - 0.5 * fn);
                         } else if (sY == Species::Hypertriton && is_nucleon(sC)) {
                             sHyp = (sC == Species::Neutron) ? Species::HyperH4 : Species::HyperHe4;
                             const double dB_st = in_medium_binding_mev((sC == Species::Neutron) ? 8.35 : 7.86, 0.095, 710.0, m_rat, 0.45 * (fp + fn), params.alpha_pauli);
                             if (dB_st > 0.0) {
                                 rate_hyp = (1.0 - fp) * (1.0 - fn) * cluster_jacobi_2to1_prob(
-                                    R, st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], 1.0, 0.095, dB_st, 0.0, params.sigma0_fm, gamma_cat, omega_c, T_loc, baryon_number(si), baryon_number(sj), &st.Ar[gi], &st.Ar[gj]);
+                                    R, st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], 1.0, 0.095, dB_st, 0.0, params.sigma0_fm, gamma_cat, omega_c, T_loc, baryon_number(si), baryon_number(sj), &st.Ar[gi], &st.Ar[gj], &st.Ai[gi], &st.Ai[gj]);
                             }
                         }
                         if (rate_hyp > 0.0 && rng_uniform(rng) < (1.0 - std::exp(-rate_hyp * dt))) {
@@ -962,10 +1006,10 @@ PIQMD_HD void run_event_reactions(
                     const double dB_star = in_medium_binding_mev(2.22457, 0.065, 0.5 * 938.918, m_rat, fp + fn, params.alpha_pauli);
                     if (dB_star > 0.0) {
                         const double T_loc = local_medium_temperature_mev(st, b, X_cm, A0);
-                        const double omega_c = params.omega_c0_mev + 0.45 * T_loc;
+                        const double omega_c = effective_kms_bandwidth_mev(params.omega_c0_mev, rho_ratio, T_loc);
                         const double W_spn_d = std::min(1.0, std::max(0.0, 0.25 * (3.0 + st.spin[gi].dot(st.spin[gj]))));
                         const double w_rate = (1.0 - fp) * (1.0 - fn) * cluster_jacobi_2to1_prob(
-                            R, st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], W_spn_d, 0.065, dB_star, 0.0, params.sigma0_fm, gamma_cat, omega_c, T_loc, 1, 1, &st.Ar[gi], &st.Ar[gj]);
+                            R, st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], W_spn_d, 0.065, dB_star, 0.0, params.sigma0_fm, gamma_cat, omega_c, T_loc, 1, 1, &st.Ar[gi], &st.Ar[gj], &st.Ai[gi], &st.Ai[gj]);
                         if (rng_uniform(rng) < (1.0 - std::exp(-w_rate * dt))) {
                             merge_two_into_cluster(st, gi, gj, Species::Deuteron, s_sum, b);
                             used_slot[i] = used_slot[j] = true;
@@ -985,7 +1029,7 @@ PIQMD_HD void run_event_reactions(
                     const Vec3 p_nuc = (st.P[gi] + st.P[gj]) * (1.0 / B_sum);
                     const double m_rat = (st.m_eff[gi] + st.m_eff[gj]) / (bare_mass_fm_inv(si) + bare_mass_fm_inv(sj));
                     const double T_loc = local_medium_temperature_mev(st, b, X_cm, A0);
-                    const double omega_c = params.omega_c0_mev + 0.45 * T_loc;
+                    const double omega_c = effective_kms_bandwidth_mev(params.omega_c0_mev, rho_ratio, T_loc);
 
                     // d + N -> t / 3He
                     if ((si == Species::Deuteron && is_nucleon(sj)) || (is_nucleon(si) && sj == Species::Deuteron)) {
@@ -999,7 +1043,7 @@ PIQMD_HD void run_event_reactions(
                         if (dB_star > 0.0) {
                             const double W_spn = std::max(0.0, (1.0 - st.spin[gi].dot(st.spin[gj])) / 3.0);
                             const double p3 = (1.0 - fp) * (1.0 - fn) * cluster_jacobi_2to1_prob(
-                                R, st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], W_spn, 0.105, dB_star, 0.0, params.sigma0_fm, gamma_cat, omega_c, T_loc, baryon_number(si), baryon_number(sj), &st.Ar[gi], &st.Ar[gj]);
+                                R, st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], W_spn, 0.105, dB_star, 0.0, params.sigma0_fm, gamma_cat, omega_c, T_loc, baryon_number(si), baryon_number(sj), &st.Ar[gi], &st.Ar[gj], &st.Ai[gi], &st.Ai[gj]);
                             if (rng_uniform(rng) < (1.0 - std::exp(-p3 * dt))) {
                                 merge_two_into_cluster(st, gi, gj, sOut, st.spin[gN] * (-1.0), b);
                                 used_slot[i] = used_slot[j] = true;
@@ -1021,11 +1065,11 @@ PIQMD_HD void run_event_reactions(
                         if (dB_star > 0.0) {
                             const double W_s0 = std::max(0.0, 0.25 * (1.0 - st.spin[gi].dot(st.spin[gj])));
                             p_gs = (1.0 - fp) * (1.0 - fn) * cluster_jacobi_2to1_prob(
-                                R, st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], W_s0, 0.155, dB_star, 0.0, params.sigma0_fm, gamma_cat, omega_c, T_loc, baryon_number(si), baryon_number(sj), &st.Ar[gi], &st.Ar[gj]);
+                                R, st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], W_s0, 0.155, dB_star, 0.0, params.sigma0_fm, gamma_cat, omega_c, T_loc, baryon_number(si), baryon_number(sj), &st.Ar[gi], &st.Ar[gj], &st.Ai[gi], &st.Ai[gj]);
                         }
                         const double e_res = (sN == Species::Proton) ? -1.196 : -0.432;
                         const double p_ex = (1.0 - fp) * (1.0 - fn) * cluster_jacobi_2to1_prob(
-                            R, st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], 0.25, 0.085, e_res, 0.84, params.sigma0_fm, gamma_cat, omega_c, T_loc, baryon_number(si), baryon_number(sj), &st.Ar[gi], &st.Ar[gj]);
+                            R, st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], 0.25, 0.085, e_res, 0.84, params.sigma0_fm, gamma_cat, omega_c, T_loc, baryon_number(si), baryon_number(sj), &st.Ar[gi], &st.Ar[gj], &st.Ai[gi], &st.Ai[gj]);
                         const double w_tot = (p_gs + p_ex) * dt;
                         const double p_any = (w_tot > 1e-12) ? (1.0 - std::exp(-w_tot)) : 0.0;
                         const double u_r = rng_uniform(rng);
@@ -1044,7 +1088,7 @@ PIQMD_HD void run_event_reactions(
                         if (dB_star > 0.0) {
                             const double W_s0 = std::max(0.0, 2.0 * (1.0 - st.spin[gi].dot(st.spin[gj])) / 9.0);
                             const double p_dd = (1.0 - fp) * (1.0 - fn) * cluster_jacobi_2to1_prob(
-                                R, st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], W_s0, 0.145, dB_star, 0.0, params.sigma0_fm, gamma_cat, omega_c, T_loc, 2, 2, &st.Ar[gi], &st.Ar[gj]);
+                                R, st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], W_s0, 0.145, dB_star, 0.0, params.sigma0_fm, gamma_cat, omega_c, T_loc, 2, 2, &st.Ar[gi], &st.Ar[gj], &st.Ai[gi], &st.Ai[gj]);
                             if (rng_uniform(rng) < (1.0 - std::exp(-p_dd * dt))) {
                                 merge_two_into_cluster(st, gi, gj, Species::Helium4, Vec3{}, b);
                                 used_slot[i] = used_slot[j] = true;
@@ -1062,7 +1106,7 @@ PIQMD_HD void run_event_reactions(
                         const double fp = pauli_cluster_constituent_occ(st, b, i, j, Species::Proton,  X_cm, p_nuc, st.spin[gN], 0.250, A0);
                         const double fn = pauli_cluster_constituent_occ(st, b, i, j, Species::Neutron, X_cm, p_nuc, st.spin[gN], 0.250, A0);
                         const double p5 = (1.0 - fp) * (1.0 - fn) * cluster_jacobi_2to1_prob(
-                            R, st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], 0.667, 0.085, e_res, gam, params.sigma0_fm, gamma_cat, omega_c, T_loc, baryon_number(si), baryon_number(sj), &st.Ar[gi], &st.Ar[gj]);
+                            R, st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], 0.667, 0.085, e_res, gam, params.sigma0_fm, gamma_cat, omega_c, T_loc, baryon_number(si), baryon_number(sj), &st.Ar[gi], &st.Ar[gj], &st.Ai[gi], &st.Ai[gj]);
                         if (rng_uniform(rng) < (1.0 - std::exp(-p5 * dt))) {
                             merge_two_into_cluster(st, gi, gj, sOut, st.spin[gN], b);
                             used_slot[i] = used_slot[j] = true;

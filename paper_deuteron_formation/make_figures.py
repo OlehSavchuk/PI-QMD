@@ -37,7 +37,9 @@ def make_fig1_goldilocks():
     rho_rat = np.linspace(0.002, 1.25, 450)
     gamma_cat = 0.25 * (rho_rat / 0.22) / (1.0 + 0.55 * rho_rat)
     T_eff = 14.0 + 48.0 * np.minimum(1.2, rho_rat)
-    omega_c = 28.0 + 0.45 * T_eff
+    om_bath = 28.0 + 0.45 * T_eff
+    sig_E_N = (12.0 + 0.12 * T_eff) * (rho_rat / (1.0 + 0.55 * rho_rat))
+    omega_c = np.sqrt(om_bath**2 + 2.0 * sig_E_N**2)
     m_rat = np.maximum(0.40, 1.0 - 0.284 * rho_rat)
     f_warm = np.minimum(0.95, 0.26 * (rho_rat ** 1.15))
     T_zp0 = (3.0 * 0.065 * HBARC**2) / M_N_MEV
@@ -221,9 +223,9 @@ def make_fig4_fopi_yields():
 
     idx_sp = np.arange(5)
     labels_sp = [r'$p$', r'$d$', r'$t$', r'$^{3}\mathrm{He}$', r'$^{4}\mathrm{He}$']
-    au_post = np.array([99.438, 41.188, 7.438, 4.875, 0.875])
+    au_post = np.array([99.438, 43.438, 6.875, 3.562, 1.000])
     au_pre  = np.array([au['p'][-1], au['d'][-1], au['t'][-1], au['He3'][-1], au['He4'][-1]])
-    ca_post = np.array([23.625, 12.031, 1.188, 1.344, 0.156])
+    ca_post = np.array([24.750, 11.125, 1.312, 1.375, 0.125])
     fopi_au = np.array([86.0, 42.1, 10.8, 6.0, 2.4])
     fopi_er = np.array([6.5,  3.8,  1.2,  0.7, 0.45])
 
