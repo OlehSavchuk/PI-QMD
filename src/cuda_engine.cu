@@ -173,6 +173,8 @@ void alloc_device_batch(BatchView& v, int32_t B, int32_t N_max) {
     PIQMD_CUDA_CHECK(cudaMalloc(&v.omega0,    tot * sizeof(double)));
     PIQMD_CUDA_CHECK(cudaMalloc(&v.omega_vec, tot * sizeof(Vec3)));
     PIQMD_CUDA_CHECK(cudaMalloc(&v.leak_rate, tot * sizeof(double)));
+    PIQMD_CUDA_CHECK(cudaMalloc(&v.t_fo,      tot * sizeof(double)));
+    PIQMD_CUDA_CHECK(cudaMalloc(&v.rho_fo,    tot * sizeof(double)));
     PIQMD_CUDA_CHECK(cudaMalloc(&v.from_res,  tot * sizeof(int32_t)));
     PIQMD_CUDA_CHECK(cudaMalloc(&v.weight,    tot * sizeof(double)));
     PIQMD_CUDA_CHECK(cudaMalloc(&v.num_slots, static_cast<size_t>(B) * sizeof(int32_t)));
@@ -183,7 +185,8 @@ void free_device_batch(BatchView& v) {
     cudaFree(v.species); cudaFree(v.X); cudaFree(v.P);
     cudaFree(v.Ar); cudaFree(v.Ai); cudaFree(v.ZEr); cudaFree(v.ZEi); cudaFree(v.spin);
     cudaFree(v.m_eff); cudaFree(v.omega0); cudaFree(v.omega_vec);
-    cudaFree(v.leak_rate); cudaFree(v.from_res); cudaFree(v.weight); cudaFree(v.num_slots); cudaFree(v.rng_state);
+    cudaFree(v.leak_rate); cudaFree(v.t_fo); cudaFree(v.rho_fo);
+    cudaFree(v.from_res); cudaFree(v.weight); cudaFree(v.num_slots); cudaFree(v.rng_state);
     v = {};
 }
 
@@ -231,11 +234,14 @@ void CudaBatchEngine::upload(const HostBatchState& h) {
     PIQMD_CUDA_CHECK(cudaMemcpy(d_state_.omega0,    h.omega0.data(),    tot * sizeof(double),   cudaMemcpyHostToDevice));
     PIQMD_CUDA_CHECK(cudaMemcpy(d_state_.omega_vec, h.omega_vec.data(), tot * sizeof(Vec3),     cudaMemcpyHostToDevice));
     PIQMD_CUDA_CHECK(cudaMemcpy(d_state_.leak_rate, h.leak_rate.data(), tot * sizeof(double),   cudaMemcpyHostToDevice));
+    PIQMD_CUDA_CHECK(cudaMemcpy(d_state_.t_fo,      h.t_fo.data(),      tot * sizeof(double),   cudaMemcpyHostToDevice));
+    PIQMD_CUDA_CHECK(cudaMemcpy(d_state_.rho_fo,    h.rho_fo.data(),    tot * sizeof(double),   cudaMemcpyHostToDevice));
     PIQMD_CUDA_CHECK(cudaMemcpy(d_state_.from_res,  h.from_res.data(),  tot * sizeof(int32_t),  cudaMemcpyHostToDevice));
     PIQMD_CUDA_CHECK(cudaMemcpy(d_state_.weight,    h.weight.data(),    tot * sizeof(double),   cudaMemcpyHostToDevice));
     PIQMD_CUDA_CHECK(cudaMemcpy(d_state_.num_slots, h.num_slots.data(), static_cast<size_t>(batch_size_) * sizeof(int32_t),  cudaMemcpyHostToDevice));
     PIQMD_CUDA_CHECK(cudaMemcpy(d_state_.rng_state, h.rng_state.data(), static_cast<size_t>(batch_size_) * sizeof(uint64_t), cudaMemcpyHostToDevice));
     PIQMD_CUDA_CHECK(cudaMemcpy(d_scratch_.num_slots, h.num_slots.data(), static_cast<size_t>(batch_size_) * sizeof(int32_t), cudaMemcpyHostToDevice));
+    d_state_.t_sim = h.t_sim;
 }
 
 void CudaBatchEngine::download(HostBatchState& h) const {
@@ -252,10 +258,13 @@ void CudaBatchEngine::download(HostBatchState& h) const {
     PIQMD_CUDA_CHECK(cudaMemcpy(h.omega0.data(),    d_state_.omega0,    tot * sizeof(double),   cudaMemcpyDeviceToHost));
     PIQMD_CUDA_CHECK(cudaMemcpy(h.omega_vec.data(), d_state_.omega_vec, tot * sizeof(Vec3),     cudaMemcpyDeviceToHost));
     PIQMD_CUDA_CHECK(cudaMemcpy(h.leak_rate.data(), d_state_.leak_rate, tot * sizeof(double),   cudaMemcpyDeviceToHost));
+    PIQMD_CUDA_CHECK(cudaMemcpy(h.t_fo.data(),      d_state_.t_fo,      tot * sizeof(double),   cudaMemcpyDeviceToHost));
+    PIQMD_CUDA_CHECK(cudaMemcpy(h.rho_fo.data(),    d_state_.rho_fo,    tot * sizeof(double),   cudaMemcpyDeviceToHost));
     PIQMD_CUDA_CHECK(cudaMemcpy(h.from_res.data(),  d_state_.from_res,  tot * sizeof(int32_t),  cudaMemcpyDeviceToHost));
     PIQMD_CUDA_CHECK(cudaMemcpy(h.weight.data(),    d_state_.weight,    tot * sizeof(double),   cudaMemcpyDeviceToHost));
     PIQMD_CUDA_CHECK(cudaMemcpy(h.num_slots.data(), d_state_.num_slots, static_cast<size_t>(batch_size_) * sizeof(int32_t),  cudaMemcpyDeviceToHost));
     PIQMD_CUDA_CHECK(cudaMemcpy(h.rng_state.data(), d_state_.rng_state, static_cast<size_t>(batch_size_) * sizeof(uint64_t), cudaMemcpyDeviceToHost));
+    h.t_sim = d_state_.t_sim;
 }
 
 void CudaBatchEngine::step_rk4(const ModelParams& params) {
@@ -277,6 +286,7 @@ void CudaBatchEngine::step_rk4(const ModelParams& params) {
             rk4_stage_kernel<<<grid1d, 256>>>(d_state_, d_scratch_, d_k_[s], stage_wt[s]);
         }
     }
+    d_state_.t_sim += dt;
     rk4_combine_kernel<<<grid1d, 256>>>(d_state_, d_k_[0], d_k_[1], d_k_[2], d_k_[3], dt);
     if (params.enable_elastic_nn || params.enable_inelastic || params.enable_deuteron || params.enable_strangeness) {
         const int32_t grid_ev = (batch_size_ + 63) / 64;

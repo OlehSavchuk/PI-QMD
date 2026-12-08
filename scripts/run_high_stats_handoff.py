@@ -79,9 +79,9 @@ def main():
             "--event-yields-csv", os.path.join(OUT, f"yields_caca_e{elab:.2f}.csv")] + extra)
 
     sens_variants = [
-        ("g0_lo", ["--gamma0", 0.20]), ("g0_hi", ["--gamma0", 0.30]),
-        ("wc_lo", ["--omega-c0", 22.4]), ("wc_hi", ["--omega-c0", 33.6]),
-        ("ap_lo", ["--alpha-pauli", 0.68]), ("ap_hi", ["--alpha-pauli", 1.02]),
+        ("ap_lo", ["--alpha-pauli", 0.68]),
+        ("ap_hi", ["--alpha-pauli", 1.02]),
+        ("fixed_w", ["--fixed-w"]),
     ]
     for vtag, vflags in sens_variants:
         for elab, steps in [(0.40, 196), (1.00, 164), (1.93, 144)]:
