@@ -265,7 +265,7 @@ void test_microcanonical_recoil_and_dynamic_width_overlap() {
     const double p_inward  = cluster_jacobi_2to1_prob(Vec3{1.1, 0.0, 0.0}, Vec3{-0.35, 0.0, 0.0}, Vec3{0.35, 0.0, 0.0}, mN, mN, 0.75, 0.065, 2.22457, 0.0, 0.85, 0.25, 35.0, 1, 1, &Ar_iso, &Ar_iso, &Ai_hub, &Ai_hub);
     PIQMD_ASSERT(p_outward > p_inward, "Outward Hubble phase chirp (Ai < 0, q . r > 0) must favor outward over inward pairs");
 
-    // 2. Verify dynamical energy-time width evolution Eq. (47) during binary collision & exact zero vacuum 3-body rate
+    // 2. Verify true off-shell width sigma_E^off(t): 0 in initial state -> >0 during collision -> 0 back in vacuum
     {
         ModelParams pe;
         pe.dt_fm = 0.05; pe.enable_elastic_nn = false; pe.enable_inelastic = false; pe.enable_deuteron = false;
@@ -275,10 +275,14 @@ void test_microcanonical_recoil_and_dynamic_width_overlap() {
         se.species[0] = Species::Proton;  se.X[0] = {+0.3, 0.0, -1.6}; se.P[0] = {0.0, 0.0, +2.4}; se.m_eff[0] = mN;
         se.species[1] = Species::Neutron; se.X[1] = {-0.3, 0.0, +1.6}; se.P[1] = {0.0, 0.0, -2.4}; se.m_eff[1] = mN;
         const double sigE_init = particle_sigma_E_mev(se.ZEr[0], se.ZEi[0]);
+        PIQMD_ASSERT(sigE_init == 0.0, "Initial asymptotic off-shell width must be identically zero");
         CpuBatchEngine eng_e(1, 4, 1);
-        eng_e.run(se, pe, 28); // right near closest approach!
+        eng_e.run(se, pe, 36); // right near closest approach (t = 1.8 fm/c)!
         const double sigE_mid = particle_sigma_E_mev(se.ZEr[0], se.ZEi[0]);
-        PIQMD_ASSERT(sigE_mid > sigE_init + 0.5, "Temporal curvature T_a must dynamically broaden sigma_E(t) during collision");
+        PIQMD_ASSERT(sigE_mid > 5.0, "Keldysh bath + temporal curvature must open off-shell width during collision");
+        eng_e.run(se, pe, 800); // long after separation into vacuum (t = 41.8 fm/c)!
+        const double sigE_vac = particle_sigma_E_mev(se.ZEr[0], se.ZEi[0]);
+        PIQMD_ASSERT(sigE_vac < 0.25, "Off-shell width must relax back to 0 in vacuum");
         int32_t gk_vac = -1;
         uint64_t rng_v = 42ULL;
         const double w_vac = eval_3body_capture_rate(se.view(), 0, 0, 1, Species::Deuteron, 0.75, 0.065, 2.22457, 0.0, 0.85, rng_v, gk_vac);
@@ -292,7 +296,7 @@ void test_microcanonical_recoil_and_dynamic_width_overlap() {
     st.species[0] = Species::Proton;  st.X[0] = {0.2, 0.0, 0.0}; st.P[0] = {0.35, 0.10, 0.20}; st.m_eff[0] = mN;
     st.species[1] = Species::Neutron; st.X[1] = {-0.2, 0.0, 0.0}; st.P[1] = {0.15, -0.05, 0.10}; st.m_eff[1] = mN;
     st.species[2] = Species::Proton;  st.X[2] = {0.0, 1.2, 0.0}; st.P[2] = {-0.20, 0.40, -0.30}; st.m_eff[2] = mN;
-    for (int k = 0; k < 3; ++k) st.Ar[k] = Ar_iso;
+    for (int k = 0; k < 3; ++k) { st.Ar[k] = Ar_iso; st.ZEr[k] = 0.04; }
     int32_t gk_cat = -1;
     uint64_t rng_c = 777ULL;
     const double w_3b = eval_3body_capture_rate(st.view(), 0, 0, 1, Species::Deuteron, 0.75, 0.065, 2.22457, 0.0, 0.85, rng_c, gk_cat);

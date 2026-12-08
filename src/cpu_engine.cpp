@@ -87,12 +87,12 @@ void CpuBatchEngine::evaluate_rhs(BatchView st, DerivView dv, const ModelParams&
             Vec3 dv_acc{}, F_acc{}, Omega_acc{};
             SymMat3 K_acc{};
             Mat3 C_acc{};
-            double leak_acc = 0.0, T_curv_acc = 0.0;
+            double leak_acc = 0.0, T_curv_acc = 0.0, D_bath_acc = 0.0;
             for (int32_t j = 0; j < n; ++j) {
                 if (i == j || items[j].s == Species::Inactive) continue;
-                accumulate_rhs_pair(items[i], items[j], params, dv_acc, F_acc, K_acc, Omega_acc, leak_acc, &C_acc, &T_curv_acc);
+                accumulate_rhs_pair(items[i], items[j], params, dv_acc, F_acc, K_acc, Omega_acc, leak_acc, &C_acc, &T_curv_acc, &D_bath_acc);
             }
-            finalize_particle_rhs(st, dv, gi, params, dv_acc, F_acc, K_acc, Omega_acc, leak_acc, &C_acc, T_curv_acc);
+            finalize_particle_rhs(st, dv, gi, params, dv_acc, F_acc, K_acc, Omega_acc, leak_acc, &C_acc, T_curv_acc, D_bath_acc);
         }
     });
 }

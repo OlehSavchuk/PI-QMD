@@ -157,13 +157,13 @@ PIQMD_HD void finalize_mean_field(
     st.omega_vec[idx] = omega_vec_sum * (0.35 * ff);
 }
 
-// Pass 2 pair contribution: forces, velocity shifts, 3x3 curvature K, mixed Hessian C, temporal curvature T, spin-orbit, Pauli & Fock
+// Pass 2 pair contribution: forces, velocity shifts, 3x3 curvature K, mixed Hessian C, temporal curvature T, Keldysh bath diffusion D_E, spin-orbit, Pauli & Fock
 PIQMD_HD void accumulate_rhs_pair(
     const ParticleTileItem& pi, const ParticleTileItem& pj,
     const ModelParams& params,
     Vec3& dv_accum, Vec3& F_accum, SymMat3& K_accum,
     Vec3& Omega_spin_accum, double& leak_accum, Mat3* C_accum = nullptr,
-    double* T_curv_accum = nullptr)
+    double* T_curv_accum = nullptr, double* D_bath_accum = nullptr)
 {
     const int32_t Bi = baryon_number(pi.s);
     const int32_t Bj = baryon_number(pj.s);
@@ -226,6 +226,31 @@ PIQMD_HD void accumulate_rhs_pair(
         if (T_curv_accum) {
             const Vec3 dv_ij = pi.v_kin - pj.v_kin;
             *T_curv_accum += H_ij.quad_form(dv_ij);
+        }
+        if (D_bath_accum) {
+            // Schwinger-Keldysh HS medium-bath energy diffusion D_E^bath [fm^-3] with Luttinger Pauli blocking:
+            //   Vanishes identically in vacuum (g_ov = 0, grad = 0) and is Pauli-suppressed in cold T=0 nuclei (q_rel << p_F)
+            const Vec3 dv_ij = pi.v_kin - pj.v_kin;
+            const double v_rel = dv_ij.norm();
+            const double mu_ij = (pi.E_kin * pj.E_kin) / (pi.E_kin + pj.E_kin);
+            const double q2_ij = (mu_ij * v_rel) * (mu_ij * v_rel);
+            const double pF2 = std::pow(1.5 * PI * PI * std::max(0.0, rho_avg), 2.0 / 3.0);
+            const double f_pauli = (q2_ij + 0.5 * pF2 > 1e-12)
+                ? ((q2_ij / (q2_ij + 0.5 * pF2)) * (q2_ij / (q2_ij + 0.5 * pF2)))
+                : 1.0;
+            const double tau_sig = HBARC_MEV_FM / params.m_sigma_mev;
+            const double dV_dt = dv_ij.dot(grad_tot);
+            double g_ov = 0.0;
+            const double detS = S_rel.det();
+            if (detS > 1e-24) {
+                const double quad = 0.5 * R.dot(S_rel.inv().mul_vec(R));
+                if (quad < 45.0) g_ov = std::exp(-quad) / (std::pow(2.0 * PI, 1.5) * std::sqrt(detS));
+            }
+            const double m0_i = bare_mass_fm_inv(pi.s), m0_j = bare_mass_fm_inv(pj.s);
+            const double sig_nn_star = 5.2 * (pi.m_eff / m0_i) * (pj.m_eff / m0_j);
+            const double om_rec2 = 0.85 * params.mu_omega_fm2 * (v_rel * v_rel);
+            *D_bath_accum += 0.5 * pj.wt * f_pauli * (static_cast<double>(Bj) * g_ov * sig_nn_star * v_rel * om_rec2
+                                                    + tau_sig * dV_dt * dV_dt);
         }
         if (C_accum) {
             // Mixed position-momentum Hessian C_ab = -g_w (d_a omega_k) M_{kb}^{*-1} + g_s (m* p_b* / E*^3) d_a sigma (Eq. 59)
@@ -336,12 +361,12 @@ PIQMD_HD void accumulate_rhs_pair(
     }
 }
 
-// Finalize single-particle worldline derivatives (centroid, momentum, 3x3 width A, energy-time width Z_E = 1/A_E, spin)
+// Finalize single-particle worldline derivatives (centroid, momentum, 3x3 width A, off-shell energy width Z_E = 1/A_E, spin)
 PIQMD_HD void finalize_particle_rhs(
     const BatchView& st, const DerivView& dv_out, int32_t idx, const ModelParams& params,
     const Vec3& dv_accum, const Vec3& F_accum, const SymMat3& K_accum,
     const Vec3& Omega_spin_accum, double leak_accum, const Mat3* C_accum = nullptr,
-    double T_curv_accum = 0.0)
+    double T_curv_accum = 0.0, double D_bath_accum = 0.0)
 {
     const Species s = st.species[idx];
     if (s == Species::Inactive) {
@@ -403,8 +428,13 @@ PIQMD_HD void finalize_particle_rhs(
                 ? (sig_net * (2.0 * ff / lam2) * (4.0 * ff * E_nuc * E_nuc / lam2 - 1.0))
                 : 0.0;
             const double zr = st.ZEr[idx], zi = st.ZEi[idx];
-            dv_out.dZEr[idx] = re_sig_pp * zr * zi;
-            dv_out.dZEi[idx] = 2.0 * T_curv_accum - 0.5 * re_sig_pp * (zr * zr - zi * zi);
+            // Wave-packet mass-shell coherence restoration time tau_shell = 4 * sigma0_fm (~3.4 fm/c):
+            //   Since Z_E ~ (sigma_E^off)^2, variance decays at rate 2 / tau_shell = 1 / (2 * sigma0_fm):
+            //   dZ_E/dt = -(2/tau_shell) Z_E + 8 D_E^bath + 2i T_curv - (i/2) Re Sigma^{R''} Z_E^2
+            // Drives sigma_E^off(t) -> 0 exponentially in vacuum where D_E^bath = 0 and T_curv = 0!
+            const double gamma_z = 2.0 / (4.0 * params.sigma0_fm);
+            dv_out.dZEr[idx] = -gamma_z * zr + 8.0 * D_bath_accum + re_sig_pp * zr * zi;
+            dv_out.dZEi[idx] = -gamma_z * zi + 2.0 * T_curv_accum - 0.5 * re_sig_pp * (zr * zr - zi * zi);
         }
     } else {
         dv_out.dAr[idx] = {};

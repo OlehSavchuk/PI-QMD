@@ -465,8 +465,8 @@ PIQMD_HD double eval_3body_capture_rate(
     const double E2 = std::sqrt(st.P[gj].norm2() + m2 * m2);
     const SymMat3 Sig1 = regulated_spatial_cov(st.Ar[gi], B1);
     const SymMat3 Sig2 = regulated_spatial_cov(st.Ar[gj], B2);
-    const double sigE1 = (st.ZEr && st.ZEi) ? particle_sigma_E_mev(st.ZEr[gi], st.ZEi[gi]) : 17.57;
-    const double sigE2 = (st.ZEr && st.ZEi) ? particle_sigma_E_mev(st.ZEr[gj], st.ZEi[gj]) : 17.57;
+    const double sigE1 = (st.ZEr && st.ZEi) ? particle_sigma_E_mev(st.ZEr[gi], st.ZEi[gi]) : 0.0;
+    const double sigE2 = (st.ZEr && st.ZEi) ? particle_sigma_E_mev(st.ZEr[gj], st.ZEi[gj]) : 0.0;
 
     double sum_gamma_S = 0.0;
     const int32_t n = st.num_slots[b];
@@ -512,7 +512,7 @@ PIQMD_HD double eval_3body_capture_rate(
         const double gamma_k = st.wt(gk) * v_rel * sig_fm2
             * (std::cbrt(B1 * Bk_eff * B1 * Bk_eff) * J1 * F1 * G1k
              + std::cbrt(B2 * Bk_eff * B2 * Bk_eff) * J2 * F2 * G2k);
-        const double sigEk = (st.ZEr && st.ZEi) ? particle_sigma_E_mev(st.ZEr[gk], st.ZEi[gk]) : 17.57;
+        const double sigEk = (st.ZEr && st.ZEi) ? particle_sigma_E_mev(st.ZEr[gk], st.ZEi[gk]) : 0.0;
         const double SigE_tot = std::sqrt(sigE1 * sigE1 + sigE2 * sigE2 + sigEk * sigEk + gamma_res_mev * gamma_res_mev);
         const double w_k = gamma_k * energy_gaussian_overlap(dE_mev, SigE_tot);
         if (w_k > 0.0) {
@@ -649,7 +649,7 @@ PIQMD_HD bool try_3body_collisional_breakup(
     const double m2 = bare_mass_fm_inv(s2) * m_rat;
     const double EC = std::sqrt(st.P[gi].norm2() + mC * mC);
     const SymMat3 SigC = regulated_spatial_cov(st.Ar[gi], BC);
-    const double sigEC = (st.ZEr && st.ZEi) ? particle_sigma_E_mev(st.ZEr[gi], st.ZEi[gi]) : 17.57;
+    const double sigEC = (st.ZEr && st.ZEi) ? particle_sigma_E_mev(st.ZEr[gi], st.ZEi[gi]) : 0.0;
     const double q_sig = params.mu_sigma_fm2 / (1.0 + 0.5 * params.mu_sigma_fm2 / A0);
     const double f_in1 = 1.0 - std::pow(1.0 + ((B2 / BC) * (B2 / BC)) * q_sig / A_int_fm2, -1.5);
     const double f_in2 = 1.0 - std::pow(1.0 + ((B1 / BC) * (B1 / BC)) * q_sig / A_int_fm2, -1.5);
@@ -686,7 +686,7 @@ PIQMD_HD bool try_3body_collisional_breakup(
         const double G_ck = packet_spatial_overlap_density(st.X[gi] - st.X[gk], SigC + Sigk);
         if (G_ck <= 1e-12) continue;
 
-        const double sigEk = (st.ZEr && st.ZEi) ? particle_sigma_E_mev(st.ZEr[gk], st.ZEi[gk]) : 17.57;
+        const double sigEk = (st.ZEr && st.ZEi) ? particle_sigma_E_mev(st.ZEr[gk], st.ZEi[gk]) : 0.0;
         const double SigE_ck = std::sqrt(sigEC * sigEC + sigEk * sigEk);
         const double p_th = std::pow(eps_ex_mev / (eps_ex_mev + std::max(0.0, dB_star_mev) + SigE_ck), 1.5);
         const double rk = st.wt(gk) * pauli_fac * f_inel * p_th * std::cbrt(BC * Bk_eff * BC * Bk_eff) * v_rel * sig_fm2 * G_ck;

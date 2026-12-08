@@ -41,12 +41,12 @@ def main():
              label=r'$3\times \varepsilon_{\mathrm{ex,cent}} / \varepsilon_0$')
     if 'sig_E_mev' in ca.dtype.names:
         ax1.plot(t_ca, ca['sig_E_mev'] / 20.0, ':', color='#059669', lw=2.1,
-                 label=r'Dynamic width $\langle\sigma_E(t)\rangle / (20\;\mathrm{MeV})$')
+                 label=r'Off-shell width $\langle\sigma_E^{\mathrm{off}}(t)\rangle / (20\;\mathrm{MeV})$')
     ax1.set_xlim(0.0, 33.0)
     ax1.set_ylim(0.0, 3.30)
     ax1.set_xlabel(r'Collision time $t$ [fm/$c$]')
     ax1.set_ylabel(r'Normalized density / energy width')
-    ax1.set_title(r'(a) $^{40}$Ca+$^{40}$Ca ($1.5\,A$ GeV): $\rho_B$, $\varepsilon$ & $\langle\sigma_E\rangle$')
+    ax1.set_title(r'(a) $^{40}$Ca+$^{40}$Ca ($1.5\,A$ GeV): $\rho_B$, $\varepsilon$ & $\langle\sigma_E^{\mathrm{off}}\rangle$')
     ax1.legend(loc='upper right', fontsize=7.3)
     style_square_ax(ax1)
 
@@ -65,12 +65,12 @@ def main():
              label=r'$5\times \varepsilon_{\mathrm{ex,cent}} / \varepsilon_0$')
     if 'sig_E_mev' in au.dtype.names:
         ax2.plot(t_au, au['sig_E_mev'] / 20.0, ':', color='#059669', lw=2.1,
-                 label=r'Dynamic width $\langle\sigma_E(t)\rangle / (20\;\mathrm{MeV})$')
+                 label=r'Off-shell width $\langle\sigma_E^{\mathrm{off}}(t)\rangle / (20\;\mathrm{MeV})$')
     ax2.set_xlim(0.0, 65.0)
     ax2.set_ylim(0.0, 3.65)
     ax2.set_xlabel(r'Collision time $t$ [fm/$c$]')
     ax2.set_ylabel(r'Normalized density / energy width')
-    ax2.set_title(r'(b) $^{197}$Au+$^{197}$Au ($0.4\,A$ GeV): $\rho_B$, $\varepsilon$ & $\langle\sigma_E\rangle$')
+    ax2.set_title(r'(b) $^{197}$Au+$^{197}$Au ($0.4\,A$ GeV): $\rho_B$, $\varepsilon$ & $\langle\sigma_E^{\mathrm{off}}\rangle$')
     ax2.legend(loc='upper right', fontsize=7.3)
     style_square_ax(ax2)
 

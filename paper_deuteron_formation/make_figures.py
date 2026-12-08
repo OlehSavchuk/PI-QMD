@@ -37,15 +37,18 @@ def make_fig1_goldilocks():
     rho_rat = np.linspace(0.002, 1.25, 450)
     rho_fm3 = rho_rat * 0.16
     m_rat = np.maximum(0.40, 1.0 - 0.284 * rho_rat)
-    v_rel = 0.24 + 0.22 * np.minimum(1.2, rho_rat)
+    v_rel = 0.34 + 0.22 * np.minimum(1.2, rho_rat)
     T_lab_gev = np.maximum(0.015, 0.5 * 0.9389 * (v_rel ** 2))
     sig_fm2 = 0.1 * np.minimum(135.0, 26.5 + 3.5 / (0.042 + T_lab_gev)) * (m_rat ** 2)
     p_out = (2.0 / 3.0) * (M_N_MEV / HBARC) * m_rat * v_rel
     F_tid = 1.0 - np.exp(-((0.5 * p_out) ** 2) / (4.0 * 0.065))
     gamma_3b = rho_fm3 * ((4.0 / 3.0) ** 2) * v_rel * sig_fm2 * (2.0 * F_tid)
 
-    sigE_pkt = 17.57 + 24.5 * (rho_rat / (0.32 + rho_rat))
-    Sigma_E = np.sqrt(3.0) * sigE_pkt
+    gamma_z = 2.0 / (4.0 * 0.85)
+    om_rec2 = 0.85 * 0.72 * (v_rel ** 2)
+    D_bath = 0.5 * rho_fm3 * (5.2 * (m_rat ** 2)) * v_rel * om_rec2
+    sigE_pkt = 0.5 * HBARC * np.sqrt((8.0 * D_bath) / gamma_z)
+    Sigma_E = np.maximum(1e-6, np.sqrt(3.0) * sigE_pkt)
     f_warm = np.minimum(0.95, 0.26 * (rho_rat ** 1.15))
     T_zp0 = (3.0 * 0.065 * HBARC**2) / M_N_MEV
     dB_star = E_B_MEV - T_zp0 * ((1.0 / m_rat - 1.0) + 0.85 * (2.0 * f_warm))
@@ -65,7 +68,7 @@ def make_fig1_goldilocks():
     ax1.plot(rho_rat, np.maximum(0.0, dB_star / E_B_MEV), ':', color='tab:blue', lw=2.0,
              label=r'In-medium $\Delta B^*(m_N^*, f_p, f_n)/E_B$')
     ax1.plot(rho_rat, W_full / np.max(W_full), '-', color='#059669', lw=2.4,
-             label=r'Bath-free PI-QMD $1+2+k\to d+k^\prime$')
+             label=r'PI-QMD $1+2+k\to d+k^\prime$ ($\Sigma_{E,12k}^{\mathrm{off}}$)')
     ax1.set_xlim(0.0, 1.20)
     ax1.set_ylim(0.0, 1.28)
     ax1.set_xlabel(r'Local baryon density $\rho_B / n_0$')
@@ -88,15 +91,15 @@ def make_fig1_goldilocks():
         wt = gamma_tau_val * np.exp(-0.5 * (dE_q / SigE_val)**2)
         return 0.75 * W_sp * wt * pauli_fac
 
-    ax2.plot(q_grid, 0.75 * W_sp, '--', color='0.55', lw=1.7, label=r'Static Wigner ($\Delta E^*\ll\Sigma_{E,12k}$)')
-    ax2.plot(q_grid, P_curve(0.88, 52.0, 1.35, 0.82), '-', color='#059669', lw=2.3,
-             label=r'Warm expansion ($0.2\,n_0,\;\Sigma_E=52$ MeV)')
-    ax2.plot(q_grid, P_curve(0.26, 36.0, 2.05, 0.94), '-.', color='tab:orange', lw=2.0,
-             label=r'Dilute halo ($0.05\,n_0,\;3\text{-body decoupling}$)')
-    ax2.plot(q_grid, P_curve(0.95, 32.0, -4.5, 0.02) + 1e-4, ':', color='tab:red', lw=2.2,
+    ax2.plot(q_grid, 0.75 * W_sp, '--', color='0.55', lw=1.7, label=r'Static Wigner ($\Delta E^*\ll\Sigma_{E,12k}^{\mathrm{off}}$)')
+    ax2.plot(q_grid, P_curve(0.88, 42.0, 1.35, 0.82), '-', color='#059669', lw=2.3,
+             label=r'Warm expansion ($0.25\,n_0,\;\Sigma_E^{\mathrm{off}}=42$ MeV)')
+    ax2.plot(q_grid, P_curve(0.26, 18.0, 2.05, 0.94), '-.', color='tab:orange', lw=2.0,
+             label=r'Dilute halo ($0.05\,n_0,\;\Sigma_E^{\mathrm{off}}=18$ MeV)')
+    ax2.plot(q_grid, P_curve(0.95, 4.0, -4.5, 0.02) + 1e-4, ':', color='tab:red', lw=2.2,
              label=r'Cold nucleus ($T=0, n_0$: $\Delta B^*<0$, blocked)')
-    ax2.plot(q_grid, P_curve(0.0, 30.4, 2.22, 1.0), '-', color='tab:purple', lw=1.8,
-             label=r'Vacuum (no neighbor $k\Rightarrow\Gamma_{\mathrm{3b}}=0$: frozen)')
+    ax2.plot(q_grid, P_curve(0.0, 0.0, 2.22, 1.0), '-', color='tab:purple', lw=1.8,
+             label=r'Vacuum ($\Sigma_E^{\mathrm{off}}=0,\;\Gamma_{\mathrm{3b}}=0$: frozen)')
     ax2.set_xlim(0.0, 250.0)
     ax2.set_ylim(-0.01, 0.42)
     ax2.set_xlabel(r'Relative momentum $q_{pn}$ [MeV/$c$]')
@@ -215,7 +218,7 @@ def make_fig4_fopi_yields():
     dp_yerr = dp['dp_err'] if 'dp_err' in dp.dtype.names else None
     tp_yerr = (5.0 * dp['tp_err']) if 'tp_err' in dp.dtype.names else None
     ax1.errorbar(dp['elab'], dp['dp_ratio'], yerr=dp_yerr, fmt='o-', color='#059669', lw=2.3, ms=5.8, capsize=2.8,
-                 label=r'PI-QMD $N_d / N_p$ (bath-free dynamic widths)')
+                 label=r'PI-QMD $N_d / N_p$ (dynamic off-shell widths)')
     ax1.errorbar(E_fopi, dp_fopi, yerr=dp_err, fmt='s', color='0.15', ms=5.4, capsize=3, zorder=5,
                  label=r'FOPI $^{40}$Ca+$^{40}$Ca $N_d / N_p$')
     ax1.errorbar(dp['elab'], 5.0 * dp['tp_ratio'], yerr=tp_yerr, fmt='^-', color='#2563eb', lw=2.1, ms=5.6, capsize=2.8,

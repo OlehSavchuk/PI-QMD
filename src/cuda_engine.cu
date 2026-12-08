@@ -80,7 +80,7 @@ __global__ void batched_rhs_kernel(BatchView st, DerivView dv, ModelParams param
     Vec3 dv_acc{}, F_acc{}, Omega_acc{};
     SymMat3 K_acc{};
     Mat3 C_acc{};
-    double leak_acc = 0.0, T_curv_acc = 0.0;
+    double leak_acc = 0.0, T_curv_acc = 0.0, D_bath_acc = 0.0;
 
     const int32_t num_tiles = (n + TILE_SIZE - 1) / TILE_SIZE;
     for (int32_t t = 0; t < num_tiles; ++t) {
@@ -93,7 +93,7 @@ __global__ void batched_rhs_kernel(BatchView st, DerivView dv, ModelParams param
             for (int32_t k = 0; k < tile_limit; ++k) {
                 const int32_t j = t * TILE_SIZE + k;
                 if (j != i && sh_tile[k].s != Species::Inactive) {
-                    accumulate_rhs_pair(my_item, sh_tile[k], params, dv_acc, F_acc, K_acc, Omega_acc, leak_acc, &C_acc, &T_curv_acc);
+                    accumulate_rhs_pair(my_item, sh_tile[k], params, dv_acc, F_acc, K_acc, Omega_acc, leak_acc, &C_acc, &T_curv_acc, &D_bath_acc);
                 }
             }
         }
@@ -101,7 +101,7 @@ __global__ void batched_rhs_kernel(BatchView st, DerivView dv, ModelParams param
     }
 
     if (valid_i) {
-        finalize_particle_rhs(st, dv, gi, params, dv_acc, F_acc, K_acc, Omega_acc, leak_acc, &C_acc, T_curv_acc);
+        finalize_particle_rhs(st, dv, gi, params, dv_acc, F_acc, K_acc, Omega_acc, leak_acc, &C_acc, T_curv_acc, D_bath_acc);
     }
 }
 

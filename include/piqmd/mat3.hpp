@@ -201,28 +201,27 @@ PIQMD_HD void clamp_phase_chirp(SymMat3& Ai, double c_max = 6.0) {
     cl(Ai.xy); cl(Ai.xz); cl(Ai.yz);
 }
 
-// Energy-time Gaussian width helpers via reciprocal covariance Z_E = 1 / A_E = ZEr + i ZEi [fm^-2]:
-//   A_E = AEr + i AEi = (ZEr - i ZEi) / (ZEr^2 + ZEi^2),  sigma_E^2 = 1 / (4 AEr) = (ZEr^2 + ZEi^2) / (4 ZEr)
-PIQMD_HD double initial_ze_real(double A0_fm2) {
-    const double mN_fm = 938.918 / HBARC_MEV_FM;
-    return 6.0 * (A0_fm2 / mN_fm) * (A0_fm2 / mN_fm); // 4 * (3/2) * (A0 / m_N)^2 => sigma_E(0) = 17.57 MeV
+// True off-shell virtuality Gaussian width helpers for eps_a = E_a - E_{a,shell}(p_a) via Z_E = 1 / A_E = ZEr + i ZEi [fm^-2]:
+//   Starts strictly on shell in vacuum: (ZEr, ZEi) = (0, 0) => sigma_E^off = 0 MeV!
+//   Broadens in medium via Keldysh HS bath diffusion D_E^bath + temporal curvature T_a, and relaxes -> 0 in vacuum!
+PIQMD_HD double initial_ze_real(double /*A0_fm2*/) {
+    return 0.0; // Strictly on-shell asymptotic initial state: sigma_E^off(0) == 0 MeV
 }
 
 PIQMD_HD void clamp_energy_width_z(double& ZEr, double& ZEi) {
-    const double z_min = 4.0 * (8.0 / HBARC_MEV_FM) * (8.0 / HBARC_MEV_FM);
     const double z_max = 4.0 * (62.0 / HBARC_MEV_FM) * (62.0 / HBARC_MEV_FM);
-    if (!std::isfinite(ZEr) || ZEr < z_min) ZEr = z_min;
+    if (!std::isfinite(ZEr) || ZEr < 0.0) ZEr = 0.0;
     if (ZEr > z_max) ZEr = z_max;
     if (!std::isfinite(ZEi)) ZEi = 0.0;
-    const double max_zi2 = std::max(0.0, z_max * ZEr - ZEr * ZEr);
-    const double max_zi = std::sqrt(max_zi2);
+    // Enforce causal off-shell chirp bound |ZEi| <= 1.5 * ZEr so ZEi -> 0 smoothly whenever ZEr -> 0 in vacuum
+    const double max_zi = std::min(1.5 * ZEr, std::sqrt(std::max(0.0, z_max * ZEr - ZEr * ZEr)));
     if (ZEi >  max_zi) ZEi =  max_zi;
     if (ZEi < -max_zi) ZEi = -max_zi;
 }
 
 PIQMD_HD double ze_to_AEr(double ZEr, double ZEi) {
     const double d = ZEr * ZEr + ZEi * ZEi;
-    return (d > 1e-24) ? (ZEr / d) : 31.5;
+    return (d > 1e-24) ? (ZEr / d) : 1e24;
 }
 
 PIQMD_HD double ze_to_AEi(double ZEr, double ZEi) {
@@ -231,8 +230,8 @@ PIQMD_HD double ze_to_AEi(double ZEr, double ZEi) {
 }
 
 PIQMD_HD double particle_sigma_E_mev(double ZEr, double ZEi) {
-    const double zr = (ZEr > 1e-9) ? ZEr : 0.03172;
-    return 0.5 * HBARC_MEV_FM * std::sqrt((zr * zr + ZEi * ZEi) / zr);
+    if (!(ZEr > 1e-16)) return 0.0;
+    return 0.5 * HBARC_MEV_FM * std::sqrt(ZEr + (ZEi * ZEi) / ZEr);
 }
 
 } // namespace piqmd

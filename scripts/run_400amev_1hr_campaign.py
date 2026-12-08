@@ -20,7 +20,7 @@ ROOT = "/Users/olehsavchuk/Documents/SWE/PI-QMD"
 BIN = os.path.join(ROOT, "build", "pi-qmd")
 PAPER_DATA = os.path.join(ROOT, "paper_deuteron_formation", "data")
 MAIN_DATA = os.path.join(ROOT, "data")
-TMP_DIR = "/tmp/piqmd_400amev_1hr"
+TMP_DIR = "/Users/olehsavchuk/.gemini/antigravity/brain/ecbad0a2-1260-4a79-9a07-0e81eb271170/scratch/piqmd_400amev_offshell"
 
 
 def run_piqmd(args):
@@ -216,7 +216,10 @@ def main():
             average_obs_csvs(obs_files, wts, os.path.join(PAPER_DATA, "deut_paper_caca.csv.obs.csv"))
             for tf in traj_files:
                 if os.path.exists(tf):
-                    os.remove(tf)
+                    try:
+                        os.remove(tf)
+                    except OSError:
+                        pass
 
         pm, pe = st["p"]
         dm, de = st["d"]
@@ -251,7 +254,10 @@ def main():
             "--dump-traj", trf, "--dump-every", 4
         ])
         if os.path.exists(trf):
-            os.remove(trf)  # keep lightweight .obs.csv only
+            try:
+                os.remove(trf)  # keep lightweight .obs.csv only
+            except OSError:
+                pass
         au_cent_y.append(yf)
         au_cent_fo.append(fof)
         au_cent_obs.append(trf + ".obs.csv")
