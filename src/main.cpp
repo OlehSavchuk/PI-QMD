@@ -32,6 +32,9 @@ int main(int argc, char** argv) {
     std::string event_yields_csv_path;
     std::string freezeout_csv_path;
     std::string traj_csv_path;
+    std::string vort_map_prefix;
+    std::string lambda_csv_path;
+    int32_t vort_step1 = -1, vort_step2 = -1;
     int32_t dump_every = 2;
     uint64_t base_seed = 20261205ULL;
     ModelParams params;
@@ -75,6 +78,10 @@ int main(int argc, char** argv) {
         else if (arg == "--pion-flow-csv")         { pion_flow_csv_path = next_s(); print_flow = true; }
         else if (arg == "--event-yields-csv")      event_yields_csv_path = next_s();
         else if (arg == "--freezeout-csv")         freezeout_csv_path = next_s();
+        else if (arg == "--vorticity-map-prefix")  vort_map_prefix = next_s();
+        else if (arg == "--vorticity-step1")       vort_step1 = next_i();
+        else if (arg == "--vorticity-step2")       vort_step2 = next_i();
+        else if (arg == "--lambda-csv")            lambda_csv_path = next_s();
         else if (arg == "--dump-traj")        traj_csv_path = next_s();
         else if (arg == "--dump-every") dump_every    = std::max(1, next_i());
         else if (arg == "--seed")       base_seed     = std::strtoull(next_s().c_str(), nullptr, 10);
@@ -139,7 +146,7 @@ int main(int argc, char** argv) {
         traj_ofs.open(traj_csv_path);
         traj_ofs << "frame,t_fm,id,species,x,y,z,px,py,pz,sxx,sxz,szz,spin_x,spin_y,spin_z\n";
         obs_ofs.open(traj_csv_path + ".obs.csv");
-        obs_ofs << "frame,t_fm,N,p,n,Delta,pi,d,t,He3,He4,Astar,sig_T,sig_L,sig_E_mev,rho_c_n0,eps_c_gev,eps_ex_mev\n";
+        obs_ofs << "frame,t_fm,N,p,n,Delta,pi,d,t,He3,He4,Astar,sig_T,sig_L,sig_E_mev,rho_c_n0,eps_c_gev,eps_ex_mev,omega_j_c_fm,P_Lambda_pct,Lambda\n";
     }
     int32_t dump_frame = 0;
     auto dump_snapshot = [&](double t_cur) {
@@ -151,7 +158,8 @@ int main(int argc, char** argv) {
                 << obs.mean_tritons << "," << obs.mean_helium3 << "," << obs.mean_helium4 << ","
                 << obs.mean_excited_clust << ","
                 << obs.mean_sigma_trans << "," << obs.mean_sigma_long << "," << obs.mean_sigma_E_mev << ","
-                << obs.central_rho_n0 << "," << obs.central_eps_gev << "," << obs.central_eps_ex_mev << "\n";
+                << obs.central_rho_n0 << "," << obs.central_eps_gev << "," << obs.central_eps_ex_mev << ","
+                << obs.central_omega_j << "," << obs.lambda_pol_pct << "," << obs.mean_lambdas << "\n";
         for (int32_t i = 0; i < state.num_slots[0]; ++i) {
             const Species sp = state.species[i];
             if (sp == Species::Inactive) continue;
@@ -174,9 +182,14 @@ int main(int argc, char** argv) {
         for (int32_t s = 1; s <= steps; ++s) {
             const double t_cur = s * params.dt_fm;
             gpu_engine.step_rk4(params);
+            const bool need_vort = !vort_map_prefix.empty() && (s == vort_step1 || s == vort_step2);
             const bool need_dl = (!traj_csv_path.empty() && (s % dump_every == 0 || s == steps))
-                              || (s % report_every == 0 || s == steps);
+                              || (s % report_every == 0 || s == steps) || need_vort;
             if (need_dl) gpu_engine.download(state);
+            if (!vort_map_prefix.empty() && s == vort_step1)
+                export_reaction_plane_vorticity_map(state, params.sigma0_fm, t_cur, vort_map_prefix + "_s1.csv");
+            if (!vort_map_prefix.empty() && s == vort_step2)
+                export_reaction_plane_vorticity_map(state, params.sigma0_fm, t_cur, vort_map_prefix + "_s2.csv");
             if (!traj_csv_path.empty() && (s % dump_every == 0 || s == steps)) dump_snapshot(t_cur);
             if (s % report_every == 0 || s == steps) print_row(t_cur);
         }
@@ -186,6 +199,10 @@ int main(int argc, char** argv) {
         for (int32_t s = 1; s <= steps; ++s) {
             const double t_cur = s * params.dt_fm;
             cpu_engine.step_rk4(state, params);
+            if (!vort_map_prefix.empty() && s == vort_step1)
+                export_reaction_plane_vorticity_map(state, params.sigma0_fm, t_cur, vort_map_prefix + "_s1.csv");
+            if (!vort_map_prefix.empty() && s == vort_step2)
+                export_reaction_plane_vorticity_map(state, params.sigma0_fm, t_cur, vort_map_prefix + "_s2.csv");
             if (!traj_csv_path.empty() && (s % dump_every == 0 || s == steps)) {
                 dump_snapshot(t_cur);
             }
@@ -200,6 +217,9 @@ int main(int argc, char** argv) {
     const auto pre_obs = CpuBatchEngine::compute_observables(state);
     for (int32_t b = 0; b < batch_size; ++b) {
         decay_excited_clusters_event(state.view(), b, params.sigma0_fm);
+    }
+    if (!lambda_csv_path.empty()) {
+        export_lambda_records_csv(state, E_lab_gev, lambda_csv_path);
     }
     if (!freezeout_csv_path.empty()) {
         std::ofstream fofs(freezeout_csv_path);

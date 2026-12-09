@@ -989,8 +989,10 @@ PIQMD_HD bool try_associated_strangeness_pair(
     const double ws = 1.0 / static_cast<double>(std::max(1, params.strange_oversample));
     const double Ms = static_cast<double>(std::max(1, params.strange_oversample));
 
-    const double m0_i = is_delta(si) ? (1082.0 / HBARC_MEV_FM) : bare_mass_fm_inv(si);
-    const double m0_j = is_delta(sj) ? (1082.0 / HBARC_MEV_FM) : bare_mass_fm_inv(sj);
+    const bool res_i = is_delta(si) || is_nstar(si);
+    const bool res_j = is_delta(sj) || is_nstar(sj);
+    const double m0_i = res_i ? (1082.0 / HBARC_MEV_FM) : bare_mass_fm_inv(si);
+    const double m0_j = res_j ? (1082.0 / HBARC_MEV_FM) : bare_mass_fm_inv(sj);
     const Vec3 pk_i = st.P[gi] - st.omega_vec[gi] * static_cast<double>(baryon_number(si));
     const Vec3 pk_j = st.P[gj] - st.omega_vec[gj] * static_cast<double>(baryon_number(sj));
     const double Ei = std::sqrt(pk_i.norm2() + m0_i * m0_i);
@@ -1008,7 +1010,7 @@ PIQMD_HD bool try_associated_strangeness_pair(
     double rate_fm = 0.0;
     if (bb_chan) {
         // Exact 3-body Dalitz threshold phase-space scaling Phi_3(eps) ~ eps^2 for BB -> N' + Lambda + K
-        const double isof = (is_delta(si) && is_delta(sj)) ? 0.020 : ((is_delta(si) || is_delta(sj)) ? 0.032 : 1.0);
+        const double isof = (res_i && res_j) ? 0.020 : ((res_i || res_j) ? 0.032 : 1.0);
         rate_fm = 0.0560 * isof * std::exp(-0.5 * A0 * R2) * (eps_gev * eps_gev) / (1.0 + 3.40 * eps_gev * std::sqrt(eps_gev));
     } else {
         // 2-body threshold phase-space scaling Phi_2(eps) ~ sqrt(eps) for pi + N -> Lambda + K

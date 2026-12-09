@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <fstream>
 #include <thread>
 
 namespace piqmd {
@@ -263,6 +264,7 @@ BatchObservables CpuBatchEngine::compute_observables(const HostBatchState& state
     double n_baryons_for_width = 0.0;
     double sum_yx2 = 0.0, sum_yz2 = 0.0;
     double lam_wt_sum = 0.0, lam_pol_sum = 0.0, lam_pol_sq_sum = 0.0;
+    double vort_w_sum = 0.0, vort_curl_j_sum = 0.0;
     int64_t lam_count = 0;
     for (int32_t b = 0; b < state.batch_size; ++b) {
         const int32_t n = state.num_slots[b];
@@ -353,6 +355,16 @@ BatchObservables CpuBatchEngine::compute_observables(const HostBatchState& state
                     obs.central_rho_n0     += wt * (static_cast<double>(B) * g_cent) / 0.16;
                     obs.central_eps_gev    += wt * (e_tot_mev * 1e-3) * g_cent;
                     obs.central_eps_ex_mev += wt * (e_tot_mev - 938.918 * static_cast<double>(B)) * g_cent;
+                    if (B > 0) {
+                        const double gq_v = rmf_coupling_weight(s);
+                        const Vec3 p_v = state.P[g] - state.omega_vec[g] * gq_v;
+                        const double E_v = std::sqrt(p_v.norm2() + state.m_eff[g] * state.m_eff[g]);
+                        const Vec3 v_st = p_v * (1.0 / (E_v > 1e-9 ? E_v : 1.0));
+                        const Vec3 gk_grad = inv_p.mul_vec(state.X[g]);
+                        const double w_b = wt * static_cast<double>(B) * g_cent;
+                        vort_w_sum      += w_b;
+                        vort_curl_j_sum += w_b * (gk_grad.x * v_st.z - gk_grad.z * v_st.x);
+                    }
                 }
             }
         }
@@ -399,6 +411,7 @@ BatchObservables CpuBatchEngine::compute_observables(const HostBatchState& state
         obs.mean_sigma_E_mev /= n_baryons_for_width;
     }
     obs.var_xz = (sum_yz2 > 1e-12) ? (sum_yx2 / sum_yz2) : 0.0;
+    obs.central_omega_j = (vort_w_sum > 1e-12) ? (vort_curl_j_sum / vort_w_sum) : 0.0;
     return obs;
 }
 
@@ -479,6 +492,114 @@ std::vector<FlowBin> compute_flow_rapidity_profile(
         }
     }
     return bins;
+}
+
+void export_reaction_plane_vorticity_map(
+    const HostBatchState& state, double sigma0_fm, double t_fm, const std::string& csv_path)
+{
+    if (csv_path.empty() || state.batch_size <= 0) return;
+    std::ofstream ofs(csv_path);
+    ofs << "t_fm,z_fm,x_fm,rho_n0,vz,vx,omega_j_c_fm,T_loc_mev,varpi_th,P_eq_pct\n";
+    const double A0 = 1.0 / (4.0 * sigma0_fm * sigma0_fm);
+    const double alpha_v = 0.26 * A0;
+    const double norm_g = std::pow(alpha_v / PI, 1.5);
+    const double invB = 1.0 / static_cast<double>(state.batch_size);
+    const int32_t nz = 41, nx = 41;
+    for (int32_t iz = 0; iz < nz; ++iz) {
+        const double z = -10.0 + 20.0 * static_cast<double>(iz) / static_cast<double>(nz - 1);
+        for (int32_t ix = 0; ix < nx; ++ix) {
+            const double x = -8.5 + 17.0 * static_cast<double>(ix) / static_cast<double>(nx - 1);
+            const Vec3 r_pt{x, 0.0, z};
+            double W_sum = 0.0;
+            Vec3 v_sum{}, grad_w{};
+            for (int32_t b = 0; b < state.batch_size; ++b) {
+                for (int32_t i = 0; i < state.num_slots[b]; ++i) {
+                    const size_t g = static_cast<size_t>(b) * static_cast<size_t>(state.max_particles) + static_cast<size_t>(i);
+                    const Species sk = state.species[g];
+                    const int32_t Bk = baryon_number(sk);
+                    if (Bk <= 0) continue;
+                    const Vec3 dX = state.X[g] - r_pt;
+                    const double r2 = dX.norm2();
+                    if (r2 > 36.0) continue;
+                    const double wt = state.weight.empty() ? 1.0 : state.weight[g];
+                    const double wk = static_cast<double>(Bk) * wt * std::exp(-alpha_v * r2);
+                    const Vec3 pk_st = state.P[g] - state.omega_vec[g] * rmf_coupling_weight(sk);
+                    const double Ek = std::sqrt(pk_st.norm2() + state.m_eff[g] * state.m_eff[g]);
+                    W_sum  += wk;
+                    v_sum  += pk_st * (wk / (Ek > 1e-9 ? Ek : 1.0));
+                    grad_w += dX * (2.0 * alpha_v * wk);
+                }
+            }
+            const double rho_n0 = (W_sum * norm_g * invB) / 0.16;
+            if (W_sum <= 1e-8 || rho_n0 < 0.015) {
+                ofs << t_fm << "," << z << "," << x << "," << rho_n0 << ",0,0,0,15.5,0,0\n";
+                continue;
+            }
+            const Vec3 v_m = v_sum * (1.0 / W_sum);
+            double curl_j = 0.0, pt2_var = 0.0;
+            for (int32_t b = 0; b < state.batch_size; ++b) {
+                for (int32_t i = 0; i < state.num_slots[b]; ++i) {
+                    const size_t g = static_cast<size_t>(b) * static_cast<size_t>(state.max_particles) + static_cast<size_t>(i);
+                    const Species sk = state.species[g];
+                    const int32_t Bk = baryon_number(sk);
+                    if (Bk <= 0) continue;
+                    const Vec3 dX = state.X[g] - r_pt;
+                    const double r2 = dX.norm2();
+                    if (r2 > 36.0) continue;
+                    const double wt = state.weight.empty() ? 1.0 : state.weight[g];
+                    const double wk = static_cast<double>(Bk) * wt * std::exp(-alpha_v * r2);
+                    const Vec3 pk_st = state.P[g] - state.omega_vec[g] * rmf_coupling_weight(sk);
+                    const double Ek = std::sqrt(pk_st.norm2() + state.m_eff[g] * state.m_eff[g]);
+                    const Vec3 dv = pk_st * (1.0 / (Ek > 1e-9 ? Ek : 1.0)) - v_m;
+                    curl_j += (dX.x * dv.z - dX.z * dv.x) * (2.0 * alpha_v * wk / W_sum);
+                    const Vec3 dp_n = pk_st * (1.0 / static_cast<double>(Bk)) - v_m * (938.918 / HBARC_MEV_FM);
+                    pt2_var += wk * (dp_n.x * dp_n.x + dp_n.y * dp_n.y);
+                }
+            }
+            const double T_mev = std::min(115.0, std::max(15.5, (pt2_var / W_sum) * (HBARC_MEV_FM * HBARC_MEV_FM) / (2.0 * 938.918) - 6.5));
+            const double gam_f = 1.0 / std::sqrt(std::max(0.20, 1.0 - v_m.norm2()));
+            const double T_fm = T_mev / HBARC_MEV_FM;
+            const double varpi_th = 0.5 * gam_f * curl_j / T_fm;
+            const double mL = bare_mass_fm_inv(Species::Lambda);
+            const Vec3 p_fl = v_m * (mL * gam_f);
+            const double EL = std::sqrt(p_fl.norm2() + mL * mL);
+            const double p_so_j = -(p_fl.cross(grad_w * (0.280 / W_sum))).y / (2.0 * EL * (EL + mL) * T_fm);
+            const double p_eq_raw = 0.440 * (mL / EL) * gam_f * curl_j / T_fm + p_so_j;
+            const double p_eq_pct = 100.0 * std::tanh(p_eq_raw);
+            ofs << t_fm << "," << z << "," << x << "," << rho_n0 << "," << v_m.z << "," << v_m.x << ","
+                << curl_j << "," << T_mev << "," << varpi_th << "," << p_eq_pct << "\n";
+        }
+    }
+}
+
+void export_lambda_records_csv(
+    const HostBatchState& state, double E_kin_lab_gev, const std::string& csv_path)
+{
+    if (csv_path.empty() || state.batch_size <= 0) return;
+    const double mN_gev = 0.938918;
+    const double s_nn = 2.0 * mN_gev * mN_gev + 2.0 * mN_gev * (mN_gev + E_kin_lab_gev);
+    const double E_cm = 0.5 * std::sqrt(s_nn);
+    const double P_cm = std::sqrt(std::max(0.0, E_cm * E_cm - mN_gev * mN_gev));
+    const double y_beam = 0.5 * std::log((E_cm + P_cm) / (E_cm - P_cm));
+    const double mL = bare_mass_fm_inv(Species::Lambda);
+    std::ofstream ofs(csv_path);
+    ofs << "z_fm,x_fm,y_fm,pT_mev,y0,P_pct,weight,from_sig0\n";
+    for (int32_t b = 0; b < state.batch_size; ++b) {
+        for (int32_t i = 0; i < state.num_slots[b]; ++i) {
+            const size_t g = static_cast<size_t>(b) * static_cast<size_t>(state.max_particles) + static_cast<size_t>(i);
+            if (state.species[g] != Species::Lambda) continue;
+            const double wt = state.weight.empty() ? 1.0 : state.weight[g];
+            const Vec3& P = state.P[g];
+            const double pT_mev = std::sqrt(P.x * P.x + P.y * P.y) * HBARC_MEV_FM;
+            const double EL = std::sqrt(P.norm2() + mL * mL);
+            const double y_cm = 0.5 * std::log((EL + P.z) / std::max(1e-9, EL - P.z));
+            const double y0 = y_cm / std::max(1e-6, y_beam);
+            const int32_t fs0 = state.from_res.empty() ? 0 : state.from_res[g];
+            ofs << state.X[g].z << "," << state.X[g].x << "," << state.X[g].y << ","
+                << pT_mev << "," << y0 << "," << (-100.0 * state.spin[g].y) << ","
+                << wt << "," << fs0 << "\n";
+        }
+    }
 }
 
 } // namespace piqmd

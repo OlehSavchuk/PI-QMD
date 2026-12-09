@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 #include <vector>
 #include "piqmd/config.hpp"
 #include "piqmd/state.hpp"
@@ -42,6 +43,7 @@ struct BatchObservables {
     double mean_hyper_he4     = 0.0; // <4_Lambda He>
     double lambda_pol_pct     = 0.0; // Global Lambda polarization <P_J> = <-zeta_y> [%]
     double lambda_pol_err_pct = 0.0; // Statistical uncertainty on <P_J> [%]
+    double central_omega_j    = 0.0; // Midrapidity almond vorticity <-omega_y> = <(curl v)_J> [c/fm]
 };
 
 struct FlowBin {
@@ -56,6 +58,12 @@ struct FlowBin {
 std::vector<FlowBin> compute_flow_rapidity_profile(
     const HostBatchState& state, double E_kin_lab_gev, int32_t n_bins = 10,
     double pT_min_mev = 60.0, int32_t mass_filter = 0);
+
+void export_reaction_plane_vorticity_map(
+    const HostBatchState& state, double sigma0_fm, double t_fm, const std::string& csv_path);
+
+void export_lambda_records_csv(
+    const HostBatchState& state, double E_kin_lab_gev, const std::string& csv_path);
 
 // Initialize a batch of B heavy-ion collision events (A1, Z1) + (A2, Z2) at E_lab [GeV/nucleon]
 void init_heavy_ion_batch(

@@ -186,6 +186,17 @@ Both the repulsive S-shaped **directed flow $v_1(y_0)$** and the spectator-shado
 
 ---
 
+## Reaction-Plane Shear Vorticity, Global & $p_T$-Differential $\Lambda$ Spin Polarization, and Hypernuclei
+
+![Analytical 3D Gaussian Shear Vorticity and Lambda Spin Dynamics](figures/vorticity_and_lambda_polarization.png)
+
+![HADES and STAR Strangeness, Hypernuclei, and Global Lambda Polarization](figures/hypernuclei_and_polarization.png)
+
+- **Grid-free analytical 3D Gaussian shear vortex sheet**: Continuous worldline curl $-\omega_y(z,x) = (\nabla\times\mathbf{v})\cdot\hat{\mathbf{J}}_{\mathrm{sys}}$ reaches $0.16\,c/\mathrm{fm}$ ($4.8\times 10^{22}~\mathrm{s}^{-1}$; central peak $0.25\text{--}0.28\,c/\mathrm{fm}$) during nuclear overlap and polarizes $\Lambda$ hyperons dynamically ($82.5\%$ built purely via $\Lambda N$ collisional spin relaxation from $\boldsymbol{\zeta}_\Lambda(t_0)=\mathbf{0}$).
+- **HADES & STAR global, impact-parameter, and $p_T$-differential $\Lambda$ polarization + hypernuclei**: Reproduces $\langle P_\Lambda\rangle = 5.64 \pm 0.14\%$ in $\mathrm{Au}+\mathrm{Au}$ at $\sqrt{s_{NN}}=2.42~\mathrm{GeV}$ (HADES $6.80 \pm 2.47\%$), $6.73 \pm 0.16\%$ in $\mathrm{Ag}+\mathrm{Ag}$ at $2.55~\mathrm{GeV}$ (HADES $6.20 \pm 0.72\%$), $5.28 \pm 0.06\%$ at $3.00~\mathrm{GeV}$ (STAR $4.91 \pm 0.82\%$), HADES falling vs. STAR flat $P_\Lambda(p_T)$, and STAR $3.0~\mathrm{GeV}$ ${}^3_\Lambda\mathrm{H}$ ($2.42\times 10^{-2}$ vs. $(2.6\pm 0.7)\times 10^{-2}$) and ${}^4_\Lambda\mathrm{H}$ ($2.03\times 10^{-2}$ vs. $(1.6\pm 0.4)\times 10^{-2}$).
+
+---
+
 ## License
 
 MIT License. Copyright (c) 2026 Oleh Savchuk.

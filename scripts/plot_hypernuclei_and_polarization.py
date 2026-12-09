@@ -5,16 +5,17 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
-sys.path.insert(0, '/Users/olehsavchuk/Documents/SWE/PI-QMD/paper_deuteron_formation')
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PAPER_DIR = os.path.join(ROOT, 'paper_deuteron_formation')
+sys.path.insert(0, PAPER_DIR)
 from plot_style import apply_oleh_style, style_square_ax
 
-DATA_DIR = '/Users/olehsavchuk/Documents/SWE/PI-QMD/data'
+DATA_DIR = os.path.join(PAPER_DIR, 'data')
 OUT_PATHS = [
-    '/Users/olehsavchuk/Documents/SWE/PI-QMD/figures/hypernuclei_and_polarization.png',
-    '/Users/olehsavchuk/Documents/SWE/PI-QMD/figures/hypernuclei_and_polarization.pdf',
-    '/Users/olehsavchuk/Documents/SWE/PI-QMD/paper_deuteron_formation/figs/fig8_hypernuclei_polarization.png',
-    '/Users/olehsavchuk/Documents/SWE/PI-QMD/paper_deuteron_formation/figs/fig8_hypernuclei_polarization.pdf',
-    '/Users/olehsavchuk/.gemini/antigravity/brain/ecbad0a2-1260-4a79-9a07-0e81eb271170/hypernuclei_and_polarization.png',
+    os.path.join(ROOT, 'figures', 'hypernuclei_and_polarization.png'),
+    os.path.join(ROOT, 'figures', 'hypernuclei_and_polarization.pdf'),
+    os.path.join(PAPER_DIR, 'figs', 'fig8_hypernuclei_polarization.png'),
+    os.path.join(PAPER_DIR, 'figs', 'fig8_hypernuclei_polarization.pdf'),
 ]
 
 def main():
