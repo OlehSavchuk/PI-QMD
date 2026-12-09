@@ -64,7 +64,7 @@ def main():
     ax1.set_xlim(-1.18, 1.18); ax1.set_ylim(-0.92, 0.92)
     ax1.set_xlabel(r'Normalized rapidity $y_0 = y_{\mathrm{CM}} / y_{\mathrm{beam}}$')
     ax1.set_ylabel(r'Directed flow $v_1(y_0)$ ($u_{t0}\geq 0.40$)')
-    ax1.set_title(r'(a) Mass-ordered $v_1(y_0)$ ($1.20\,A$ GeV, 640 GPU ev)')
+    ax1.set_title(r'(a) Mass-ordered $v_1(y_0)$ ($1.20\,A$ GeV, 768 GPU ev)')
     ax1.legend(loc='upper left', fontsize=8.0)
     style_square_ax(ax1)
 
@@ -74,7 +74,7 @@ def main():
     sl12f, se12f, v20_12f, e20_12f = get_slopes_and_v20(f12_fx)
     sl04, se04, v20_04, e20_04 = get_slopes_and_v20(f04)
     ax2.errorbar(A_arr, sl12, yerr=se12, fmt='o-', color='#dc2626', lw=2.3, ms=6.2, capsize=3.2,
-                 label=r'$1.20\,A$ GeV Dynamic widths (640 ev)')
+                 label=r'$1.20\,A$ GeV Dynamic widths (768 ev)')
     ax2.errorbar(A_arr, sl12f, yerr=se12f, fmt='s--', color='#d97706', lw=1.9, ms=5.5, capsize=3.0,
                  label=r'$1.20\,A$ GeV Fixed spatial widths (256 ev)')
     ax2.errorbar(A_arr, sl04, yerr=se04, fmt='^-.', color='#059669', lw=2.1, ms=5.8, capsize=3.0,
@@ -107,7 +107,7 @@ def main():
 
     # (d) Midrapidity squeeze-out magnitude -v2(|y0|=0.16) across mass A (0.40 vs 1.20 A GeV & fixed widths)
     ax4.errorbar(A_arr, v20_12, yerr=e20_12, fmt='o-', color='#dc2626', lw=2.3, ms=6.2, capsize=3.2,
-                 label=r'$1.20\,A$ GeV Dynamic widths (640 ev)')
+                 label=r'$1.20\,A$ GeV Dynamic widths (768 ev)')
     ax4.errorbar(A_arr, v20_12f, yerr=e20_12f, fmt='s--', color='#d97706', lw=1.9, ms=5.5, capsize=3.0,
                  label=r'$1.20\,A$ GeV Fixed spatial widths (256 ev)')
     ax4.errorbar(A_arr, v20_04, yerr=e20_04, fmt='^-.', color='#059669', lw=2.1, ms=5.8, capsize=3.0,

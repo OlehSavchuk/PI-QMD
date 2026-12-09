@@ -184,7 +184,51 @@ PIQMD_HD float nn_ndelta_rate_f32(const Vec3f& R, const RxnSlotF32& pi, const Rx
     const float rel_norm = (pi.m_eff * pj.m_eff) / (pi.E_eff * pj.E_eff);
     const float p2_cm = fmaxf(0.0f, 0.25f * (s_inv - m_sum * m_sum));
     const float ff_had = 18.5549f / (18.5549f + p2_cm); // (850 / 197.327)^2 = 18.5549
-    return (forward_ex ? 5.2f : 1.73f) * rel_norm * ff_had * W_sp * (0.5f * erfcf(-x));
+    return (forward_ex ? 4.1f : 2.05f) * rel_norm * ff_had * W_sp * (0.5f * erfcf(-x));
+}
+
+PIQMD_HD float nn_double_delta_rate_f32(const Vec3f& R, const RxnSlotF32& pi, const RxnSlotF32& pj, bool forward_ex) {
+    const SymMat3f Sig_tr = pi.Sig_raw + pj.Sig_raw + SymMat3f::identity(1.0f);
+    const float detS = Sig_tr.det();
+    if (detS <= 1e-18f) return 0.0f;
+    const float quad = 0.5f * R.dot(Sig_tr.inv().mul_vec(R));
+    if (quad > 45.0f) return 0.0f;
+    const float W_sp = (0.0634936359f / sqrtf(detS)) * expf(-quad);
+
+    const float E_sum = pi.E_eff + pj.E_eff;
+    const float s_inv = E_sum * E_sum - (pi.P + pj.P).norm2();
+    if (s_inv <= 0.0f) return 0.0f;
+    const float sqs = sqrtf(s_inv);
+    const float m_sum = pi.m_eff + pj.m_eff;
+    const float p2_cm = fmaxf(0.0f, 0.25f * (s_inv - m_sum * m_sum));
+    if (forward_ex && p2_cm < 7.20f) return 0.0f;
+    const float thresh = forward_ex ? (m_sum + 2.97052f) : m_sum;
+    const float x = (sqs - thresh) * 1.641445f; // 1 / (sqrt(2) * (85 / 197.327))
+    if (x < -4.0f) return 0.0f;
+    const float rel_norm = (pi.m_eff * pj.m_eff) / (pi.E_eff * pj.E_eff);
+    return (forward_ex ? 3.8f : 0.95f) * rel_norm * (36.9826f / (36.9826f + p2_cm)) * W_sp * (0.5f * erfcf(-x));
+}
+
+PIQMD_HD float nn_nstar_rate_f32(const Vec3f& R, const RxnSlotF32& pi, const RxnSlotF32& pj, bool forward_ex) {
+    const SymMat3f Sig_tr = pi.Sig_raw + pj.Sig_raw + SymMat3f::identity(1.0f);
+    const float detS = Sig_tr.det();
+    if (detS <= 1e-18f) return 0.0f;
+    const float quad = 0.5f * R.dot(Sig_tr.inv().mul_vec(R));
+    if (quad > 45.0f) return 0.0f;
+    const float W_sp = (0.0634936359f / sqrtf(detS)) * expf(-quad);
+
+    const float E_sum = pi.E_eff + pj.E_eff;
+    const float s_inv = E_sum * E_sum - (pi.P + pj.P).norm2();
+    if (s_inv <= 0.0f) return 0.0f;
+    const float sqs = sqrtf(s_inv);
+    const float m_sum = pi.m_eff + pj.m_eff;
+    const float p2_cm = fmaxf(0.0f, 0.25f * (s_inv - m_sum * m_sum));
+    if (forward_ex && p2_cm < 7.20f) return 0.0f;
+    const float thresh = forward_ex ? (m_sum + 2.74206f) : m_sum;
+    const float x = (sqs - thresh) * 1.423744f; // 1 / (sqrt(2) * (98 / 197.327))
+    if (x < -4.0f) return 0.0f;
+    const float rel_norm = (pi.m_eff * pj.m_eff) / (pi.E_eff * pj.E_eff);
+    return (forward_ex ? 3.0f : 1.50f) * rel_norm * (36.9826f / (36.9826f + p2_cm)) * W_sp * (0.5f * erfcf(-x));
 }
 
 PIQMD_HD float eval_3body_capture_rate_f32(
@@ -265,11 +309,13 @@ PIQMD_HD float eval_3body_capture_rate_f32(
 }
 
 enum class RxnAction : uint8_t {
-    MergeCluster = 1,
-    NNtoNDelta   = 2,
-    ElasticNN    = 3,
-    NDeltaToNN   = 4,
-    NPiToDelta   = 5
+    MergeCluster   = 1,
+    NNtoNDelta     = 2,
+    ElasticNN      = 3,
+    BStarBtoNN     = 4,
+    NPiToResonance = 5,
+    NNtoDeltaDelta = 6,
+    NNtoNNStar     = 7
 };
 
 struct RxnProposal {
@@ -421,7 +467,7 @@ __global__ void batched_reactions_kernel_mixed(
     RxnSlotF32* slots = d_all_slots + static_cast<size_t>(b) * static_cast<size_t>(st.max_particles);
 
     __shared__ int32_t sh_n1b, sh_n_cur, sh_n_props;
-    __shared__ int16_t sh_1b[256];
+    __shared__ int16_t sh_1b[512];
     __shared__ float   sh_fp[RXN_THREADS], sh_fn[RXN_THREADS], sh_rk[RXN_THREADS];
     __shared__ int32_t sh_gk[RXN_THREADS];
     __shared__ float   sh_dB_star, sh_pauli_fac;
@@ -440,9 +486,9 @@ __global__ void batched_reactions_kernel_mixed(
     for (int32_t k = tid; k < n0; k += RXN_THREADS) {
         const RxnSlotF32 sl = load_rxn_slot_f32(st, st.idx(b, k));
         slots[k] = sl;
-        if (is_delta(sl.s) || (static_cast<int>(sl.s) >= static_cast<int>(Species::Deuteron))) {
+        if (is_delta(sl.s) || is_nstar(sl.s) || (static_cast<int>(sl.s) >= static_cast<int>(Species::Deuteron))) {
             const int32_t pos = atomicAdd(&sh_n1b, 1);
-            if (pos < 256) sh_1b[pos] = static_cast<int16_t>(k);
+            if (pos < 512) sh_1b[pos] = static_cast<int16_t>(k);
         }
     }
     __syncthreads();
@@ -454,7 +500,7 @@ __global__ void batched_reactions_kernel_mixed(
     const float  mu_sig_f = static_cast<float>(params.mu_sigma_fm2);
     const float  q_sig_f  = mu_sig_f / (1.0f + 0.5f * mu_sig_f / A0_f);
 
-    const int32_t n1b = (sh_n1b < 256) ? sh_n1b : 256;
+    const int32_t n1b = (sh_n1b < 512) ? sh_n1b : 512;
     for (int32_t idx = 0; idx < n1b; ++idx) {
         const int32_t i = sh_1b[idx];
         const int32_t gi = st.idx(b, i);
@@ -463,42 +509,35 @@ __global__ void batched_reactions_kernel_mixed(
         const Species si = sh_s_cur;
         const int32_t nc = sh_n_cur;
 
-        if (params.enable_inelastic && is_delta(si)) {
+        if (params.enable_inelastic && (is_delta(si) || is_nstar(si))) {
             if (tid == 0) {
                 uint64_t& rng = st.rng_state[b];
-                const double Gamma_delta = 118.0 / HBARC_MEV_FM;
+                const double gamma_mev = is_nstar(si) ? 190.0 : 118.0;
+                const double Gamma_res = gamma_mev / HBARC_MEV_FM;
                 const double m_i = st.m_eff[gi];
                 const double E_i = std::sqrt(st.P[gi].norm2() + m_i * m_i);
-                if (rng_uniform(rng) < (1.0 - std::exp(-Gamma_delta * (m_i / E_i) * dt_d))) {
+                if (rng_uniform(rng) < (1.0 - std::exp(-Gamma_res * (m_i / E_i) * dt_d))) {
                     const int32_t slot_pi = find_free_slot(st, b);
                     if (slot_pi >= 0) {
                         const int32_t gpi = st.idx(b, slot_pi);
-                        Species sN = Species::Proton, sPi = Species::Pion0;
-                        const int32_t Q = electric_charge(si);
-                        if (Q == 2)      { sN = Species::Proton;  sPi = Species::PionP; }
-                        else if (Q == 1) { if (rng_uniform(rng) < 0.667) { sN = Species::Proton; sPi = Species::Pion0; } else { sN = Species::Neutron; sPi = Species::PionP; } }
-                        else if (Q == 0) { if (rng_uniform(rng) < 0.667) { sN = Species::Neutron; sPi = Species::Pion0; } else { sN = Species::Proton; sPi = Species::PionM; } }
-                        else             { sN = Species::Neutron; sPi = Species::PionM; }
-                        const Vec3 P_delta = st.P[gi];
-                        const Vec3 q_dir = rng_isotropic_unit(rng) * (227.0 / HBARC_MEV_FM);
-                        st.species[gi] = sN; st.P[gi] = P_delta * 0.82 - q_dir; st.m_eff[gi] = bare_mass_fm_inv(sN);
-                        st.species[gpi] = sPi; st.X[gpi] = st.X[gi]; st.P[gpi] = P_delta - st.P[gi];
-                        st.Ar[gpi] = SymMat3::identity(A0_d); st.Ai[gpi] = {};
-                        if (st.ZEr && st.ZEi) { st.ZEr[gpi] = 0.0; st.ZEi[gpi] = 0.0; }
-                        st.spin[gpi] = {}; st.m_eff[gpi] = bare_mass_fm_inv(sPi);
-                        st.omega0[gpi] = 0.0; st.omega_vec[gpi] = {};
-                        if (st.weight) st.weight[gpi] = st.weight[gi];
-                        if (st.t_fo) {
-                            const double rloc = (st.omega0[gi] / 3.392) / 0.16;
-                            st.t_fo[gi] = st.t_fo[gpi] = st.t_sim; st.rho_fo[gi] = st.rho_fo[gpi] = rloc;
+                        Species sB = Species::Proton, sPi = Species::Pion0;
+                        if (is_nstar(si)) {
+                            sample_nstar_decay_products(si, rng, sB, sPi);
+                        } else {
+                            const int32_t Q = electric_charge(si);
+                            if (Q == 2)      { sB = Species::Proton;  sPi = Species::PionP; }
+                            else if (Q == 1) { if (rng_uniform(rng) < (2.0 / 3.0)) { sB = Species::Proton; sPi = Species::Pion0; } else { sB = Species::Neutron; sPi = Species::PionP; } }
+                            else if (Q == 0) { if (rng_uniform(rng) < (2.0 / 3.0)) { sB = Species::Neutron; sPi = Species::Pion0; } else { sB = Species::Proton; sPi = Species::PionM; } }
+                            else             { sB = Species::Neutron; sPi = Species::PionM; }
                         }
+                        decay_baryon_resonance_kallen(st, gi, gpi, sB, sPi, A0_d, rng, false, gamma_mev);
                         slots[i] = load_rxn_slot_f32(st, gi);
                         slots[slot_pi] = load_rxn_slot_f32(st, gpi);
                     }
                 } else if (params.dynamic_widths) {
                     const SymMat3 Sig_i = st.Ar[gi].inv() * 0.25;
                     const SymMat3 C_mom_i = st.Ar[gi] + sym_sandwich(st.Ai[gi], Sig_i) * 4.0;
-                    st.P[gi] += C_mom_i.mul_vec(st.P[gi]) * ((Gamma_delta * m_i / (E_i * E_i * E_i)) * dt_d);
+                    st.P[gi] += C_mom_i.mul_vec(st.P[gi]) * ((Gamma_res * m_i / (E_i * E_i * E_i)) * dt_d);
                     slots[i] = load_rxn_slot_f32(st, gi);
                 }
             }
@@ -852,13 +891,19 @@ __global__ void batched_reactions_kernel_mixed(
             }
         }
 
-        // (b,c) NN <-> NDelta, Elastic NN -> NN, and N + pi -> Delta
+        // (b,c) NN <-> NDelta / DeltaDelta / NN*, Elastic NN -> NN, and N + pi -> Delta / N*
         if (params.enable_inelastic && is_nucleon(si) && is_nucleon(sj)) {
             const float f_iso_fwd = (si == sj) ? 1.3333334f : 0.6666667f;
-            const float w_rate = f_iso_fwd * nn_ndelta_rate_f32(R, pi, pj, true);
-            const float P_jump = 1.0f - expf(-w_rate * dt_f);
+            const float w_nd = f_iso_fwd * nn_ndelta_rate_f32(R, pi, pj, true);
+            const float w_dd = nn_double_delta_rate_f32(R, pi, pj, true);
+            const float w_ns = nn_nstar_rate_f32(R, pi, pj, true);
+            const float w_tot = w_nd + w_dd + w_ns;
+            const float P_jump = 1.0f - expf(-w_tot * dt_f);
             if (P_jump > 1e-8f && static_cast<float>(rng_uniform(prng)) < P_jump) {
-                emit_prop(p_id, i, j, -1, RxnAction::NNtoNDelta, Species::Inactive, {}, {});
+                const float u_ch = static_cast<float>(rng_uniform(prng)) * w_tot;
+                const RxnAction act = (u_ch < w_nd) ? RxnAction::NNtoNDelta
+                    : ((u_ch < w_nd + w_dd) ? RxnAction::NNtoDeltaDelta : RxnAction::NNtoNNStar);
+                emit_prop(p_id, i, j, -1, act, Species::Inactive, {}, {});
                 continue;
             }
         }
@@ -888,29 +933,56 @@ __global__ void batched_reactions_kernel_mixed(
                     }
                 }
             }
-        } else if (params.enable_inelastic && ((is_nucleon(si) && is_delta(sj)) || (is_delta(si) && is_nucleon(sj)))) {
+        } else if (params.enable_inelastic &&
+                   (((is_nucleon(si) && is_delta(sj)) || (is_delta(si) && is_nucleon(sj))) ||
+                    (is_delta(si) && is_delta(sj)) ||
+                    ((is_nucleon(si) && is_nstar(sj)) || (is_nstar(si) && is_nucleon(sj)))))
+        {
             const int Qtot = static_cast<int>(pi.Q) + static_cast<int>(pj.Q);
             if (Qtot >= 0 && Qtot <= 2) {
-                const Species sDel = is_delta(si) ? si : sj;
-                const float f_iso_bwd = (Qtot == 1) ? 0.6666667f
-                    : ((sDel == Species::DeltaPP || sDel == Species::DeltaM) ? 1.0f : 0.33333334f);
-                const float w_abs = f_iso_bwd * nn_ndelta_rate_f32(R, pi, pj, false);
-                if (static_cast<float>(rng_uniform(prng)) < (1.0f - expf(-w_abs * dt_f))) {
-                    emit_prop(p_id, i, j, -1, RxnAction::NDeltaToNN, Species::Inactive, {}, {});
+                float w_abs = 0.0f;
+                if (is_delta(si) && is_delta(sj)) {
+                    w_abs = nn_double_delta_rate_f32(R, pi, pj, false);
+                } else if (is_nstar(si) || is_nstar(sj)) {
+                    w_abs = nn_nstar_rate_f32(R, pi, pj, false);
+                } else {
+                    const Species sDel = is_delta(si) ? si : sj;
+                    const float f_iso_bwd = (Qtot == 1) ? 0.6666667f
+                        : ((sDel == Species::DeltaPP || sDel == Species::DeltaM) ? 1.0f : 0.33333334f);
+                    w_abs = f_iso_bwd * nn_ndelta_rate_f32(R, pi, pj, false);
+                }
+                if (w_abs > 0.0f && static_cast<float>(rng_uniform(prng)) < (1.0f - expf(-w_abs * dt_f))) {
+                    emit_prop(p_id, i, j, -1, RxnAction::BStarBtoNN, Species::Inactive, {}, {});
                     continue;
                 }
             }
         } else if (params.enable_inelastic && ((is_nucleon(si) && is_pion(sj)) || (is_pion(si) && is_nucleon(sj)))) {
+            const RxnSlotF32& pN = is_nucleon(si) ? pi : pj;
+            const float dm_s_mev = fmaxf(0.0f, pN.m0 - pN.m_eff) * 197.32698f;
             const float E_sum = pi.E_eff + pj.E_eff;
             const float s_inv = E_sum * E_sum - (pi.P + pj.P).norm2();
-            const float dE_mev = ((s_inv > 0.0f) ? sqrtf(s_inv) : 0.0f) * 197.32698f - 1232.0f;
-            const float bw = 3481.0f / (dE_mev * dE_mev + 3481.0f);
-            const int Qtot_pi = static_cast<int>(pi.Q) + static_cast<int>(pj.Q);
+            const float sqs_mev = ((s_inv > 0.0f) ? sqrtf(s_inv) : 0.0f) * 197.32698f;
+            const float dE_D = sqs_mev - fmaxf(492.8f, 1232.0f - dm_s_mev);
+            const float bw_D = 3481.0f / (dE_D * dE_D + 3481.0f);
+            const int Qtot = static_cast<int>(pi.Q) + static_cast<int>(pj.Q);
             const Species sPi_in = is_pion(si) ? si : sj;
-            const float f_iso_pi = (Qtot_pi == 2 || Qtot_pi == -1) ? 1.5f : ((sPi_in == Species::Pion0) ? 1.0f : 0.5f);
-            const float w_cap = f_iso_pi * 0.85f * expf(-0.5f * A0_f * R2) * bw;
-            if (static_cast<float>(rng_uniform(prng)) < (1.0f - expf(-w_cap * dt_f))) {
-                emit_prop(p_id, i, j, -1, RxnAction::NPiToDelta, Species::Inactive, {}, {});
+            const float f_iso_D = (Qtot == 2 || Qtot == -1) ? 1.5f : ((sPi_in == Species::Pion0) ? 1.0f : 0.5f);
+            const float exp_r = expf(-0.5f * A0_f * R2);
+            const float w_D = f_iso_D * 0.85f * exp_r * bw_D;
+            float w_NS = 0.0f;
+            if (Qtot == 0 || Qtot == 1) {
+                const float dE_NS = sqs_mev - fmaxf(592.0f, 1480.0f - dm_s_mev);
+                const float bw_NS = 9025.0f / (dE_NS * dE_NS + 9025.0f);
+                const float f_iso_NS = (sPi_in == Species::Pion0) ? 0.33333334f : 0.6666667f;
+                w_NS = f_iso_NS * 0.55f * exp_r * bw_NS;
+            }
+            const float w_cap = w_D + w_NS;
+            if (w_cap > 0.0f && static_cast<float>(rng_uniform(prng)) < (1.0f - expf(-w_cap * dt_f))) {
+                const bool take_D = (static_cast<float>(rng_uniform(prng)) * w_cap < w_D);
+                const Species sRes = take_D
+                    ? ((Qtot == 2) ? Species::DeltaPP : ((Qtot == 1) ? Species::DeltaP : ((Qtot == 0) ? Species::Delta0 : Species::DeltaM)))
+                    : ((Qtot == 1) ? Species::NStarP : Species::NStar0);
+                emit_prop(p_id, i, j, -1, RxnAction::NPiToResonance, sRes, {}, {});
                 continue;
             }
         }
@@ -946,55 +1018,30 @@ __global__ void batched_reactions_kernel_mixed(
                 const int32_t gkr = (kr >= 0) ? st.idx(b, kr) : -1;
                 merge_two_into_cluster(st, gi, gj, pr.s_out, to_vec3(pr.spin_out), b, gkr);
             } else if (pr.act == RxnAction::NNtoNDelta) {
-                const double m_in_i = st.m_eff[gi], m_in_j = st.m_eff[gj];
-                const int32_t Qtot = electric_charge(st.species[gi]) + electric_charge(st.species[gj]);
-                const double u_iso = rng_uniform(rng);
-                if (Qtot == 2) {
-                    if (u_iso < 0.75) { st.species[gi] = Species::Neutron; st.species[gj] = Species::DeltaPP; }
-                    else              { st.species[gi] = Species::Proton;  st.species[gj] = Species::DeltaP; }
-                } else if (Qtot == 1) {
-                    if (u_iso < 0.50) { st.species[gi] = Species::Proton;  st.species[gj] = Species::Delta0; }
-                    else              { st.species[gi] = Species::Neutron; st.species[gj] = Species::DeltaP; }
-                } else {
-                    if (u_iso < 0.75) { st.species[gi] = Species::Proton;  st.species[gj] = Species::DeltaM; }
-                    else              { st.species[gi] = Species::Neutron; st.species[gj] = Species::Delta0; }
-                }
-                st.m_eff[gi] = bare_mass_fm_inv(st.species[gi]);
-                st.m_eff[gj] = bare_mass_fm_inv(st.species[gj]);
-                sample_two_body_out_momenta(st.P[gi], st.P[gj], m_in_i, m_in_j, st.m_eff[gi], st.m_eff[gj], A0_d, rng);
-                const double Ei_n = std::sqrt(st.P[gi].norm2() + st.m_eff[gi] * st.m_eff[gi]);
-                const double Ej_n = std::sqrt(st.P[gj].norm2() + st.m_eff[gj] * st.m_eff[gj]);
-                st.Ar[gi] = SymMat3::lorentz_contracted(A0_d, st.P[gi] * (1.0 / Ei_n), Ei_n / st.m_eff[gi]);
-                st.Ar[gj] = SymMat3::lorentz_contracted(A0_d, st.P[gj] * (1.0 / Ej_n), Ej_n / st.m_eff[gj]);
-                if (st.t_fo) {
-                    const double rloc = (0.5 * (st.omega0[gi] + st.omega0[gj]) / 3.392) / 0.16;
-                    st.t_fo[gi] = st.t_fo[gj] = st.t_sim; st.rho_fo[gi] = st.rho_fo[gj] = rloc;
-                }
+                commit_two_baryon_inelastic_f64(st, gi, gj, 1, A0_d, rng);
+            } else if (pr.act == RxnAction::NNtoDeltaDelta) {
+                commit_two_baryon_inelastic_f64(st, gi, gj, 2, A0_d, rng);
+            } else if (pr.act == RxnAction::NNtoNNStar) {
+                commit_two_baryon_inelastic_f64(st, gi, gj, 3, A0_d, rng);
             } else if (pr.act == RxnAction::ElasticNN) {
                 commit_elastic_boost_f64(st, gi, gj, pr.dir_cm);
                 if (st.t_fo) {
                     const double rloc = (0.5 * (st.omega0[gi] + st.omega0[gj]) / 3.392) / 0.16;
                     st.t_fo[gi] = st.t_fo[gj] = st.t_sim; st.rho_fo[gi] = st.rho_fo[gj] = rloc;
                 }
-            } else if (pr.act == RxnAction::NDeltaToNN) {
-                const double m_in_i = st.m_eff[gi], m_in_j = st.m_eff[gj];
-                const int32_t Qtot = electric_charge(st.species[gi]) + electric_charge(st.species[gj]);
-                if (Qtot == 2)      { st.species[gi] = Species::Proton;  st.species[gj] = Species::Proton; }
-                else if (Qtot == 1) { st.species[gi] = Species::Proton;  st.species[gj] = Species::Neutron; }
-                else                { st.species[gi] = Species::Neutron; st.species[gj] = Species::Neutron; }
-                st.m_eff[gi] = bare_mass_fm_inv(st.species[gi]);
-                st.m_eff[gj] = bare_mass_fm_inv(st.species[gj]);
-                sample_two_body_out_momenta(st.P[gi], st.P[gj], m_in_i, m_in_j, st.m_eff[gi], st.m_eff[gj], A0_d, rng);
-            } else if (pr.act == RxnAction::NPiToDelta) {
-                const int32_t Qtot = electric_charge(st.species[gi]) + electric_charge(st.species[gj]);
-                const Species sD = (Qtot == 2) ? Species::DeltaPP : ((Qtot == 1) ? Species::DeltaP : ((Qtot == 0) ? Species::Delta0 : Species::DeltaM));
+            } else if (pr.act == RxnAction::BStarBtoNN) {
+                commit_two_baryon_inelastic_f64(st, gi, gj, 4, A0_d, rng);
+            } else if (pr.act == RxnAction::NPiToResonance) {
+                const int32_t gN = is_nucleon(st.species[gi]) ? gi : gj;
+                const double dm_s = std::max(0.0, bare_mass_fm_inv(st.species[gN]) - st.m_eff[gN]);
+                const Species sRes = (pr.s_out != Species::Inactive) ? pr.s_out : Species::DeltaP;
                 const Vec3 P_tot = st.P[gi] + st.P[gj];
-                st.species[gi] = sD;
+                st.species[gi] = sRes;
                 st.X[gi] = (st.X[gi] + st.X[gj]) * 0.5;
                 st.P[gi] = P_tot;
-                st.m_eff[gi] = bare_mass_fm_inv(sD);
-                const double ED = std::sqrt(P_tot.norm2() + st.m_eff[gi] * st.m_eff[gi]);
-                st.Ar[gi] = SymMat3::lorentz_contracted(A0_d, P_tot * (1.0 / ED), ED / st.m_eff[gi]);
+                st.m_eff[gi] = shifted_baryon_mass(sRes, dm_s);
+                const double ER = std::sqrt(P_tot.norm2() + st.m_eff[gi] * st.m_eff[gi]);
+                st.Ar[gi] = SymMat3::lorentz_contracted(A0_d, P_tot * (1.0 / ER), ER / st.m_eff[gi]);
                 st.species[gj] = Species::Inactive;
             }
             slots[i] = load_rxn_slot_f32(st, gi);

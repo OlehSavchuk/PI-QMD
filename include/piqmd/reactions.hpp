@@ -31,6 +31,22 @@ PIQMD_HD bool is_delta(Species s) {
            s == Species::Delta0  || s == Species::DeltaM;
 }
 
+PIQMD_HD bool is_nstar(Species s) {
+    return s == Species::NStarP || s == Species::NStar0;
+}
+
+// Local additive RMF scalar self-energy shift per light-quark baryon [fm^-1], matching finalize_mean_field (m* = m0 - dm_S)
+PIQMD_HD double pair_rmf_scalar_shift(Species si, double mi_eff, Species sj, double mj_eff) {
+    const double dmi = std::max(0.0, bare_mass_fm_inv(si) - mi_eff);
+    const double dmj = std::max(0.0, bare_mass_fm_inv(sj) - mj_eff);
+    return 0.5 * (dmi + dmj);
+}
+
+PIQMD_HD double shifted_baryon_mass(Species s_out, double dm_scalar) {
+    const double m0 = bare_mass_fm_inv(s_out);
+    return std::max(0.40 * m0, m0 - dm_scalar);
+}
+
 PIQMD_HD bool is_pion(Species s) {
     return s == Species::PionP || s == Species::Pion0 || s == Species::PionM;
 }
@@ -335,8 +351,176 @@ PIQMD_HD double nn_ndelta_path_integral_rate(
     const double x = (sqrt_s - thresh) / (1.41421356 * sigE_tot);
     if (x < -4.0) return 0.0;
     const double S_energy = 0.5 * std::erfc(-x);
-    const double g_tr2 = forward_excitation ? 5.2 : 1.73; // Spin-isospin 16:4 reciprocity ratio
+    const double g_tr2 = forward_excitation ? 4.1 : 2.05; // Exact 2:1 spin ratio (isospin 3:2 is in f_iso_fwd/bwd!)
     return g_tr2 * rel_norm * ff_had * W_sp * S_energy;
+}
+
+// Path-integral 3D tensor-Gaussian rate for double-Delta N + N <-> Delta(1232) + Delta(1232) (two-pion channel)
+PIQMD_HD double nn_double_delta_path_integral_rate(
+    const Vec3& R, const SymMat3& Ar_i, const SymMat3& Ar_j,
+    const Vec3& P_i, const Vec3& P_j, double m_eff_i, double m_eff_j, bool forward_excitation)
+{
+    const SymMat3 Sig_tr = (Ar_i.inv() + Ar_j.inv()) * 0.25 + SymMat3::identity(1.0);
+    const double detS = Sig_tr.det();
+    if (detS <= 1e-24) return 0.0;
+    const double quad = 0.5 * R.dot(Sig_tr.inv().mul_vec(R));
+    if (quad > 50.0) return 0.0;
+    const double W_sp = std::exp(-quad) / (std::pow(2.0 * PI, 1.5) * std::sqrt(detS));
+
+    const double Ei = std::sqrt(P_i.norm2() + m_eff_i * m_eff_i);
+    const double Ej = std::sqrt(P_j.norm2() + m_eff_j * m_eff_j);
+    const double s_inv = (Ei + Ej) * (Ei + Ej) - (P_i + P_j).norm2();
+    const double sqrt_s = (s_inv > 0.0) ? std::sqrt(s_inv) : 0.0;
+    const double m_sum = m_eff_i + m_eff_j;
+    const double p2_cm = std::max(0.0, 0.25 * (s_inv - m_sum * m_sum));
+    if (forward_excitation && p2_cm < 7.20) return 0.0; // Asymptotic 2-pion CM momentum threshold (p_cm >= 530 MeV/c)
+
+    const double dm_2D = 2.0 * (1232.0 - 938.918) / HBARC_MEV_FM;
+    const double thresh = forward_excitation ? (m_sum + dm_2D) : m_sum;
+    const double sigE_dd = 85.0 / HBARC_MEV_FM;
+    const double x = (sqrt_s - thresh) / (1.41421356 * sigE_dd);
+    if (x < -4.0) return 0.0;
+    const double rel_norm = (m_eff_i * m_eff_j) / (Ei * Ej);
+    const double lam2 = (1200.0 / HBARC_MEV_FM) * (1200.0 / HBARC_MEV_FM);
+    return (forward_excitation ? 3.8 : 0.95) * rel_norm * (lam2 / (lam2 + p2_cm)) * W_sp * (0.5 * std::erfc(-x));
+}
+
+// Path-integral 3D tensor-Gaussian rate for higher I=1/2 resonance N + N <-> N + N*(1440/1520)
+PIQMD_HD double nn_nstar_path_integral_rate(
+    const Vec3& R, const SymMat3& Ar_i, const SymMat3& Ar_j,
+    const Vec3& P_i, const Vec3& P_j, double m_eff_i, double m_eff_j, bool forward_excitation)
+{
+    const SymMat3 Sig_tr = (Ar_i.inv() + Ar_j.inv()) * 0.25 + SymMat3::identity(1.0);
+    const double detS = Sig_tr.det();
+    if (detS <= 1e-24) return 0.0;
+    const double quad = 0.5 * R.dot(Sig_tr.inv().mul_vec(R));
+    if (quad > 50.0) return 0.0;
+    const double W_sp = std::exp(-quad) / (std::pow(2.0 * PI, 1.5) * std::sqrt(detS));
+
+    const double Ei = std::sqrt(P_i.norm2() + m_eff_i * m_eff_i);
+    const double Ej = std::sqrt(P_j.norm2() + m_eff_j * m_eff_j);
+    const double s_inv = (Ei + Ej) * (Ei + Ej) - (P_i + P_j).norm2();
+    const double sqrt_s = (s_inv > 0.0) ? std::sqrt(s_inv) : 0.0;
+    const double m_sum = m_eff_i + m_eff_j;
+    const double p2_cm = std::max(0.0, 0.25 * (s_inv - m_sum * m_sum));
+    if (forward_excitation && p2_cm < 7.20) return 0.0; // Asymptotic 2-pion CM momentum threshold
+
+    const double dm_NS = (1480.0 - 938.918) / HBARC_MEV_FM;
+    const double thresh = forward_excitation ? (m_sum + dm_NS) : m_sum;
+    const double sigE_ns = 98.0 / HBARC_MEV_FM;
+    const double x = (sqrt_s - thresh) / (1.41421356 * sigE_ns);
+    if (x < -4.0) return 0.0;
+    const double rel_norm = (m_eff_i * m_eff_j) / (Ei * Ej);
+    const double lam2 = (1200.0 / HBARC_MEV_FM) * (1200.0 / HBARC_MEV_FM);
+    return (forward_excitation ? 3.0 : 1.50) * rel_norm * (lam2 / (lam2 + p2_cm)) * W_sp * (0.5 * std::erfc(-x));
+}
+
+// Sample SU(2) Clebsch-Gordan decay products of I=1/2 N*(1440/1520): 60% -> N+pi, 40% -> Delta(1232)+pi
+PIQMD_HD void sample_nstar_decay_products(Species s_in, uint64_t& rng, Species& sB_out, Species& sPi_out) {
+    const bool is_pos = (electric_charge(s_in) == 1);
+    if (rng_uniform(rng) < 0.60) {
+        const bool chg_pi = (rng_uniform(rng) < (2.0 / 3.0));
+        if (is_pos) { sB_out = chg_pi ? Species::Neutron : Species::Proton;  sPi_out = chg_pi ? Species::PionP : Species::Pion0; }
+        else        { sB_out = chg_pi ? Species::Proton  : Species::Neutron; sPi_out = chg_pi ? Species::PionM : Species::Pion0; }
+    } else {
+        const double u = rng_uniform(rng);
+        if (is_pos) {
+            if (u < 0.50)         { sB_out = Species::DeltaPP; sPi_out = Species::PionM; }
+            else if (u < 0.833333){ sB_out = Species::DeltaP;  sPi_out = Species::Pion0; }
+            else                  { sB_out = Species::Delta0;  sPi_out = Species::PionP; }
+        } else {
+            if (u < 0.50)         { sB_out = Species::DeltaM;  sPi_out = Species::PionP; }
+            else if (u < 0.833333){ sB_out = Species::Delta0;  sPi_out = Species::Pion0; }
+            else                  { sB_out = Species::DeltaP;  sPi_out = Species::PionM; }
+        }
+    }
+}
+
+// Relativistic two-body Kallen decay B* -> B_out + pi preserving local additive RMF scalar mass shift (or vacuum shell)
+PIQMD_HD void decay_baryon_resonance_kallen(
+    const BatchView& st, int32_t gi, int32_t gpi,
+    Species sB_out, Species sPi_out, double A0, uint64_t& rng, bool vacuum_shell, double gamma_mev)
+{
+    const Species s_in = st.species[gi];
+    const double dm_s = vacuum_shell ? 0.0 : std::max(0.0, bare_mass_fm_inv(s_in) - st.m_eff[gi]);
+    const double mB = vacuum_shell ? bare_mass_fm_inv(sB_out) : shifted_baryon_mass(sB_out, dm_s);
+    const double mPi = bare_mass_fm_inv(sPi_out);
+    const double m_in = std::max(vacuum_shell ? bare_mass_fm_inv(s_in) : st.m_eff[gi], mB + mPi + 0.03);
+    const Vec3 P_in = st.P[gi];
+    const double E_in = std::sqrt(P_in.norm2() + m_in * m_in);
+    const double sm = mB + mPi, dm = mB - mPi;
+    const double q_cm = std::sqrt(std::max(0.0, (m_in * m_in - sm * sm) * (m_in * m_in - dm * dm))) / (2.0 * m_in);
+    const Vec3 beta = P_in * (1.0 / E_in);
+    const double b2 = beta.norm2();
+    const double gam = 1.0 / std::sqrt(std::max(1e-9, 1.0 - b2));
+    const Vec3 pB_cm = rng_isotropic_unit(rng) * q_cm;
+    const double EB_cm = std::sqrt(q_cm * q_cm + mB * mB);
+    const Vec3 PB_lab = pB_cm + beta * (((gam - 1.0) * beta.dot(pB_cm) / (b2 > 1e-12 ? b2 : 1.0)) + gam * EB_cm);
+
+    st.species[gi] = sB_out; st.P[gi] = PB_lab; st.m_eff[gi] = mB;
+    const double EB_lab = std::sqrt(PB_lab.norm2() + mB * mB);
+    st.Ar[gi] = SymMat3::lorentz_contracted(A0, PB_lab * (1.0 / EB_lab), EB_lab / mB);
+
+    st.species[gpi] = sPi_out; st.X[gpi] = st.X[gi]; st.P[gpi] = P_in - PB_lab;
+    st.Ar[gpi] = SymMat3::identity(A0); st.Ai[gpi] = {};
+    if (st.ZEr && st.ZEi) { st.ZEr[gpi] = 0.0; st.ZEi[gpi] = 0.0; }
+    st.spin[gpi] = {}; st.m_eff[gpi] = mPi; st.omega0[gpi] = 0.0; st.omega_vec[gpi] = {};
+    if (st.weight) st.weight[gpi] = st.weight[gi];
+    if (st.t_fo) {
+        const double dt_bw = vacuum_shell ? (-(HBARC_MEV_FM / gamma_mev) * (E_in / m_in) * std::log(std::max(1e-6, rng_uniform(rng)))) : 0.0;
+        const double rloc = vacuum_shell ? 0.0 : ((st.omega0[gi] / 3.392) / 0.16);
+        st.t_fo[gi] = st.t_fo[gpi] = st.t_sim + dt_bw;
+        st.rho_fo[gi] = st.rho_fo[gpi] = rloc;
+        if (vacuum_shell && st.from_res) st.from_res[gi] = st.from_res[gpi] = 1;
+    }
+}
+
+PIQMD_HD void sample_two_body_out_momenta(
+    Vec3& P_i, Vec3& P_j, double m_in_i, double m_in_j,
+    double m_out_i, double m_out_j, double A0, uint64_t& rng);
+
+// Shared FP64 commit for 2->2 inelastic baryon transitions: mode 1=NN->NDelta, 2=NN->DeltaDelta, 3=NN->NN*, 4=B*B->NN
+PIQMD_HD void commit_two_baryon_inelastic_f64(
+    const BatchView& st, int32_t gi, int32_t gj, int mode, double A0, uint64_t& rng)
+{
+    const Species si0 = st.species[gi], sj0 = st.species[gj];
+    const double m_in_i = st.m_eff[gi], m_in_j = st.m_eff[gj];
+    const double dm_s = pair_rmf_scalar_shift(si0, m_in_i, sj0, m_in_j);
+    const int32_t Qtot = electric_charge(si0) + electric_charge(sj0);
+    const bool flip = (rng_uniform(rng) < 0.50);
+    const int32_t g1 = flip ? gj : gi, g2 = flip ? gi : gj;
+    const double u = rng_uniform(rng);
+
+    if (mode == 1) {
+        if (Qtot == 2)      { st.species[g1] = (u < 0.75) ? Species::Neutron : Species::Proton;  st.species[g2] = (u < 0.75) ? Species::DeltaPP : Species::DeltaP; }
+        else if (Qtot == 1) { st.species[g1] = (u < 0.50) ? Species::Proton  : Species::Neutron; st.species[g2] = (u < 0.50) ? Species::Delta0  : Species::DeltaP; }
+        else                { st.species[g1] = (u < 0.75) ? Species::Proton  : Species::Neutron; st.species[g2] = (u < 0.75) ? Species::DeltaM  : Species::Delta0; }
+    } else if (mode == 2) {
+        if (Qtot == 2)      { st.species[g1] = (u < 0.60) ? Species::DeltaPP : Species::DeltaP;  st.species[g2] = (u < 0.60) ? Species::Delta0 : Species::DeltaP; }
+        else if (Qtot == 1) { st.species[g1] = (u < 0.70) ? Species::DeltaPP : Species::DeltaP;  st.species[g2] = (u < 0.70) ? Species::DeltaM : Species::Delta0; }
+        else                { st.species[g1] = (u < 0.60) ? Species::DeltaM  : Species::Delta0;  st.species[g2] = (u < 0.60) ? Species::DeltaP : Species::Delta0; }
+    } else if (mode == 3) {
+        if (Qtot == 2)      { st.species[g1] = Species::Proton;  st.species[g2] = Species::NStarP; }
+        else if (Qtot == 1) { st.species[g1] = (u < 0.50) ? Species::Proton : Species::Neutron; st.species[g2] = (u < 0.50) ? Species::NStar0 : Species::NStarP; }
+        else                { st.species[g1] = Species::Neutron; st.species[g2] = Species::NStar0; }
+    } else {
+        if (Qtot == 2)      { st.species[g1] = Species::Proton;  st.species[g2] = Species::Proton; }
+        else if (Qtot == 1) { st.species[g1] = Species::Proton;  st.species[g2] = Species::Neutron; }
+        else                { st.species[g1] = Species::Neutron; st.species[g2] = Species::Neutron; }
+    }
+
+    st.m_eff[gi] = shifted_baryon_mass(st.species[gi], dm_s);
+    st.m_eff[gj] = shifted_baryon_mass(st.species[gj], dm_s);
+    sample_two_body_out_momenta(st.P[gi], st.P[gj], m_in_i, m_in_j, st.m_eff[gi], st.m_eff[gj], A0, rng);
+    const double Ei_n = std::sqrt(st.P[gi].norm2() + st.m_eff[gi] * st.m_eff[gi]);
+    const double Ej_n = std::sqrt(st.P[gj].norm2() + st.m_eff[gj] * st.m_eff[gj]);
+    st.Ar[gi] = SymMat3::lorentz_contracted(A0, st.P[gi] * (1.0 / Ei_n), Ei_n / st.m_eff[gi]);
+    st.Ar[gj] = SymMat3::lorentz_contracted(A0, st.P[gj] * (1.0 / Ej_n), Ej_n / st.m_eff[gj]);
+    if (st.t_fo) {
+        const double rloc = (0.5 * (st.omega0[gi] + st.omega0[gj]) / 3.392) / 0.16;
+        st.t_fo[gi] = st.t_fo[gj] = st.t_sim;
+        st.rho_fo[gi] = st.rho_fo[gj] = rloc;
+    }
 }
 
 // Sample outgoing 3-momenta (P'_3, P'_4) from the path-integral vertex overlap:
@@ -799,7 +983,7 @@ PIQMD_HD bool try_associated_strangeness_pair(
     double R2, double A0, double dt, const ModelParams& params, uint64_t& rng)
 {
     const Species si = st.species[gi], sj = st.species[gj];
-    const bool bb_chan = (is_nucleon(si) || is_delta(si)) && (is_nucleon(sj) || is_delta(sj));
+    const bool bb_chan = (is_nucleon(si) || is_delta(si) || is_nstar(si)) && (is_nucleon(sj) || is_delta(sj) || is_nstar(sj));
     const bool pi_chan = (is_pion(si) && is_nucleon(sj)) || (is_nucleon(si) && is_pion(sj));
     if (!bb_chan && !pi_chan) return false;
     const double ws = 1.0 / static_cast<double>(std::max(1, params.strange_oversample));
@@ -929,50 +1113,32 @@ PIQMD_HD void run_event_reactions(
     for (int32_t i = 0; i < n_cur; ++i) {
         const int32_t gi = st.idx(b, i);
         const Species si = st.species[gi];
-        if (params.enable_inelastic && is_delta(si)) {
-            const double Gamma_delta = 118.0 / HBARC_MEV_FM;
+        if (params.enable_inelastic && (is_delta(si) || is_nstar(si))) {
+            const double gamma_mev = is_nstar(si) ? 190.0 : 118.0;
+            const double Gamma_res = gamma_mev / HBARC_MEV_FM;
             const double m_i = st.m_eff[gi];
             const double E_i = std::sqrt(st.P[gi].norm2() + m_i * m_i);
-            const double p_dec = 1.0 - std::exp(-Gamma_delta * (m_i / E_i) * dt);
+            const double p_dec = 1.0 - std::exp(-Gamma_res * (m_i / E_i) * dt);
             if (rng_uniform(rng) < p_dec) {
                 const int32_t slot_pi = find_free_slot(st, b);
                 if (slot_pi >= 0) {
                     const int32_t gpi = st.idx(b, slot_pi);
-                    Species sN = Species::Proton, sPi = Species::Pion0;
-                    const int32_t Q = electric_charge(si);
-                    if (Q == 2)      { sN = Species::Proton;  sPi = Species::PionP; }
-                    else if (Q == 1) { if (rng_uniform(rng) < 0.667) { sN = Species::Proton; sPi = Species::Pion0; } else { sN = Species::Neutron; sPi = Species::PionP; } }
-                    else if (Q == 0) { if (rng_uniform(rng) < 0.667) { sN = Species::Neutron; sPi = Species::Pion0; } else { sN = Species::Proton; sPi = Species::PionM; } }
-                    else             { sN = Species::Neutron; sPi = Species::PionM; }
-
-                    const Vec3 P_delta = st.P[gi];
-                    const Vec3 q_dir = rng_isotropic_unit(rng) * (227.0 / HBARC_MEV_FM);
-                    st.species[gi] = sN;
-                    st.P[gi] = P_delta * 0.82 - q_dir;
-                    st.m_eff[gi] = bare_mass_fm_inv(sN);
-
-                    st.species[gpi] = sPi;
-                    st.X[gpi] = st.X[gi];
-                    st.P[gpi] = P_delta - st.P[gi];
-                    st.Ar[gpi] = SymMat3::identity(A0);
-                    st.Ai[gpi] = {};
-                    if (st.ZEr && st.ZEi) { st.ZEr[gpi] = initial_ze_real(A0); st.ZEi[gpi] = 0.0; }
-                    st.spin[gpi] = {};
-                    st.m_eff[gpi] = bare_mass_fm_inv(sPi);
-                    st.omega0[gpi] = 0.0;
-                    st.omega_vec[gpi] = {};
-                    if (st.weight) st.weight[gpi] = st.weight[gi];
-                    if (st.t_fo) {
-                        const double rloc = (st.omega0[gi] / 3.392) / 0.16;
-                        st.t_fo[gi] = st.t_fo[gpi] = st.t_sim;
-                        st.rho_fo[gi] = st.rho_fo[gpi] = rloc;
+                    Species sB = Species::Proton, sPi = Species::Pion0;
+                    if (is_nstar(si)) {
+                        sample_nstar_decay_products(si, rng, sB, sPi);
+                    } else {
+                        const int32_t Q = electric_charge(si);
+                        if (Q == 2)      { sB = Species::Proton;  sPi = Species::PionP; }
+                        else if (Q == 1) { if (rng_uniform(rng) < (2.0 / 3.0)) { sB = Species::Proton; sPi = Species::Pion0; } else { sB = Species::Neutron; sPi = Species::PionP; } }
+                        else if (Q == 0) { if (rng_uniform(rng) < (2.0 / 3.0)) { sB = Species::Neutron; sPi = Species::Pion0; } else { sB = Species::Proton; sPi = Species::PionM; } }
+                        else             { sB = Species::Neutron; sPi = Species::PionM; }
                     }
+                    decay_baryon_resonance_kallen(st, gi, gpi, sB, sPi, A0, rng, false, gamma_mev);
                 }
             } else if (params.dynamic_widths) {
-                // Conditional no-jump back-action (Eq. 74): faster Delta modes survive longer by Lorentz time dilation!
                 const SymMat3 Sig_i = st.Ar[gi].inv() * 0.25;
                 const SymMat3 C_mom_i = st.Ar[gi] + sym_sandwich(st.Ai[gi], Sig_i) * 4.0;
-                st.P[gi] += C_mom_i.mul_vec(st.P[gi]) * ((Gamma_delta * m_i / (E_i * E_i * E_i)) * dt);
+                st.P[gi] += C_mom_i.mul_vec(st.P[gi]) * ((Gamma_res * m_i / (E_i * E_i * E_i)) * dt);
             }
         } else if (params.enable_deuteron && si == Species::Deuteron) {
             // Bath-free breakup: zero-point unbinding when dB* <= 0, or microcanonical d + k -> p + n + k' when dB* > 0
@@ -1311,38 +1477,22 @@ PIQMD_HD void run_event_reactions(
                 }
             }
 
-            // (b) Path-integral worldline vertex for N + N <-> N + Delta and N + pi -> Delta
+            // (b) Path-integral worldline vertices for N + N -> N + Delta, Delta + Delta, and N + N*(1440/1520)
             if (params.enable_inelastic && is_nucleon(si) && is_nucleon(sj)) {
-                const double f_iso_fwd = (si == sj) ? (4.0 / 3.0) : (2.0 / 3.0);
-                const double w_rate = f_iso_fwd * nn_ndelta_path_integral_rate(
+                const double f_iso_nd = (si == sj) ? (4.0 / 3.0) : (2.0 / 3.0);
+                const double w_nd = f_iso_nd * nn_ndelta_path_integral_rate(
                     R, st.Ar[gi], st.Ar[gj], st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], true);
-                const double P_jump = 1.0 - std::exp(-w_rate * dt); // Exact unitarized channel jump
+                const double w_dd = nn_double_delta_path_integral_rate(
+                    R, st.Ar[gi], st.Ar[gj], st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], true);
+                const double w_ns = nn_nstar_path_integral_rate(
+                    R, st.Ar[gi], st.Ar[gj], st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], true);
+                const double w_tot = w_nd + w_dd + w_ns;
+                const double P_jump = 1.0 - std::exp(-w_tot * dt);
                 if (P_jump > 1e-9 && rng_uniform(rng) < P_jump) {
-                    const double m_in_i = st.m_eff[gi], m_in_j = st.m_eff[gj];
-                    const int32_t Qtot = electric_charge(si) + electric_charge(sj);
-                    const double u_iso = rng_uniform(rng);
-                    if (Qtot == 2) {
-                        if (u_iso < 0.75) { st.species[gi] = Species::Neutron; st.species[gj] = Species::DeltaPP; }
-                        else              { st.species[gi] = Species::Proton;  st.species[gj] = Species::DeltaP; }
-                    } else if (Qtot == 1) {
-                        if (u_iso < 0.50) { st.species[gi] = Species::Proton;  st.species[gj] = Species::Delta0; }
-                        else              { st.species[gi] = Species::Neutron; st.species[gj] = Species::DeltaP; }
-                    } else {
-                        if (u_iso < 0.75) { st.species[gi] = Species::Proton;  st.species[gj] = Species::DeltaM; }
-                        else              { st.species[gi] = Species::Neutron; st.species[gj] = Species::Delta0; }
-                    }
-                    st.m_eff[gi] = bare_mass_fm_inv(st.species[gi]);
-                    st.m_eff[gj] = bare_mass_fm_inv(st.species[gj]);
-                    sample_two_body_out_momenta(st.P[gi], st.P[gj], m_in_i, m_in_j, st.m_eff[gi], st.m_eff[gj], A0, rng);
-                    const double Ei_new = std::sqrt(st.P[gi].norm2() + st.m_eff[gi] * st.m_eff[gi]);
-                    const double Ej_new = std::sqrt(st.P[gj].norm2() + st.m_eff[gj] * st.m_eff[gj]);
-                    st.Ar[gi] = SymMat3::lorentz_contracted(A0, st.P[gi] * (1.0 / Ei_new), Ei_new / st.m_eff[gi]);
-                    st.Ar[gj] = SymMat3::lorentz_contracted(A0, st.P[gj] * (1.0 / Ej_new), Ej_new / st.m_eff[gj]);
-                    if (st.t_fo) {
-                        const double rloc = (0.5 * (st.omega0[gi] + st.omega0[gj]) / 3.392) / 0.16;
-                        st.t_fo[gi] = st.t_fo[gj] = st.t_sim;
-                        st.rho_fo[gi] = st.rho_fo[gj] = rloc;
-                    }
+                    const double u_ch = rng_uniform(rng) * w_tot;
+                    const int mode = (u_ch < w_nd) ? 1 : ((u_ch < w_nd + w_dd) ? 2 : 3);
+                    commit_two_baryon_inelastic_f64(st, gi, gj, mode, A0, rng);
+                    used_slot[i] = used_slot[j] = true;
                     break;
                 }
             }
@@ -1395,53 +1545,65 @@ PIQMD_HD void run_event_reactions(
                     }
                 }
             } else if (params.enable_inelastic &&
-                       ((is_nucleon(si) && is_delta(sj)) || (is_delta(si) && is_nucleon(sj))))
+                       (((is_nucleon(si) && is_delta(sj)) || (is_delta(si) && is_nucleon(sj))) ||
+                        (is_delta(si) && is_delta(sj)) ||
+                        ((is_nucleon(si) && is_nstar(sj)) || (is_nstar(si) && is_nucleon(sj)))))
             {
-                // Detailed-balance inverse absorption N + Delta -> N + N via Hermitian adjoint K^\dagger!
                 const int32_t Qtot = electric_charge(si) + electric_charge(sj);
-                if (Qtot > 2 || Qtot < 0) continue; // Total isospin I=3/2 (Delta++ p or Delta- n) cannot -> NN (I<=1)
-                const Species sDel = is_delta(si) ? si : sj;
-                const double f_iso_bwd = (Qtot == 1) ? (2.0 / 3.0)
-                    : ((sDel == Species::DeltaPP || sDel == Species::DeltaM) ? 1.0 : (1.0 / 3.0));
-                const double w_abs = f_iso_bwd * nn_ndelta_path_integral_rate(
-                    R, st.Ar[gi], st.Ar[gj], st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], false);
-                if (rng_uniform(rng) < (1.0 - std::exp(-w_abs * dt))) {
-                    const double m_in_i = st.m_eff[gi], m_in_j = st.m_eff[gj];
-                    if (Qtot == 2)      { st.species[gi] = Species::Proton;  st.species[gj] = Species::Proton; }
-                    else if (Qtot == 1) { st.species[gi] = Species::Proton;  st.species[gj] = Species::Neutron; }
-                    else                { st.species[gi] = Species::Neutron; st.species[gj] = Species::Neutron; }
-                    st.m_eff[gi] = bare_mass_fm_inv(st.species[gi]);
-                    st.m_eff[gj] = bare_mass_fm_inv(st.species[gj]);
-                    sample_two_body_out_momenta(st.P[gi], st.P[gj], m_in_i, m_in_j, st.m_eff[gi], st.m_eff[gj], A0, rng);
+                if (Qtot > 2 || Qtot < 0) continue;
+                double w_abs = 0.0;
+                if (is_delta(si) && is_delta(sj)) {
+                    w_abs = nn_double_delta_path_integral_rate(R, st.Ar[gi], st.Ar[gj], st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], false);
+                } else if (is_nstar(si) || is_nstar(sj)) {
+                    w_abs = nn_nstar_path_integral_rate(R, st.Ar[gi], st.Ar[gj], st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], false);
+                } else {
+                    const Species sDel = is_delta(si) ? si : sj;
+                    const double f_iso_bwd = (Qtot == 1) ? (2.0 / 3.0) : ((sDel == Species::DeltaPP || sDel == Species::DeltaM) ? 1.0 : (1.0 / 3.0));
+                    w_abs = f_iso_bwd * nn_ndelta_path_integral_rate(R, st.Ar[gi], st.Ar[gj], st.P[gi], st.P[gj], st.m_eff[gi], st.m_eff[gj], false);
+                }
+                if (w_abs > 0.0 && rng_uniform(rng) < (1.0 - std::exp(-w_abs * dt))) {
+                    commit_two_baryon_inelastic_f64(st, gi, gj, 4, A0, rng);
+                    used_slot[i] = used_slot[j] = true;
                     break;
                 }
             } else if (params.enable_inelastic &&
                        ((is_nucleon(si) && is_pion(sj)) || (is_pion(si) && is_nucleon(sj))))
             {
-                // 2 -> 1 path-integral vertex overlap I_{2->1} for N + pi -> Delta (Eq. 69 of paper!)
+                const int32_t gN = is_nucleon(si) ? gi : gj;
+                const double dm_s = std::max(0.0, bare_mass_fm_inv(st.species[gN]) - st.m_eff[gN]);
                 const Vec3 P_tot = st.P[gi] + st.P[gj];
                 const double Ei = std::sqrt(st.P[gi].norm2() + st.m_eff[gi] * st.m_eff[gi]);
                 const double Ej = std::sqrt(st.P[gj].norm2() + st.m_eff[gj] * st.m_eff[gj]);
                 const double s_inv = (Ei + Ej) * (Ei + Ej) - P_tot.norm2();
                 const double sqrt_s_mev = (s_inv > 0.0 ? std::sqrt(s_inv) : 0.0) * HBARC_MEV_FM;
-                const double dE_mev = sqrt_s_mev - 1232.0;
-                const double bw = (59.0 * 59.0) / (dE_mev * dE_mev + 59.0 * 59.0);
-                const int32_t Qtot_pi = electric_charge(si) + electric_charge(sj);
+                const double dE_D = sqrt_s_mev - shifted_baryon_mass(Species::DeltaP, dm_s) * HBARC_MEV_FM;
+                const double bw_D = (59.0 * 59.0) / (dE_D * dE_D + 59.0 * 59.0);
+                const int32_t Qtot = electric_charge(si) + electric_charge(sj);
                 const Species sPi_in = is_pion(si) ? si : sj;
-                const double f_iso_pi = (Qtot_pi == 2 || Qtot_pi == -1) ? 1.5 : ((sPi_in == Species::Pion0) ? 1.0 : 0.5);
-                const double w_cap = f_iso_pi * 0.85 * std::exp(-0.5 * A0 * R2) * bw;
-                if (rng_uniform(rng) < (1.0 - std::exp(-w_cap * dt))) {
-                    const int32_t Qtot = electric_charge(si) + electric_charge(sj);
-                    Species sD = (Qtot == 2) ? Species::DeltaPP :
-                                 (Qtot == 1) ? Species::DeltaP  :
-                                 (Qtot == 0) ? Species::Delta0  : Species::DeltaM;
-                    st.species[gi] = sD;
+                const double f_iso_D = (Qtot == 2 || Qtot == -1) ? 1.5 : ((sPi_in == Species::Pion0) ? 1.0 : 0.5);
+                const double exp_r = std::exp(-0.5 * A0 * R2);
+                const double w_D = f_iso_D * 0.85 * exp_r * bw_D;
+                double w_NS = 0.0;
+                if (Qtot == 0 || Qtot == 1) {
+                    const double dE_NS = sqrt_s_mev - shifted_baryon_mass(Species::NStarP, dm_s) * HBARC_MEV_FM;
+                    const double bw_NS = (95.0 * 95.0) / (dE_NS * dE_NS + 95.0 * 95.0);
+                    const double f_iso_NS = (sPi_in == Species::Pion0) ? (1.0 / 3.0) : (2.0 / 3.0);
+                    w_NS = f_iso_NS * 0.55 * exp_r * bw_NS;
+                }
+                const double w_cap = w_D + w_NS;
+                if (w_cap > 0.0 && rng_uniform(rng) < (1.0 - std::exp(-w_cap * dt))) {
+                    const bool take_D = (rng_uniform(rng) * w_cap < w_D);
+                    const Species sRes = take_D
+                        ? ((Qtot == 2) ? Species::DeltaPP : ((Qtot == 1) ? Species::DeltaP : ((Qtot == 0) ? Species::Delta0 : Species::DeltaM)))
+                        : ((Qtot == 1) ? Species::NStarP : Species::NStar0);
+                    st.species[gi] = sRes;
                     st.X[gi] = (st.X[gi] + st.X[gj]) * 0.5;
                     st.P[gi] = P_tot;
-                    st.m_eff[gi] = bare_mass_fm_inv(sD);
-                    const double ED = std::sqrt(P_tot.norm2() + st.m_eff[gi] * st.m_eff[gi]);
-                    st.Ar[gi] = SymMat3::lorentz_contracted(A0, P_tot * (1.0 / ED), ED / st.m_eff[gi]);
+                    st.m_eff[gi] = shifted_baryon_mass(sRes, dm_s);
+                    const double ER = std::sqrt(P_tot.norm2() + st.m_eff[gi] * st.m_eff[gi]);
+                    st.Ar[gi] = SymMat3::lorentz_contracted(A0, P_tot * (1.0 / ER), ER / st.m_eff[gi]);
                     st.species[gj] = Species::Inactive;
+                    used_slot[i] = used_slot[j] = true;
                     break;
                 }
             }
@@ -1482,55 +1644,31 @@ PIQMD_HD void decay_excited_clusters_event(const BatchView& st, int32_t b, doubl
             st.from_res[gi] = st.from_res[g2] = 1;
         }
     }
-    // Asymptotic vacuum decay of any surviving Delta(1232) -> N + pi^{+,0,-} with exact Clebsch-Gordan weights
-    for (int32_t i = 0; i < n_cur; ++i) {
+    // Asymptotic vacuum decay of surviving N*(1440/1520) -> N+pi / Delta+pi BEFORE Delta(1232) -> N+pi
+    for (int32_t i = 0; i < st.num_slots[b]; ++i) {
+        const int32_t gi = st.idx(b, i);
+        const Species si = st.species[gi];
+        if (!is_nstar(si)) continue;
+        const int32_t slot_pi = find_free_slot(st, b);
+        if (slot_pi < 0) continue;
+        Species sB = Species::Proton, sPi = Species::Pion0;
+        sample_nstar_decay_products(si, rng, sB, sPi);
+        decay_baryon_resonance_kallen(st, gi, st.idx(b, slot_pi), sB, sPi, A0, rng, true, 190.0);
+    }
+    // Asymptotic vacuum decay of all surviving (and N*-fed) Delta(1232) -> N + pi^{+,0,-}
+    for (int32_t i = 0; i < st.num_slots[b]; ++i) {
         const int32_t gi = st.idx(b, i);
         const Species si = st.species[gi];
         if (!is_delta(si)) continue;
         const int32_t slot_pi = find_free_slot(st, b);
         if (slot_pi < 0) continue;
-        const int32_t gpi = st.idx(b, slot_pi);
         Species sN = Species::Proton, sPi = Species::Pion0;
         const int32_t Q = electric_charge(si);
         if (Q == 2)      { sN = Species::Proton;  sPi = Species::PionP; }
         else if (Q == 1) { if (rng_uniform(rng) < (2.0 / 3.0)) { sN = Species::Proton; sPi = Species::Pion0; } else { sN = Species::Neutron; sPi = Species::PionP; } }
         else if (Q == 0) { if (rng_uniform(rng) < (2.0 / 3.0)) { sN = Species::Neutron; sPi = Species::Pion0; } else { sN = Species::Proton; sPi = Species::PionM; } }
         else             { sN = Species::Neutron; sPi = Species::PionM; }
-
-        const Vec3 P_d = st.P[gi];
-        const double mD = std::max(st.m_eff[gi], bare_mass_fm_inv(sN) + bare_mass_fm_inv(sPi) + 0.05);
-        const double ED = std::sqrt(P_d.norm2() + mD * mD);
-        const double mN0 = bare_mass_fm_inv(sN), mPi0 = bare_mass_fm_inv(sPi);
-        const double sm = mN0 + mPi0, dm = mN0 - mPi0;
-        const double q_cm = std::sqrt(std::max(0.0, (mD * mD - sm * sm) * (mD * mD - dm * dm))) / (2.0 * mD);
-        const Vec3 beta = P_d * (1.0 / ED);
-        const double b2 = beta.norm2();
-        const double gam = 1.0 / std::sqrt(std::max(1e-9, 1.0 - b2));
-        const Vec3 pN_cm = rng_isotropic_unit(rng) * q_cm;
-        const double EN_cm = std::sqrt(q_cm * q_cm + mN0 * mN0);
-        const Vec3 PN_lab = pN_cm + beta * (((gam - 1.0) * beta.dot(pN_cm) / (b2 > 1e-12 ? b2 : 1.0)) + gam * EN_cm);
-
-        st.species[gi] = sN;
-        st.P[gi] = PN_lab;
-        st.m_eff[gi] = mN0;
-
-        st.species[gpi] = sPi;
-        st.X[gpi] = st.X[gi];
-        st.P[gpi] = P_d - PN_lab;
-        st.Ar[gpi] = SymMat3::identity(A0);
-        st.Ai[gpi] = {};
-        if (st.ZEr && st.ZEi) { st.ZEr[gpi] = 0.0; st.ZEi[gpi] = 0.0; }
-        st.spin[gpi] = {};
-        st.m_eff[gpi] = mPi0;
-        st.omega0[gpi] = 0.0;
-        st.omega_vec[gpi] = {};
-        if (st.weight) st.weight[gpi] = st.weight[gi];
-        if (st.t_fo) {
-            const double dt_bw = -(HBARC_MEV_FM / 118.0) * (ED / mD) * std::log(std::max(1e-6, rng_uniform(rng)));
-            st.t_fo[gi] = st.t_fo[gpi] = st.t_sim + dt_bw;
-            st.rho_fo[gi] = st.rho_fo[gpi] = 0.0;
-            st.from_res[gi] = st.from_res[gpi] = 1;
-        }
+        decay_baryon_resonance_kallen(st, gi, st.idx(b, slot_pi), sN, sPi, A0, rng, true, 118.0);
     }
 }
 

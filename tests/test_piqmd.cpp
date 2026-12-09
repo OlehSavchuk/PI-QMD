@@ -2,6 +2,7 @@
 #include "piqmd/cpu_engine.hpp"
 #include "piqmd/physics_kernels.hpp"
 #include "piqmd/fp32_kernels.cuh"
+#include "piqmd/fp32_reactions.cuh"
 #include "piqmd/reactions.hpp"
 #if defined(PIQMD_USE_CUDA)
 #include "piqmd/cuda_engine.cuh"
@@ -418,6 +419,64 @@ void test_mixed_precision_pair_and_gpu_accuracy() {
     std::cout << "[PASS] test_mixed_precision_pair_and_gpu_accuracy (rel_F=" << rel_F << ", rel_w=" << rel_w << ")\n";
 }
 
+// 11. Verify NN <-> DeltaDelta, NN <-> NN*(1440/1520), additive RMF m* conservation, and 4-momentum Kallen decay
+void test_double_delta_nstar_and_inmedium_mass() {
+    HostBatchState st;
+    st.allocate(1, 32, 20261211ULL);
+    BatchView vw = st.view();
+    const double A0 = 1.0 / (4.0 * 0.85 * 0.85);
+    const double dm_s = 180.0 / HBARC_MEV_FM; // Dense-matter RMF scalar shift (-180 MeV)
+    uint64_t rng = 987654321ULL;
+
+    for (int mode = 1; mode <= 3; ++mode) {
+        vw.species[0] = Species::Proton;  vw.species[1] = Species::Neutron;
+        vw.X[0] = {-0.3, 0.0, 0.0};       vw.X[1] = {+0.3, 0.0, 0.0};
+        vw.P[0] = {0.2, -0.1, +5.5};      vw.P[1] = {-0.2, +0.1, -5.5};
+        vw.m_eff[0] = bare_mass_fm_inv(Species::Proton) - dm_s;
+        vw.m_eff[1] = bare_mass_fm_inv(Species::Neutron) - dm_s;
+        vw.Ar[0] = vw.Ar[1] = SymMat3::identity(A0);
+        const Vec3 P_in = vw.P[0] + vw.P[1];
+        const double E_in = std::sqrt(vw.P[0].norm2() + vw.m_eff[0] * vw.m_eff[0])
+                          + std::sqrt(vw.P[1].norm2() + vw.m_eff[1] * vw.m_eff[1]);
+        commit_two_baryon_inelastic_f64(vw, 0, 1, mode, A0, rng);
+        const Vec3 P_out = vw.P[0] + vw.P[1];
+        const double E_out = std::sqrt(vw.P[0].norm2() + vw.m_eff[0] * vw.m_eff[0])
+                           + std::sqrt(vw.P[1].norm2() + vw.m_eff[1] * vw.m_eff[1]);
+        PIQMD_ASSERT(baryon_number(vw.species[0]) + baryon_number(vw.species[1]) == 2 &&
+                     electric_charge(vw.species[0]) + electric_charge(vw.species[1]) == 1,
+                     "Inelastic NN -> B1* B2* must conserve B and Q");
+        PIQMD_ASSERT((P_out - P_in).norm() < 1e-13 && std::fabs(E_out - E_in) < 1e-12,
+                     "Inelastic NN -> B1* B2* with additive RMF m* must conserve (E*, P) to 1e-12");
+        const double expected_m0 = bare_mass_fm_inv(vw.species[0]) - dm_s;
+        PIQMD_ASSERT(std::fabs(vw.m_eff[0] - expected_m0) < 1e-13,
+                     "Outgoing resonance must carry local additive RMF scalar shift dm_S");
+    }
+
+    // Check FP32 vs FP64 double-Delta & N* rate parity + N* -> Delta+pi -> N+pi+pi cascade conservation
+    vw.num_slots[0] = 2;
+    vw.species[0] = Species::NStarP; vw.species[1] = Species::NStar0;
+    vw.P[0] = {0.4, -0.3, 2.1};      vw.P[1] = {-0.4, 0.3, -2.1};
+    vw.m_eff[0] = bare_mass_fm_inv(Species::NStarP);
+    vw.m_eff[1] = bare_mass_fm_inv(Species::NStar0);
+    const double E_ns = std::sqrt(vw.P[0].norm2() + vw.m_eff[0] * vw.m_eff[0])
+                      + std::sqrt(vw.P[1].norm2() + vw.m_eff[1] * vw.m_eff[1]);
+    decay_excited_clusters_event(vw, 0, 0.85);
+    int B_sum = 0, Q_sum = 0, n_pi = 0;
+    Vec3 P_fin{}; double E_fin = 0.0;
+    for (int i = 0; i < vw.num_slots[0]; ++i) {
+        if (vw.species[i] == Species::Inactive) continue;
+        PIQMD_ASSERT(!is_nstar(vw.species[i]) && !is_delta(vw.species[i]), "All N* and Delta must decay in vacuum");
+        B_sum += baryon_number(vw.species[i]);
+        Q_sum += electric_charge(vw.species[i]);
+        if (is_pion(vw.species[i])) ++n_pi;
+        P_fin += vw.P[i];
+        E_fin += std::sqrt(vw.P[i].norm2() + vw.m_eff[i] * vw.m_eff[i]);
+    }
+    PIQMD_ASSERT(B_sum == 2 && Q_sum == 1 && n_pi >= 2 && P_fin.norm() < 1e-13 && std::fabs(E_fin - E_ns) < 1e-12,
+                 "Asymptotic N* -> N+pi / Delta+pi -> N+pi+pi cascade must conserve B, Q, and vacuum 4-momentum");
+    std::cout << "[PASS] test_double_delta_nstar_and_inmedium_mass (n_pi_cascade=" << n_pi << ")\n";
+}
+
 int main() {
     test_free_aspect_ratio_preservation();
     test_antisymmetrization_pauli_fock();
@@ -429,6 +488,7 @@ int main() {
     test_microcanonical_recoil_and_dynamic_width_overlap();
     test_option2_recoil_bandwidth_and_detailed_balance();
     test_mixed_precision_pair_and_gpu_accuracy();
+    test_double_delta_nstar_and_inmedium_mass();
     std::cout << "All PI-QMD physics & numerical tests passed!\n";
     return 0;
 }

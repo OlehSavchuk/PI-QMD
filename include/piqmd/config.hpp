@@ -40,7 +40,9 @@ enum class Species : int32_t {
     Kaon0       = 19, // Associated K0 meson (S=+1, Q=0; K0_S = 1/2 K0)
     Hypertriton = 20, // Bound 3_Lambda H = d + Lambda (J=1/2+, B_Lambda = 0.25 MeV)
     HyperH4     = 21, // Bound 4_Lambda H = t + Lambda (0+ & 1+ bound doublet, B_Lambda = 2.12 MeV)
-    HyperHe4    = 22  // Bound 4_Lambda He = 3He + Lambda (0+ & 1+ bound doublet, B_Lambda = 2.39 MeV)
+    HyperHe4    = 22, // Bound 4_Lambda He = 3He + Lambda (0+ & 1+ bound doublet, B_Lambda = 2.39 MeV)
+    NStarP      = 23, // Higher I=1/2 nucleon resonance N*(1440)+ (B=1, Q=+1, -> N+pi / Delta+pi)
+    NStar0      = 24  // Higher I=1/2 nucleon resonance N*(1440)0 (B=1, Q=0,  -> N+pi / Delta+pi)
 };
 
 PIQMD_HD int32_t baryon_number(Species s) {
@@ -51,6 +53,8 @@ PIQMD_HD int32_t baryon_number(Species s) {
         case Species::DeltaP:
         case Species::Delta0:
         case Species::DeltaM:
+        case Species::NStarP:
+        case Species::NStar0:
         case Species::Lambda:
             return 1;
         case Species::Deuteron:
@@ -83,6 +87,7 @@ PIQMD_HD int32_t electric_charge(Species s) {
         case Species::HyperHe4:    return +2;
         case Species::Proton:
         case Species::DeltaP:
+        case Species::NStarP:
         case Species::PionP:
         case Species::KaonP:
         case Species::Deuteron:
@@ -103,6 +108,8 @@ PIQMD_HD double bare_mass_fm_inv(Species s) {
         case Species::DeltaP:
         case Species::Delta0:
         case Species::DeltaM:      return 1232.0 / HBARC_MEV_FM;
+        case Species::NStarP:
+        case Species::NStar0:      return 1480.0 / HBARC_MEV_FM; // Effective N*(1440/1520) I=1/2 doublet
         case Species::PionP:
         case Species::Pion0:
         case Species::PionM:       return 138.04 / HBARC_MEV_FM;

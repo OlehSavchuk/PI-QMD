@@ -281,7 +281,7 @@ BatchObservables CpuBatchEngine::compute_observables(const HostBatchState& state
 
             if (s == Species::Proton)        { obs.mean_nucleons += wt; obs.mean_protons  += wt; }
             else if (s == Species::Neutron)  { obs.mean_nucleons += wt; obs.mean_neutrons += wt; }
-            else if (is_delta(s))              obs.mean_deltas        += wt;
+            else if (is_delta(s) || is_nstar(s)) obs.mean_deltas      += wt;
             else if (s == Species::PionM)    { obs.mean_pions += wt; obs.mean_pi_minus += wt; }
             else if (s == Species::Pion0)    { obs.mean_pions += wt; obs.mean_pi_zero  += wt; }
             else if (s == Species::PionP)    { obs.mean_pions += wt; obs.mean_pi_plus  += wt; }

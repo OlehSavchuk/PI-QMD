@@ -30,6 +30,8 @@ def main():
     ca = np.genfromtxt(os.path.join(DATA_DIR, 'pion_scan_caca.csv'), delimiter=',', names=True)
     ca_fx = np.genfromtxt(os.path.join(DATA_DIR, 'pion_scan_caca_fixedsp.csv'), delimiter=',', names=True)
     au = np.genfromtxt(os.path.join(DATA_DIR, 'pion_scan_auau.csv'), delimiter=',', names=True)
+    au_fx_p = os.path.join(DATA_DIR, 'pion_scan_auau_fixedsp.csv')
+    au_fx = np.atleast_1d(np.genfromtxt(au_fx_p, delimiter=',', names=True)) if os.path.exists(au_fx_p) else None
     pf = np.genfromtxt(os.path.join(DATA_DIR, 'auau1200_pion_flow.csv'), delimiter=',', names=True)
     cf = np.genfromtxt(os.path.join(DATA_DIR, 'auau1200_semicent_flow.csv'), delimiter=',', names=True)
 
@@ -41,7 +43,7 @@ def main():
     ax1, ax2, ax3, ax4 = axes[0, 0], axes[0, 1], axes[1, 0], axes[1, 1]
 
     # (a) Reduced pion multiplicity <M_pi>/A_part excitation scan
-    ax1.axvline(1.32, color='0.55', lw=1.0, ls=':', label=r'$NN\to\Delta\Delta$ $2\pi$ threshold ($1.32\,A$ GeV)')
+    ax1.axvline(1.32, color='0.55', lw=1.0, ls=':', label=r'$NN\to\Delta\Delta / NN^*$ $2\pi$ regime')
     ax1.errorbar(E_fopi, pi_fopi, yerr=pi_ferr, fmt='s', color='0.15', ms=5.6, capsize=3, zorder=6,
                  label=r'FOPI $\langle M_\pi\rangle / A_{\mathrm{part}}$ (NPA 2007)')
     ax1.errorbar(ca['elab'], ca['mpi_apart'], yerr=ca['mpi_apart_err'], fmt='o-', color='#059669', lw=2.3, ms=5.6, capsize=2.8,
@@ -50,12 +52,13 @@ def main():
                  label=r'PI-QMD $^{197}$Au+$^{197}$Au (dynamic widths)')
     ax1.errorbar(ca_fx['elab'], ca_fx['mpi_apart'], yerr=ca_fx['mpi_apart_err'], fmt='^--', color='#d97706', lw=1.9, ms=5.2, capsize=2.8,
                  label=r'PI-QMD $^{40}$Ca+$^{40}$Ca (fixed spatial)')
-    ax1.errorbar([1.23], [0.1878], yerr=[0.0016], fmt='P', color='#b45309', ms=6.8, capsize=3, zorder=5,
-                 label=r'PI-QMD $^{197}$Au+$^{197}$Au (fixed spatial)')
-    ax1.set_xlim(0.15, 2.08); ax1.set_ylim(-0.01, 0.50)
+    if au_fx is not None:
+        ax1.errorbar(au_fx['elab'], au_fx['mpi_apart'], yerr=au_fx['mpi_apart_err'], fmt='P', color='#b45309', ms=6.8, capsize=3, zorder=5,
+                     label=r'PI-QMD $^{197}$Au+$^{197}$Au (fixed spatial)')
+    ax1.set_xlim(0.15, 2.08); ax1.set_ylim(-0.01, 0.56)
     ax1.set_xlabel(r'Beam kinetic energy $E_{\mathrm{lab}}$ [$A$ GeV]')
     ax1.set_ylabel(r'Reduced pion yield $\langle M_\pi\rangle / A_{\mathrm{part}}$')
-    ax1.set_title(r'(a) Pion excitation function & width suppression')
+    ax1.set_title(r'(a) Multi-resonance pion excitation function')
     ax1.legend(loc='upper left', fontsize=7.6)
     style_square_ax(ax1)
 
