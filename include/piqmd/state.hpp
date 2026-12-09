@@ -97,7 +97,10 @@ struct HostBatchState {
         num_slots.assign(static_cast<size_t>(B), 0);
         rng_state.resize(static_cast<size_t>(B));
         for (int32_t b = 0; b < B; ++b) {
-            rng_state[b] = base_seed + 0x9E3779B97F4A7C15ULL * static_cast<uint64_t>(b + 1);
+            uint64_t z = base_seed ^ (0xD1B54A32D192ED03ULL * static_cast<uint64_t>(b + 1));
+            z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+            z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+            rng_state[b] = z ^ (z >> 31);
         }
     }
 

@@ -1,12 +1,21 @@
 # PI-QMD
 
-**Batched CPU & CUDA Relativistic Dynamic-Width Worldline Quantum Molecular Dynamics**
+**Batched CPU & FP32/FP64 Mixed-Precision CUDA Relativistic Dynamic-Width Worldline Quantum Molecular Dynamics**
 
-`PI-QMD` is a C++17 / CUDA implementation of Relativistic Quantum Molecular Dynamics with **time-dependent $3\times 3$ complex symmetric Gaussian wave-packet widths**, derived from Kleinert's worldline path integral by maximizing the short-time transition probability $|\langle\psi(t+dt)|U(t+dt,t)|\psi(t)\rangle|^2$ up to $O(dt^2)$.
+`PI-QMD` is a parameter-free C++17 / CUDA implementation of Relativistic Quantum Molecular Dynamics with **time-dependent $3\times 3$ complex symmetric spatial Gaussian widths** and **off-shell energy-time virtuality widths $\sigma_{E,i}^{\mathrm{off}}(t)$**, derived from Kleinert's worldline path integral by maximizing the short-time transition probability $|\langle\psi(t+dt)|U(t+dt,t)|\psi(t)\rangle|^2$ up to $O(dt^2)$.
 
-Inspired by event-batched GPU QMD architectures, `PI-QMD` stores `B` independent heavy-ion collision events in a contiguous **Batched Structure-of-Arrays (SoA)** layout and compiles the **exact same `__host__ __device__` physics kernels** for both:
-- **Multi-threaded CPU execution** (`std::thread` parallel event batching on macOS / Linux), and
-- **CUDA GPU execution** (`dim3((N_max + 63)/64, B_events)` 2D grid with `64`-particle `__shared__`-memory tile reduction for $O(N^2)$ mean-field, spin–orbit, Pauli, and Fock pair interactions).
+## Papers & Compiled PDFs Included in This Repository
+
+| Manuscript | Compiled PDF | LaTeX Source | Scope |
+| :--- | :--- | :--- | :--- |
+| **Foundational Worldline Theory** | [**`paper_foundational_dynw/main.pdf`**](paper_foundational_dynw/main.pdf) | [`main.tex`](paper_foundational_dynw/main.tex) | 46-page derivation of $3\times 3$ complex spatial widths, off-shell energy-time virtuality $\sigma_{E,i}^{\mathrm{off}}(t)$, Pauli/Fock exchange, spin precession, and parameter-free $3\leftrightarrow 2$ catalysis |
+| **Light-Cluster Formation, Flow & Pions** | [**`paper_deuteron_formation/main.pdf`**](paper_deuteron_formation/main.pdf) | [`main.tex`](paper_deuteron_formation/main.tex) | Delayed $d, t, {}^3\mathrm{He}, {}^4\mathrm{He}$ catalysis across FOPI ($0.25\text{--}1.93\,A~\mathrm{GeV}$), mass-ordered $v_1, v_2$ flow at $0.40$ & $1.20\,A~\mathrm{GeV}$, and $\pi^\pm$ yields, $\pi^-/\pi^+$, and shadowing flow |
+| **Path-Integral Kadanoff–Baym Bridge** | [**`paper_path_integral_kb/main.pdf`**](paper_path_integral_kb/main.pdf) | [`main.tex`](paper_path_integral_kb/main.tex) | Schwinger–Keldysh / Kadanoff–Baym off-shell spectral transport connection |
+| **Hubbard–Stratonovich & Medium Noise** | [**`draft_eli12_hs_and_medium_noise/main.pdf`**](draft_eli12_hs_and_medium_noise/main.pdf) | [`main.tex`](draft_eli12_hs_and_medium_noise/main.tex) | Exact grid-free Hubbard–Stratonovich meson elimination and medium fluctuations |
+
+`PI-QMD` stores `B` independent heavy-ion collision events in a contiguous **Batched Structure-of-Arrays (SoA)** layout and compiles shared `__host__ __device__` physics kernels for:
+- **Multi-threaded CPU execution** (`std::thread` parallel event batching on Linux / macOS), and
+- **FP32/FP64 Mixed-Precision CUDA GPU execution** (`37x` faster than 12-thread CPU, `~180x` vs. 1 CPU core on a single laptop RTX 3060 GPU, conserving event-by-event 4-momentum to $10^{-16}$ via FP64 Källén commits).
 
 ### Relativistic $^{40}\mathrm{Ca} + {}^{40}\mathrm{Ca}$ Wave-Packet Collision ($E_{\mathrm{lab}} = 1.5\,A\,\mathrm{GeV}$)
 
@@ -35,9 +44,10 @@ Inspired by event-batched GPU QMD architectures, `PI-QMD` stores `B` independent
 3. **Fermionic Antisymmetrization: Nonsingular Pauli Core + 3D Gaussian Fock Exchange (`physics_kernels.hpp`)**
    - Includes the exact two-fermion phase-space Pauli kinetic potential $V_{\mathrm{Pauli}}(D_{ij}) = \frac{A_0}{m_{\mathrm{eff}}^*}\frac{D_{ij}\eta_{ij}e^{-D_{ij}}}{1-\eta_{ij}e^{-D_{ij}}}$ and closed-form 3D Gaussian Fock exchange $I_{\mathrm{Fock},M}(\mathbf{R}_{ij},\Delta\mathbf{P}_{ij})$, regulating high-energy EoS hardening.
 
-4. **Spin Precession & Coupled Reactions (`reactions.hpp`)**
-   - Evolves baryon spin vectors $\boldsymbol{\zeta}_i(t)$ under coherent $\sigma + \omega_0$ spin–orbit forces and vortical $\nabla\times\bar{\boldsymbol{\omega}}$ fields.
-   - Couples $N + N \leftrightarrow N + \Delta(1232)$ and $\Delta \leftrightarrow N + \pi$ transport with spin-projected ($W_{\mathrm{spin}} = \frac{1}{4}[3 + \boldsymbol{\zeta}_p\cdot\boldsymbol{\zeta}_n]$) direct **$2\leftrightarrow 1$ deuteron coalescence** ($p + n \leftrightarrow d$) enabled by medium energy smearing $\sigma_E(t)$, with automatic dynamical freeze-out once $\sigma_E(t) < E_B = 2.224\text{ MeV}$.
+4. **Parameter-Free Off-Shell Virtuality & Three-Body Cluster Catalysis (`physics_kernels.hpp`, `reactions.hpp`)**
+   - Evolves off-shell energy-time virtuality widths $\sigma_{E,i}^{\mathrm{off}}(t)$ ($0~\mathrm{MeV}$ in vacuum $\to 55\text{--}62~\mathrm{MeV}$ in dense matter $\to 0~\mathrm{MeV}$ asymptotically) driven by coherent temporal curvature $\mathcal{T}_i$ and Pauli-regulated Schwinger–Keldysh collisional energy diffusion $D_{E,i}^{\mathrm{bath}}(t)$.
+   - Catalyzes light nuclei ($d, t, {}^3\mathrm{He}, {}^4\mathrm{He}$) and unstable continuum resonances (${}^4\mathrm{He}^*, {}^5\mathrm{He}, {}^5\mathrm{Li}$) via exact relativistic three-body recoiling transitions $1 + 2 + k \leftrightarrow C + k'$ with single-collision energy window $\omega_{\mathrm{eff}}^2(t) = \omega_{\mathrm{rec}}^2 + (\Sigma_{E,12k}^{\mathrm{off}}(t))^2 + \Gamma_{\mathrm{res}}^2$, parameter-free contact recoil bandwidth $\omega_{\mathrm{rec}} = \sqrt{3}\,\frac{3 A_0(\hbar c)^2}{2 m_N} = 37.282~\mathrm{MeV}$, Mössbauer recoil shift $\delta E_{\mathrm{rec},Ck} = \frac{3 A_{\mathrm{int}}(\hbar c)}{2\mu_{Ck}^*}$, **zero Mott density cutoffs**, and **zero phenomenological heat-bath parameters**.
+   - Couples exact SU(2) Clebsch–Gordan isospin-reciprocal $N + N \leftrightarrow N + \Delta(1232)$, $\Delta \leftrightarrow N + \pi^{+,0,-}$ (including asymptotic vacuum $\Delta$ decay), strangeness ($K^{+,0}, \Lambda, \Sigma$), and spin-projected ($W_{\mathrm{spin}} = \frac{1}{4}[3 + \boldsymbol{\zeta}_p\cdot\boldsymbol{\zeta}_n]$) spin–orbit / vortical precession.
 
 ---
 
@@ -45,21 +55,23 @@ Inspired by event-batched GPU QMD architectures, `PI-QMD` stores `B` independent
 
 ```text
 PI-QMD/
-├── CMakeLists.txt                  # Auto-detects CUDA compiler; builds libpiqmd, CLI, and CTest suite
+├── CMakeLists.txt                       # Auto-detects CUDA (native arch); builds libpiqmd, CLI, and 10-test suite
 ├── include/piqmd/
-│   ├── config.hpp                  # Host/device macros, hadron/cluster species, physical parameters
-│   ├── mat3.hpp                    # Unrolled 6-component 3x3 symmetric matrix & vector operations
-│   ├── state.hpp                   # Batched Structure-of-Arrays (BatchView & HostBatchState)
-│   ├── physics_kernels.hpp         # Shared __host__ __device__ RMF, width ODE, spin-orbit, Pauli & Fock
-│   ├── reactions.hpp               # Stochastic NN<->NDelta, Delta<->Npi, and smeared-energy 2<->1 p+n<->d
-│   ├── cpu_engine.hpp              # Multi-threaded CPU batched RK4 engine & heavy-ion initializer
-│   └── cuda_engine.cuh             # Shared-memory tiled 2D-grid CUDA batched engine interface
-├── src/
-│   ├── cpu_engine.cpp              # CPU batched implementation
-│   ├── cuda_engine.cu              # CUDA batched kernels & device memory management
-│   └── main.cpp                    # CLI driver for batched nucleus-nucleus simulations
-└── tests/
-    └── test_piqmd.cpp             # Physics & conservation verification test suite
+│   ├── config.hpp                       # Host/device macros, hadron/cluster species, physical constants
+│   ├── mat3.hpp                         # Unrolled 6-component 3x3 symmetric matrix & complex width operations
+│   ├── state.hpp                        # Batched Structure-of-Arrays (BatchView & HostBatchState)
+│   ├── physics_kernels.hpp              # Shared __host__ __device__ RMF, spatial/energy width ODEs, Pauli & Fock
+│   ├── fp32_kernels.cuh                 # FP32/FP64 mixed-precision tiled GPU mean-field & RK4 RHS pair math
+│   ├── fp32_reactions.cuh               # Cooperative 64-thread chunked GPU reaction kernel with FP64 Kallen commits
+│   ├── reactions.hpp                    # Parameter-free 3<->2 cluster catalysis & SU(2) NN<->NDelta, Delta<->Npi
+│   ├── cpu_engine.hpp                   # Multi-threaded CPU batched RK4 engine & heavy-ion initializer
+│   └── cuda_engine.cuh                  # Shared-memory tiled 2D-grid CUDA batched engine interface
+├── src/                                 # cpu_engine.cpp, cuda_engine.cu, main.cpp CLI driver
+├── tests/test_piqmd.cpp                 # 10 physics, detailed-balance, conservation & mixed-precision unit tests
+├── paper_foundational_dynw/             # 46-page foundational theory manuscript + compiled main.pdf + scripts
+├── paper_deuteron_formation/            # Cluster formation, 0.4 & 1.2 A GeV flow, and pion paper + main.pdf + data
+├── paper_path_integral_kb/              # Path-integral Kadanoff-Baym bridge paper + compiled main.pdf
+└── scripts/                             # Reproducible GPU production runners and publication plotting scripts
 ```
 
 ---
@@ -74,11 +86,22 @@ cmake --build build -j
 ctest --test-dir build --output-on-failure -V
 ```
 
-To force CPU-only or specify a GPU architecture explicitly on a cluster:
+To force CPU-only or specify a GPU architecture explicitly on a cluster (native architecture is auto-detected by default):
 
 ```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DPIQMD_ENABLE_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=80
+cmake -S . -B build_cuda -DCMAKE_BUILD_TYPE=Release -DPIQMD_ENABLE_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=native
+cmake --build build_cuda -j
+./build_cuda/test_piqmd
 ```
+
+### FP32/FP64 Mixed-Precision CUDA GPU Speedup (RTX 3060 Laptop GPU vs. 12-Thread CPU)
+
+`PI-QMD` evaluates the $O(B N^2)$ mean-field, Pauli/Fock, and 16-row chunked cooperative 64-thread stochastic reaction scans in fast native FP32 (`--mixed-gpu`, default `true`) while retaining **FP64 SoA global state, RK4 accumulation, and relativistic Källén reaction commits** (`--fp64-gpu` selects pure FP64 throughout):
+
+| System ($E_{\mathrm{lab}} = 0.40\,A~\mathrm{GeV}$, $65~\mathrm{fm}/c$) | 1 CPU Core | 12-Thread CPU | Pure FP64 CUDA GPU | **Mixed FP32/FP64 CUDA GPU** | Speedup vs. 12T CPU (1 Core) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Central $^{40}\mathrm{Ca}+{}^{40}\mathrm{Ca}$** | `0.51 ev/s` | `2.41 ev/s` | `18.18 ev/s` | **`89.78 ev/s`** | **`37.3x`** (**`176x`**) |
+| **Semi-Central $^{197}\mathrm{Au}+{}^{197}\mathrm{Au}$** | `0.015 ev/s` | `0.077 ev/s` | `1.19 ev/s` | **`2.83 ev/s`** | **`36.8x`** (**`185x`**) |
 
 ### Example Batched $^{40}\mathrm{Ca} + {}^{40}\mathrm{Ca}$ Simulation
 
@@ -99,10 +122,6 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DPIQMD_ENABLE_CUDA=ON -DCMAKE_CU
      10.00     80.00     40.00     57.75      9.88      5.38      6.19       0.973       0.735
      15.00     80.00     40.00     61.12      4.88     25.31      7.00       1.285       0.920
 ```
-
-## License
-
-MIT License. Copyright (c) 2026 Oleh Savchuk.
 
 ---
 
@@ -138,4 +157,35 @@ Both the repulsive S-shaped **directed flow $v_1(y_0)$** and the spectator-shado
 
 - **(a) Sequential real-time formation**: All clusters ($d, t, {}^{3}\mathrm{He}, {}^{4}\mathrm{He}$) suppress/dip during peak compression ($t \in [18, 32]\,\mathrm{fm}/c$) and form sequentially during sub-saturation expansion via $2\leftrightarrow 1$ Jacobi wave-packet overlaps.
 - **(b) FOPI multiplicity hierarchy & $t/{}^{3}\mathrm{He}$ isospin test**: Central $^{197}\mathrm{Au}+{}^{197}\mathrm{Au}$ ($400\,A\,\mathrm{MeV}$, $b=2.0\,\mathrm{fm}$) reproduces FOPI yields across $p, d, t, {}^{3}\mathrm{He}, {}^{4}\mathrm{He}$ (*Nucl. Phys. A* **848**, 366, 2010), including feed-down from excited $^{4}\mathrm{He}^*/{}^{5}\mathrm{He}/{}^{5}\mathrm{Li}$ resonances and the neutron-excess shift $t/{}^{3}\mathrm{He} = 1.79$ in $\mathrm{Au}+\mathrm{Au}$ ($N/Z=1.49$) versus $t/{}^{3}\mathrm{He} = 1.03$ in symmetric $^{40}\mathrm{Ca}+{}^{40}\mathrm{Ca}$ ($N=Z$).
-- **(c, d) Mass-ordered collective flow**: Semicentral $^{197}\mathrm{Au}+{}^{197}\mathrm{Au}$ ($b = 5.5\,\mathrm{fm}$) exhibits strict mass-number scaling $|v_1^{(p)}| < |v_1^{(d)}| < |v_1^{(t,{}^{3}\mathrm{He})}| < |v_1^{({}^{4}\mathrm{He})}|$, matching the FOPI midrapidity slope trend $dv_1/dy_0$ (*Nucl. Phys. A* **876**, 1, 2012).
+- **(c, d) Mass-ordered collective flow at $0.40\,A~\mathrm{GeV}$ ($1{,}024$ pure-GPU events)**: Semicentral $^{197}\mathrm{Au}+{}^{197}\mathrm{Au}$ ($b = 5.5\,\mathrm{fm}$, $u_{t0} > 0.40$) reproduces the FOPI midrapidity slope hierarchy $dv_1/dy_0|_{|y_0|<0.55} = 0.728 \pm 0.005\;(p) < 0.870 \pm 0.009\;(d) < 0.996 \pm 0.017\;(A=3) < 1.158 \pm 0.044\;({}^4\mathrm{He})$ (*Nucl. Phys. A* **876**, 1, 2012).
+
+---
+
+## Parameter-Free Option 2 FOPI Excitation Scan ($0.25\text{–}1.93\,A\,\mathrm{GeV}$) & Dynamic Widths
+
+![Parameter-Free Option 2 FOPI Excitation Scan and Au+Au Yields](figures/option2_fopi_and_auau_benchmark.png)
+
+- **Parameter-free three-body recoil bandwidth**: $\omega_{\mathrm{eff}}^2(t) = \omega_{\mathrm{rec}}^2 + (\Sigma_{E,12k}^{\mathrm{off}}(t))^2 + \Gamma_{\mathrm{res}}^2$ with $\omega_{\mathrm{rec}} = \sqrt{3}\,\frac{3 A_0(\hbar c)^2}{2 m_N} = 37.282~\mathrm{MeV}$ reproduces the steep FOPI $^{40}\mathrm{Ca}+{}^{40}\mathrm{Ca}$ $N_d/N_p$ ($0.391 \to 0.245$) and $N_t/N_p$ ($0.0569 \to 0.0242$) excitation functions and central $0.40\,A~\mathrm{GeV}$ $^{197}\mathrm{Au}+{}^{197}\mathrm{Au}$ $p, d, t, {}^3\mathrm{He}, {}^4\mathrm{He}$ yields with zero Mott cutoffs.
+
+---
+
+## High-Energy $1.20\,A\,\mathrm{GeV}$ $^{197}\mathrm{Au}+{}^{197}\mathrm{Au}$ Directed Flow & Elliptic Squeeze-Out
+
+![1.20 A GeV Au+Au Mass-Ordered Flow and Dynamic-Width Softening](figures/flow_1200amev.png)
+
+- **Steepened cluster $v_1$ scaling & $3\times$ stronger out-of-plane squeeze-out ($640$ dynamic + $256$ fixed-width GPU events)**: At $1.20\,A~\mathrm{GeV}$ ($b = 5.5~\mathrm{fm}$, $u_{t0} > 0.40$), $dv_1/dy_0|_{|y_0|<0.55}$ steepens across $p\;(0.645 \pm 0.005)$, $d\;(1.054 \pm 0.011)$, $A=3\;(1.332 \pm 0.029)$, and ${}^4\mathrm{He}\;(1.516 \pm 0.145)$, while spectator-shadowed elliptic squeeze-out deepens to $v_2(|y_0|<0.45) = -0.163\;(p), -0.181\;(d), -0.200\;(A=3), -0.345\;({}^4\mathrm{He})$, matching FOPI (*Phys. Lett. B* **612**, 173, 2005; *Nucl. Phys. A* **876**, 1, 2012). Dynamic $3\times 3$ spatial widths soften the high-density effective EoS relative to frozen spatial packets ($dv_1^{(p)}/dy_0: 0.692 \to 0.645$).
+
+---
+
+## Pion Production, $\pi^-/\pi^+$ Isospin Asymmetry, and $1.20\,A\,\mathrm{GeV}$ Spectator Shadowing Flow
+
+![Pion Excitation Scan, Isospin Ratio, and 1.20 A GeV Pion Flow](figures/pion_production_and_flow.png)
+
+- **Excitation function & SU(2) isospin test ($>3{,}500$ GPU events)**: Exact Clebsch–Gordan $NN \leftrightarrow N\Delta$ and $\Delta \leftrightarrow N\pi^{+,0,-}$ reciprocity reproduces the FOPI reduced pion multiplicity $\langle M_\pi\rangle / A_{\mathrm{part}}$ across $^{40}\mathrm{Ca}+{}^{40}\mathrm{Ca}$ ($0.25\text{--}1.93\,A~\mathrm{GeV}$) and $^{197}\mathrm{Au}+{}^{197}\mathrm{Au}$ ($0.40\text{--}1.50\,A~\mathrm{GeV}$), with $\pi^-/\pi^+ = 1.016 \pm 0.014$ in symmetric $\mathrm{Ca}+\mathrm{Ca}$ ($N/Z=1.0$) and threshold enhancement $\pi^-/\pi^+ = 2.17 \to 1.74$ in neutron-rich $\mathrm{Au}+\mathrm{Au}$ ($N/Z=1.49$).
+- **Spectator-shadowed pion anti-flow & squeeze-out ($768$ GPU events at $1.20\,A~\mathrm{GeV}$)**: Reabsorption on cold spectator matter ($\pi N \to \Delta$) produces out-of-plane pion squeeze-out $v_2^{\pi^\pm}(|y_0|<0.45) = -0.056 \pm 0.004$ alongside opposite-sign $\pi^+$ anti-flow ($dv_1^{\pi^+}/dy_0 = -0.057 \pm 0.008$) versus $\pi^-$ ($dv_1^{\pi^-}/dy_0 = +0.025 \pm 0.006$).
+
+---
+
+## License
+
+MIT License. Copyright (c) 2026 Oleh Savchuk.

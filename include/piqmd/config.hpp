@@ -154,7 +154,9 @@ struct ModelParams {
     double mu_omega_fm2   = 0.72;   // Vector Gaussian range [fm^-2]
     double lambda_ff_gev  = 2.05;   // Covariant meson-nucleon vertex cutoff [GeV]
     double c_screen_fm3   = 2.00;   // HS scalar screening calibrated to K0 ~ 230 MeV saturation EoS
-    bool dynamic_widths   = true;   // Evolve 3x3 spatial width A_i(t) and energy-time width A_{E,i}(t)
+    bool dynamic_widths   = true;   // Evolve 3x3 spatial width A_i(t) (Ar, Ai, dv_disp)
+    bool dynamic_energy_widths = true; // Evolve off-shell energy-time width Z_{E,i}(t)
+    double omega_rec_mev  = -1.0;   // Single-collision contact recoil bandwidth [MeV] (<0: parameter-free sqrt(3)*3*A0/(2*mN))
     bool enable_rmf       = true;   // Relativistic sigma-omega worldline interactions
     bool enable_coulomb   = true;   // Smeared Gaussian Coulomb repulsion between charged hadrons
     bool enable_hs_nlo    = true;   // Include -laplacian/m_M^2 Hubbard-Stratonovich NLO
@@ -168,6 +170,7 @@ struct ModelParams {
     int32_t strange_oversample = 1; // Weighted worldline oversampling M_s >= 1 (conserves weighted B, Q, S = 0!)
     double alpha_pauli    = 0.85;   // Slater-determinant Pauli shift coefficient in in-medium binding
     bool unpolarized_lambda_birth = false; // Initialize Lambda Bloch vector at 0 to test pure relaxation
+    bool mixed_precision_gpu = true; // Evaluate O(N^2) GPU tiled pair forces in FP32, accumulate & integrate in FP64
 };
 
 } // namespace piqmd

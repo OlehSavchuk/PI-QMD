@@ -228,6 +228,12 @@ void init_heavy_ion_batch(
             }
             mean_pos = mean_pos * (1.0 / static_cast<double>(A));
             mean_mom = mean_mom * (1.0 / static_cast<double>(A));
+            for (int32_t k = A - 1; k > 0; --k) {
+                const int32_t j_sw = static_cast<int32_t>(rng_uniform(rng) * static_cast<double>(k + 1)) % (k + 1);
+                const Species tmp_s = vw.species[vw.idx(b, start_slot + k)];
+                vw.species[vw.idx(b, start_slot + k)] = vw.species[vw.idx(b, start_slot + j_sw)];
+                vw.species[vw.idx(b, start_slot + j_sw)] = tmp_s;
+            }
             for (int32_t k = 0; k < A; ++k) {
                 const int32_t g = vw.idx(b, start_slot + k);
                 const Vec3 up = vw.X[g] - mean_pos;
@@ -276,7 +282,9 @@ BatchObservables CpuBatchEngine::compute_observables(const HostBatchState& state
             if (s == Species::Proton)        { obs.mean_nucleons += wt; obs.mean_protons  += wt; }
             else if (s == Species::Neutron)  { obs.mean_nucleons += wt; obs.mean_neutrons += wt; }
             else if (is_delta(s))              obs.mean_deltas        += wt;
-            else if (is_pion(s))               obs.mean_pions         += wt;
+            else if (s == Species::PionM)    { obs.mean_pions += wt; obs.mean_pi_minus += wt; }
+            else if (s == Species::Pion0)    { obs.mean_pions += wt; obs.mean_pi_zero  += wt; }
+            else if (s == Species::PionP)    { obs.mean_pions += wt; obs.mean_pi_plus  += wt; }
             else if (s == Species::Deuteron)   obs.mean_deuterons     += wt;
             else if (s == Species::Triton)     obs.mean_tritons       += wt;
             else if (s == Species::Helium3)    obs.mean_helium3       += wt;
@@ -359,6 +367,9 @@ BatchObservables CpuBatchEngine::compute_observables(const HostBatchState& state
     obs.mean_neutrons      *= invB;
     obs.mean_deltas        *= invB;
     obs.mean_pions         *= invB;
+    obs.mean_pi_minus      *= invB;
+    obs.mean_pi_zero       *= invB;
+    obs.mean_pi_plus       *= invB;
     obs.mean_deuterons     *= invB;
     obs.mean_tritons       *= invB;
     obs.mean_helium3       *= invB;
@@ -416,16 +427,25 @@ std::vector<FlowBin> compute_flow_rapidity_profile(
         for (int32_t i = 0; i < state.num_slots[b]; ++i) {
             const size_t g = static_cast<size_t>(b) * static_cast<size_t>(state.max_particles) + static_cast<size_t>(i);
             const Species s = state.species[g];
+            if (s == Species::Inactive) continue;
             const int32_t B_num = baryon_number(s);
-            if (B_num <= 0) continue;
-            if (mass_filter > 0 && B_num != mass_filter) continue;
-            if (mass_filter == 1 && s != Species::Proton) continue; // Free proton p (Z=1, A=1) when filter=1
-            const int32_t wt = (mass_filter > 0) ? 1 : B_num;
+            if (mass_filter < 0) {
+                if (!is_pion(s)) continue;
+                if (mass_filter == -1 && s == Species::Pion0) continue; // Charged pions pi+ + pi-
+                if (mass_filter == -2 && s != Species::PionP) continue; // pi+
+                if (mass_filter == -3 && s != Species::PionM) continue; // pi-
+            } else {
+                if (B_num <= 0) continue;
+                if (mass_filter > 0 && B_num != mass_filter) continue;
+                if (mass_filter == 1 && s != Species::Proton) continue;
+            }
+            const int32_t wt = (mass_filter == 0) ? B_num : 1;
 
             const Vec3& P = state.P[g];
             const double pT2 = P.x * P.x + P.y * P.y;
             const double pT = std::sqrt(pT2);
-            if (pT / static_cast<double>(B_num) < pT_cut_fm) continue;
+            const double a_div = (B_num > 0) ? static_cast<double>(B_num) : 1.0;
+            if (pT / a_div < pT_cut_fm) continue;
 
             const double m0 = bare_mass_fm_inv(s);
             const double E = std::sqrt(P.norm2() + m0 * m0);

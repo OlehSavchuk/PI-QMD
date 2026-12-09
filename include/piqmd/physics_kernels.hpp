@@ -415,30 +415,32 @@ PIQMD_HD void finalize_particle_rhs(
             dv_out.dAr[idx] = dv_out.dAr[idx] - C_accum->sym_prod_sum(Ar);
             dv_out.dAi[idx] = dv_out.dAi[idx] - C_accum->sym_prod_sum(Ai);
         }
-        if (dv_out.dZEr && dv_out.dZEi && st.ZEr && st.ZEi) {
-            const double lam_fm = (params.lambda_ff_gev * 1000.0) / HBARC_MEV_FM;
-            const double lam2 = lam_fm * lam_fm;
-            const double B_d = (B > 0) ? static_cast<double>(B) : 1.0;
-            const double p_nuc2 = st.P[idx].norm2() / (B_d * B_d);
-            const double ff = 1.0 / (1.0 + p_nuc2 / lam2);
-            const double m0 = bare_mass_fm_inv(s);
-            const double sig_net = st.omega0[idx] - (m0 - m_eff) * (m_eff / E_kin);
-            const double E_nuc = E_kin / B_d;
-            const double re_sig_pp = (B > 0 && params.enable_rmf)
-                ? (sig_net * (2.0 * ff / lam2) * (4.0 * ff * E_nuc * E_nuc / lam2 - 1.0))
-                : 0.0;
-            const double zr = st.ZEr[idx], zi = st.ZEi[idx];
-            // Wave-packet mass-shell coherence restoration time tau_shell = 4 * sigma0_fm (~3.4 fm/c):
-            //   Since Z_E ~ (sigma_E^off)^2, variance decays at rate 2 / tau_shell = 1 / (2 * sigma0_fm):
-            //   dZ_E/dt = -(2/tau_shell) Z_E + 8 D_E^bath + 2i T_curv - (i/2) Re Sigma^{R''} Z_E^2
-            // Drives sigma_E^off(t) -> 0 exponentially in vacuum where D_E^bath = 0 and T_curv = 0!
-            const double gamma_z = 2.0 / (4.0 * params.sigma0_fm);
-            dv_out.dZEr[idx] = -gamma_z * zr + 8.0 * D_bath_accum + re_sig_pp * zr * zi;
-            dv_out.dZEi[idx] = -gamma_z * zi + 2.0 * T_curv_accum - 0.5 * re_sig_pp * (zr * zr - zi * zi);
-        }
     } else {
         dv_out.dAr[idx] = {};
         dv_out.dAi[idx] = {};
+    }
+
+    if (params.dynamic_energy_widths && dv_out.dZEr && dv_out.dZEi && st.ZEr && st.ZEi) {
+        const double lam_fm = (params.lambda_ff_gev * 1000.0) / HBARC_MEV_FM;
+        const double lam2 = lam_fm * lam_fm;
+        const double B_d = (B > 0) ? static_cast<double>(B) : 1.0;
+        const double p_nuc2 = st.P[idx].norm2() / (B_d * B_d);
+        const double ff = 1.0 / (1.0 + p_nuc2 / lam2);
+        const double m0 = bare_mass_fm_inv(s);
+        const double sig_net = st.omega0[idx] - (m0 - m_eff) * (m_eff / E_kin);
+        const double E_nuc = E_kin / B_d;
+        const double re_sig_pp = (B > 0 && params.enable_rmf)
+            ? (sig_net * (2.0 * ff / lam2) * (4.0 * ff * E_nuc * E_nuc / lam2 - 1.0))
+            : 0.0;
+        const double zr = st.ZEr[idx], zi = st.ZEi[idx];
+        // Wave-packet mass-shell coherence restoration time tau_shell = 4 * sigma0_fm (~3.4 fm/c):
+        //   Since Z_E ~ (sigma_E^off)^2, variance decays at rate 2 / tau_shell = 1 / (2 * sigma0_fm):
+        //   dZ_E/dt = -(2/tau_shell) Z_E + 8 D_E^bath + 2i T_curv - (i/2) Re Sigma^{R''} Z_E^2
+        // Drives sigma_E^off(t) -> 0 exponentially in vacuum where D_E^bath = 0 and T_curv = 0!
+        const double gamma_z = 2.0 / (4.0 * params.sigma0_fm);
+        dv_out.dZEr[idx] = -gamma_z * zr + 8.0 * D_bath_accum + re_sig_pp * zr * zi;
+        dv_out.dZEi[idx] = -gamma_z * zi + 2.0 * T_curv_accum - 0.5 * re_sig_pp * (zr * zr - zi * zi);
+    } else {
         if (dv_out.dZEr) dv_out.dZEr[idx] = 0.0;
         if (dv_out.dZEi) dv_out.dZEi[idx] = 0.0;
     }

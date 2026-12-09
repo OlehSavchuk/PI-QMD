@@ -15,6 +15,9 @@ struct BatchObservables {
     double mean_neutrons      = 0.0;
     double mean_deltas        = 0.0;
     double mean_pions         = 0.0;
+    double mean_pi_minus      = 0.0;
+    double mean_pi_zero       = 0.0;
+    double mean_pi_plus       = 0.0;
     double mean_deuterons     = 0.0;
     double mean_tritons       = 0.0;
     double mean_helium3       = 0.0;

@@ -11,21 +11,32 @@ SplitMix64 base seeds:
   3. 197Au+197Au semi-central (b = 5.5 fm) at 400 A MeV: 520 events (13 x 40) exporting BOTH
      standard pT/A >= 70 MeV/c AND FOPI u_{t0} >= 0.40 cluster directed-flow profiles across A=1..4.
 """
+import concurrent.futures
 import os
+import queue
 import subprocess
 import time
 import numpy as np
 
-ROOT = "/Users/olehsavchuk/Documents/SWE/PI-QMD"
-BIN = os.path.join(ROOT, "build", "pi-qmd")
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BIN = os.path.join(ROOT, "build_cuda", "pi-qmd")
 PAPER_DATA = os.path.join(ROOT, "paper_deuteron_formation", "data")
 MAIN_DATA = os.path.join(ROOT, "data")
-TMP_DIR = "/Users/olehsavchuk/.gemini/antigravity/brain/ecbad0a2-1260-4a79-9a07-0e81eb271170/scratch/piqmd_400amev_offshell"
+TMP_DIR = "/tmp/piqmd_option2_campaign"
+
+BACKENDS = queue.Queue()
+BACKENDS.put(("CUDA-GPU", []))
+BACKENDS.put(("CPU-12T", ["--cpu", "--threads", "12"]))
 
 
 def run_piqmd(args):
-    cmd = [BIN] + [str(a) for a in args]
-    subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    b_name, b_flags = BACKENDS.get()
+    try:
+        cmd = [BIN] + b_flags + [str(a) for a in args]
+        subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        return b_name
+    finally:
+        BACKENDS.put((b_name, b_flags))
 
 
 def merge_yield_csvs(paths, out_path):
@@ -174,18 +185,18 @@ def main():
     os.makedirs(TMP_DIR, exist_ok=True)
     t0 = time.time()
 
-    print("=== STAGE 1: 40Ca+40Ca Central 400 A MeV (1,600 events) + FOPI Excitation Scan ===", flush=True)
+    print("=== STAGE 1: 40Ca+40Ca Central 400 A MeV (400 events) + FOPI Excitation Scan (128 ev/pt) ===", flush=True)
     scan_rows = ["elab,p,p_err,d,d_err,t,t_err,He3,He3_err,He4,He4_err,dp_ratio,dp_err,tp_ratio,tp_err"]
     ca_configs = [
-        (0.25, 220, 6, 20),
-        (0.40, 196, 16, 100),  # 1,600 high-statistics events at 400 A MeV!
-        (0.60, 180, 6, 20),
-        (1.00, 164, 6, 20),
-        (1.50, 160, 6, 20),
-        (1.93, 144, 6, 20),
+        (0.25, 220, 2, 64),
+        (0.40, 196, 4, 100),  # 400 high-statistics events at 400 A MeV!
+        (0.60, 180, 2, 64),
+        (1.00, 164, 2, 64),
+        (1.50, 160, 2, 64),
+        (1.93, 144, 2, 64),
     ]
     for e_idx, (elab, steps, n_chunks, ev_per_chunk) in enumerate(ca_configs):
-        y_files, fo_files, traj_files, obs_files, wts = [], [], [], [], []
+        y_files, fo_files, traj_files, obs_files, wts, chunk_args = [], [], [], [], [], []
         for c in range(n_chunks):
             seed = 202612080000 + e_idx * 1000000 + c * 10007
             yf = os.path.join(TMP_DIR, f"ca_{elab:.2f}_y_{c}.csv")
@@ -204,8 +215,10 @@ def main():
                 traj_files.append(trf)
                 obs_files.append(trf + ".obs.csv")
                 wts.append(ev_per_chunk)
-            run_piqmd(args)
+            chunk_args.append(args)
             y_files.append(yf)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:
+            list(ex.map(run_piqmd, chunk_args))
 
         out_y = os.path.join(PAPER_DATA, "caca400_central_yields.csv") if abs(elab - 0.40) < 1e-6 else os.path.join(TMP_DIR, f"ca_{elab:.2f}_merged_y.csv")
         n_ev, st = merge_yield_csvs(y_files, out_y)
@@ -239,51 +252,54 @@ def main():
     with open(os.path.join(PAPER_DATA, "deut_paper_dp_scan.csv"), "w") as f:
         f.write("\n".join(scan_rows) + "\n")
 
-    print("\n=== STAGE 2: 197Au+197Au Central 400 A MeV (b = 2.0 fm, 280 events = 7 x 40) ===", flush=True)
-    au_cent_y, au_cent_fo, au_cent_obs, au_cent_w = [], [], [], []
-    for c in range(7):
+    print("\n=== STAGE 2: 197Au+197Au Central 400 A MeV (b = 2.0 fm, 96 events = 4 x 24) ===", flush=True)
+    au_cent_y, au_cent_fo, au_cent_obs, au_cent_w, au_cent_trf, cent_jobs = [], [], [], [], [], []
+    for c in range(4):
         seed = 202612090000 + c * 10007
         yf = os.path.join(TMP_DIR, f"au_cent_y_{c}.csv")
         fof = os.path.join(TMP_DIR, f"au_cent_fo_{c}.csv")
         trf = os.path.join(TMP_DIR, f"au_cent_traj_{c}.csv")
-        run_piqmd([
-            "--events", 40, "--A1", 197, "--Z1", 79, "--A2", 197, "--Z2", 79,
+        cent_jobs.append([
+            "--events", 24, "--A1", 197, "--Z1", 79, "--A2", 197, "--Z2", 79,
             "--elab", 0.40, "--b", 2.0, "--dt", 0.25, "--steps", 260,
             "--no-strange", "--seed", seed,
             "--event-yields-csv", yf, "--freezeout-csv", fof,
             "--dump-traj", trf, "--dump-every", 4
         ])
-        if os.path.exists(trf):
-            try:
-                os.remove(trf)  # keep lightweight .obs.csv only
-            except OSError:
-                pass
         au_cent_y.append(yf)
         au_cent_fo.append(fof)
         au_cent_obs.append(trf + ".obs.csv")
-        au_cent_w.append(40)
-        # Checkpoint after every chunk!
-        n_ev, st = merge_yield_csvs(au_cent_y, os.path.join(PAPER_DATA, "auau400_central_yields.csv"))
-        concat_raw_csvs(au_cent_fo, os.path.join(MAIN_DATA, "freezeout_auau400.csv"))
-        average_obs_csvs(au_cent_obs, au_cent_w, os.path.join(PAPER_DATA, "deut_paper_auau.csv.obs.csv"))
-        average_obs_csvs(au_cent_obs, au_cent_w, os.path.join(MAIN_DATA, "auau400_central.csv.obs.csv"))
-        print(
-            f"  [{fmt_elapsed(t0)}] Central Au+Au chunk {c+1}/7 ({n_ev} ev): "
-            f"<p>={st['p'][0]:.2f}+/-{st['p'][1]:.2f}, <d>={st['d'][0]:.2f}+/-{st['d'][1]:.2f}, "
-            f"<t>={st['t'][0]:.2f}+/-{st['t'][1]:.2f}, <3He>={st['He3'][0]:.2f}+/-{st['He3'][1]:.2f}, "
-            f"<4He>={st['He4'][0]:.2f}+/-{st['He4'][1]:.2f}",
-            flush=True
-        )
+        au_cent_trf.append(trf)
+        au_cent_w.append(24)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:
+        list(ex.map(run_piqmd, cent_jobs))
+    for trf in au_cent_trf:
+        if os.path.exists(trf):
+            try:
+                os.remove(trf)
+            except OSError:
+                pass
+    n_ev, st = merge_yield_csvs(au_cent_y, os.path.join(PAPER_DATA, "auau400_central_yields.csv"))
+    concat_raw_csvs(au_cent_fo, os.path.join(MAIN_DATA, "freezeout_auau400.csv"))
+    average_obs_csvs(au_cent_obs, au_cent_w, os.path.join(PAPER_DATA, "deut_paper_auau.csv.obs.csv"))
+    average_obs_csvs(au_cent_obs, au_cent_w, os.path.join(MAIN_DATA, "auau400_central.csv.obs.csv"))
+    print(
+        f"  [{fmt_elapsed(t0)}] Central Au+Au ({n_ev} ev): "
+        f"<p>={st['p'][0]:.2f}+/-{st['p'][1]:.2f}, <d>={st['d'][0]:.2f}+/-{st['d'][1]:.2f}, "
+        f"<t>={st['t'][0]:.2f}+/-{st['t'][1]:.2f}, <3He>={st['He3'][0]:.2f}+/-{st['He3'][1]:.2f}, "
+        f"<4He>={st['He4'][0]:.2f}+/-{st['He4'][1]:.2f}",
+        flush=True
+    )
 
-    print("\n=== STAGE 3: 197Au+197Au Semi-Central 400 A MeV (b = 5.5 fm, 520 events = 13 x 40) ===", flush=True)
-    au_semi_y, au_flow_70, au_flow_fopi = [], [], []
-    for c in range(13):
+    print("\n=== STAGE 3: 197Au+197Au Semi-Central 400 A MeV (b = 5.5 fm, 200 events = 8 x 25) ===", flush=True)
+    au_semi_y, au_flow_70, au_flow_fopi, semi_jobs = [], [], [], []
+    for c in range(8):
         seed = 202612100000 + c * 10007
         yf = os.path.join(TMP_DIR, f"au_semi_y_{c}.csv")
         fl70 = os.path.join(TMP_DIR, f"au_semi_fl70_{c}.csv")
         flfp = os.path.join(TMP_DIR, f"au_semi_flfopi_{c}.csv")
-        run_piqmd([
-            "--events", 40, "--A1", 197, "--Z1", 79, "--A2", 197, "--Z2", 79,
+        semi_jobs.append([
+            "--events", 25, "--A1", 197, "--Z1", 79, "--A2", 197, "--Z2", 79,
             "--elab", 0.40, "--b", 5.5, "--dt", 0.25, "--steps", 260,
             "--no-strange", "--seed", seed,
             "--event-yields-csv", yf,
@@ -293,16 +309,19 @@ def main():
         au_semi_y.append(yf)
         au_flow_70.append(fl70)
         au_flow_fopi.append(flfp)
-        # Checkpoint merged flow & yields after every chunk!
-        n_ev, st = merge_yield_csvs(au_semi_y, os.path.join(PAPER_DATA, "auau400_semicent_yields.csv"))
-        merge_cluster_flow_csvs(au_flow_70, os.path.join(PAPER_DATA, "auau400_semicent_flow.csv"))
-        merge_cluster_flow_csvs(au_flow_70, os.path.join(MAIN_DATA, "auau400_semicent_flow.csv"))
-        merge_cluster_flow_csvs(au_flow_fopi, os.path.join(PAPER_DATA, "auau400_semicent_flow_fopi.csv"))
-        print(
-            f"  [{fmt_elapsed(t0)}] Semi-central Au+Au chunk {c+1}/13 ({n_ev} ev): "
-            f"<p>={st['p'][0]:.2f}, <d>={st['d'][0]:.2f}, <t+3He>={st['t'][0]+st['He3'][0]:.2f}, <4He>={st['He4'][0]:.3f}",
-            flush=True
-        )
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:
+        list(ex.map(run_piqmd, semi_jobs))
+    n_ev, st = merge_yield_csvs(au_semi_y, os.path.join(PAPER_DATA, "auau400_semicent_yields.csv"))
+    merge_cluster_flow_csvs(au_flow_70, os.path.join(PAPER_DATA, "auau400_semicent_flow.csv"))
+    merge_cluster_flow_csvs(au_flow_70, os.path.join(MAIN_DATA, "auau400_semicent_flow.csv"))
+    merge_cluster_flow_csvs(au_flow_fopi, os.path.join(PAPER_DATA, "auau400_semicent_flow_fopi.csv"))
+    print(
+        f"  [{fmt_elapsed(t0)}] Semi-central Au+Au ({n_ev} ev): "
+        f"<p>={st['p'][0]:.2f}+/-{st['p'][1]:.2f}, <d>={st['d'][0]:.2f}+/-{st['d'][1]:.2f}, "
+        f"<t>={st['t'][0]:.2f}+/-{st['t'][1]:.2f}, <3He>={st['He3'][0]:.2f}+/-{st['He3'][1]:.2f}, "
+        f"<4He>={st['He4'][0]:.3f}+/-{st['He4'][1]:.3f}",
+        flush=True
+    )
 
     print(f"\n=== ALL STAGES COMPLETE IN {fmt_elapsed(t0)} ===", flush=True)
 

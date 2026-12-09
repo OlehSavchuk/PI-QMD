@@ -6,7 +6,7 @@
 %Control: page (0) single
 %Control: year (1) truncated
 %Control: production of eprint (0) enabled
-\begin{thebibliography}{17}%
+\begin{thebibliography}{21}%
 \makeatletter
 \providecommand \@ifxundefined [1]{%
  \@ifx{#1\undefined}
@@ -185,6 +185,28 @@
   in heavy ion collisions in the $1a$ {GeV} regime},\ }\href@noop {} {\bibfield
    {journal} {\bibinfo  {journal} {Nucl. Phys. A}\ }\textbf {\bibinfo {volume}
   {876}},\ \bibinfo {pages} {1} (\bibinfo {year} {2012})}\BibitemShut {NoStop}%
+\bibitem [{\citenamefont {Adamczewski-Musch}\ \emph
+  {et~al.}(2020{\natexlab{a}})\citenamefont {Adamczewski-Musch} \emph
+  {et~al.}}]{AdamczewskiMusch2020Flow}%
+  \BibitemOpen
+  \bibfield  {author} {\bibinfo {author} {\bibfnamefont {J.}~\bibnamefont
+  {Adamczewski-Musch}} \emph {et~al.} (\bibinfo {collaboration} {HADES
+  Collaboration}),\ }\bibfield  {title} {\bibinfo {title} {Directed, elliptic,
+  and higher order flow harmonics of protons, deuterons, and tritons in {Au+Au}
+  collisions at $\sqrt{s_{NN}} = 2.4$ {GeV}},\ }\href@noop {} {\bibfield
+  {journal} {\bibinfo  {journal} {Phys. Rev. Lett.}\ }\textbf {\bibinfo
+  {volume} {125}},\ \bibinfo {pages} {262301} (\bibinfo {year}
+  {2020}{\natexlab{a}})}\BibitemShut {NoStop}%
+\bibitem [{\citenamefont {Adamczewski-Musch}\ \emph {et~al.}(2023)\citenamefont
+  {Adamczewski-Musch} \emph {et~al.}}]{AdamczewskiMusch2023Flow}%
+  \BibitemOpen
+  \bibfield  {author} {\bibinfo {author} {\bibfnamefont {J.}~\bibnamefont
+  {Adamczewski-Musch}} \emph {et~al.} (\bibinfo {collaboration} {HADES
+  Collaboration}),\ }\bibfield  {title} {\bibinfo {title} {Proton, deuteron and
+  triton flow measurements in {Au+Au} collisions at $\sqrt{s_{NN}} = 2.4$
+  {GeV}},\ }\href@noop {} {\bibfield  {journal} {\bibinfo  {journal} {Eur.
+  Phys. J. A}\ }\textbf {\bibinfo {volume} {59}},\ \bibinfo {pages} {80}
+  (\bibinfo {year} {2023})}\BibitemShut {NoStop}%
 \bibitem [{\citenamefont {Adamczewski-Musch}\ \emph {et~al.}(2019)\citenamefont
   {Adamczewski-Musch} \emph {et~al.}}]{AdamczewskiMusch2019}%
   \BibitemOpen
@@ -240,4 +262,25 @@
   {journal} {\bibinfo  {journal} {Phys. Rev. C}\ }\textbf {\bibinfo {volume}
   {95}},\ \bibinfo {pages} {054902} (\bibinfo {year} {2017})}\BibitemShut
   {NoStop}%
+\bibitem [{\citenamefont {Reisdorf}\ \emph {et~al.}(2007)\citenamefont
+  {Reisdorf} \emph {et~al.}}]{Reisdorf2007Pion}%
+  \BibitemOpen
+  \bibfield  {author} {\bibinfo {author} {\bibfnamefont {W.}~\bibnamefont
+  {Reisdorf}} \emph {et~al.} (\bibinfo {collaboration} {FOPI Collaboration}),\
+  }\bibfield  {title} {\bibinfo {title} {Systematics of pion emission in heavy
+  ion collisions in the $1a$ {GeV} regime},\ }\href@noop {} {\bibfield
+  {journal} {\bibinfo  {journal} {Nucl. Phys. A}\ }\textbf {\bibinfo {volume}
+  {781}},\ \bibinfo {pages} {459} (\bibinfo {year} {2007})}\BibitemShut
+  {NoStop}%
+\bibitem [{\citenamefont {Adamczewski-Musch}\ \emph
+  {et~al.}(2020{\natexlab{b}})\citenamefont {Adamczewski-Musch} \emph
+  {et~al.}}]{AdamczewskiMusch2020Pion}%
+  \BibitemOpen
+  \bibfield  {author} {\bibinfo {author} {\bibfnamefont {J.}~\bibnamefont
+  {Adamczewski-Musch}} \emph {et~al.} (\bibinfo {collaboration} {HADES
+  Collaboration}),\ }\bibfield  {title} {\bibinfo {title} {Charged-pion
+  production in {Au+Au} collisions at $\sqrt{s_{NN}} = 2.4$ {GeV}},\
+  }\href@noop {} {\bibfield  {journal} {\bibinfo  {journal} {Eur. Phys. J. A}\
+  }\textbf {\bibinfo {volume} {56}},\ \bibinfo {pages} {259} (\bibinfo {year}
+  {2020}{\natexlab{b}})}\BibitemShut {NoStop}%
 \end{thebibliography}%

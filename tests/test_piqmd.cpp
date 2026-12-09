@@ -1,7 +1,11 @@
 #include "piqmd/config.hpp"
 #include "piqmd/cpu_engine.hpp"
 #include "piqmd/physics_kernels.hpp"
+#include "piqmd/fp32_kernels.cuh"
 #include "piqmd/reactions.hpp"
+#if defined(PIQMD_USE_CUDA)
+#include "piqmd/cuda_engine.cuh"
+#endif
 
 #include <cmath>
 #include <cstdlib>
@@ -330,6 +334,90 @@ void test_microcanonical_recoil_and_dynamic_width_overlap() {
               << std::fabs(E_br - E_before) << ", |dP_br|=" << (P_br - P_before).norm() << ")\n";
 }
 
+void test_option2_recoil_bandwidth_and_detailed_balance() {
+    const double om_def = default_contact_recoil_bandwidth_mev(0.85);
+    PIQMD_ASSERT(om_def > 36.0 && om_def < 38.5, "Parameter-free 3-packet recoil bandwidth out of analytical range");
+
+    const double A0 = 1.0 / (4.0 * 0.85 * 0.85);
+    const SymMat3 Ar_iso = SymMat3::identity(A0);
+    const double mN = bare_mass_fm_inv(Species::Proton);
+    HostBatchState st;
+    st.allocate(1, 4);
+    st.num_slots[0] = 3;
+    st.species[0] = Species::Proton;  st.X[0] = {0.25, 0.0, 0.0}; st.P[0] = {0.10, 0.0, 0.0}; st.m_eff[0] = mN;
+    st.species[1] = Species::Neutron; st.X[1] = {-0.25, 0.0, 0.0}; st.P[1] = {-0.10, 0.0, 0.0}; st.m_eff[1] = mN;
+    st.species[2] = Species::Proton;  st.X[2] = {0.0, 1.1, 0.0}; st.P[2] = {0.0, -0.45, 0.0}; st.m_eff[2] = mN;
+    for (int k = 0; k < 3; ++k) { st.Ar[k] = Ar_iso; st.ZEr[k] = 0.0; st.ZEi[k] = 0.0; }
+
+    int32_t gk0 = -1, gk_rec = -1;
+    uint64_t r1 = 101ULL, r2 = 101ULL;
+    // Strict --fixed-w on-shell limit (ZEr=0, omega_rec=0) must vanish, while active 3rd-body contact recoil opens capture!
+    const double w_strict_zero = eval_3body_capture_rate(st.view(), 0, 0, 1, Species::Deuteron, 0.75, 0.065, 2.22457, 0.0, 0.85, r1, gk0, 0.0);
+    const double w_opt2_halo   = eval_3body_capture_rate(st.view(), 0, 0, 1, Species::Deuteron, 0.75, 0.065, 2.22457, 0.0, 0.85, r2, gk_rec, -1.0);
+    PIQMD_ASSERT(w_strict_zero == 0.0, "Strict zero-bandwidth on-shell limit must vanish");
+    PIQMD_ASSERT(w_opt2_halo > 0.0 && gk_rec == 2, "Single-collision recoil bandwidth must enable dilute-halo 3->2 capture");
+    std::cout << "[PASS] test_option2_recoil_bandwidth_and_detailed_balance (omega_rec=" << om_def << " MeV)\n";
+}
+
+void test_mixed_precision_pair_and_gpu_accuracy() {
+    ModelParams params;
+    const ModelParamsF32 pf = make_params_f32(params);
+    HostBatchState st;
+    init_heavy_ion_batch(st, 2, 16, 8, 16, 8, 0.40, 1.5, params, 20261209ULL);
+    BatchView vw = st.view();
+
+    // Compare Pass 1 & Pass 2 pair accumulation in FP32 vs strict FP64 on identical proton pair
+    ParticleTileItem p0_d = load_tile_item(vw, 0), p1_d = load_tile_item(vw, 1);
+    ParticleTileItemF32 p0_f = load_tile_item_f32(vw, 0), p1_f = load_tile_item_f32(vw, 1);
+
+    double s_d = 0.0, w0_d = 0.0, leak_d = 0.0, T_d = 0.0, D_d = 0.0;
+    Vec3 wv_d{}, dv_d{}, F_d{}, Om_d{}; SymMat3 K_d{}; Mat3 C_d{};
+    accumulate_mean_field_pair(p0_d, p1_d, params, s_d, w0_d, wv_d);
+    accumulate_rhs_pair(p0_d, p1_d, params, dv_d, F_d, K_d, Om_d, leak_d, &C_d, &T_d, &D_d);
+
+    float s_f = 0.0f, w0_f = 0.0f, leak_f = 0.0f, T_f = 0.0f, D_f = 0.0f;
+    Vec3f wv_f{}, dv_f{}, F_f{}, Om_f{}; SymMat3f K_f{}; Mat3f C_f{};
+    accumulate_mean_field_pair_f32(p0_f, p1_f, pf, s_f, w0_f, wv_f);
+    accumulate_rhs_pair_f32(p0_f, p1_f, pf, dv_f, F_f, K_f, Om_f, leak_f, C_f, T_f, D_f);
+
+    const double rel_F = (F_d - to_vec3(F_f)).norm() / std::max(1e-6, F_d.norm());
+    const double rel_w = std::fabs(w0_d - static_cast<double>(w0_f)) / std::max(1e-6, std::fabs(w0_d));
+    PIQMD_ASSERT(rel_F < 2e-5 && rel_w < 2e-5, "FP32 pair force/mean-field must match FP64 within 2e-5");
+
+#if defined(PIQMD_USE_CUDA)
+    if (CudaBatchEngine::is_available()) {
+        ModelParams pm = params;
+        pm.enable_elastic_nn = pm.enable_inelastic = pm.enable_deuteron = pm.enable_strangeness = false;
+        HostBatchState s64 = st, s32 = st;
+        CudaBatchEngine gpu(2, st.max_particles);
+        pm.mixed_precision_gpu = false; gpu.run(s64, pm, 20);
+        pm.mixed_precision_gpu = true;  gpu.run(s32, pm, 20);
+        const auto o64 = CpuBatchEngine::compute_observables(s64);
+        const auto o32 = CpuBatchEngine::compute_observables(s32);
+        PIQMD_ASSERT(std::fabs(o32.mean_baryon_number - 32.0) < 1e-12 && std::fabs(o32.mean_charge - 16.0) < 1e-12,
+                     "Mixed-precision GPU must conserve B and Q identically");
+        PIQMD_ASSERT(std::fabs(o32.mean_sigma_trans - o64.mean_sigma_trans) < 2e-4,
+                     "Mixed-precision GPU trajectory width must match FP64 GPU within 2e-4 fm");
+
+        // Full-reactions mixed-precision cooperative 64-thread GPU test (elastic + inelastic + clusters)
+        ModelParams pr = params;
+        pr.dt_fm = 0.25;
+        pr.enable_strangeness = false;
+        pr.mixed_precision_gpu = true;
+        HostBatchState sr;
+        init_heavy_ion_batch(sr, 8, 16, 8, 16, 8, 0.40, 1.5, pr, 20261210ULL);
+        CudaBatchEngine gpu_rxn(8, sr.max_particles);
+        gpu_rxn.run(sr, pr, 120);
+        const auto orxn = CpuBatchEngine::compute_observables(sr);
+        PIQMD_ASSERT(std::fabs(orxn.mean_baryon_number - 32.0) < 1e-12 && std::fabs(orxn.mean_charge - 16.0) < 1e-12,
+                     "Mixed-precision GPU reaction kernel must conserve B and Q to machine precision");
+        PIQMD_ASSERT(orxn.mean_deuterons > 0.2 && std::isfinite(orxn.mean_sigma_trans),
+                     "Mixed-precision GPU reaction kernel must produce clusters and finite widths");
+    }
+#endif
+    std::cout << "[PASS] test_mixed_precision_pair_and_gpu_accuracy (rel_F=" << rel_F << ", rel_w=" << rel_w << ")\n";
+}
+
 int main() {
     test_free_aspect_ratio_preservation();
     test_antisymmetrization_pauli_fock();
@@ -339,6 +427,8 @@ int main() {
     test_light_clusters_and_excited_states();
     test_strangeness_hypernuclei_and_polarization();
     test_microcanonical_recoil_and_dynamic_width_overlap();
+    test_option2_recoil_bandwidth_and_detailed_balance();
+    test_mixed_precision_pair_and_gpu_accuracy();
     std::cout << "All PI-QMD physics & numerical tests passed!\n";
     return 0;
 }

@@ -28,6 +28,7 @@ private:
     BatchView d_state_{};
     BatchView d_scratch_{};
     DerivView d_k_[4]{};
+    void*     d_rxn_slots_   = nullptr;
 };
 
 } // namespace piqmd

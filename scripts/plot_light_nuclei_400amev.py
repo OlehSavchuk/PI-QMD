@@ -5,11 +5,11 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
-sys.path.insert(0, '/Users/olehsavchuk/Documents/SWE/PI-QMD/paper_deuteron_formation')
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, 'paper_deuteron_formation'))
 from plot_style import apply_oleh_style, style_square_ax
 
-OUT_DIR = '/Users/olehsavchuk/Documents/SWE/PI-QMD/figures'
-ART_DIR = '/Users/olehsavchuk/.gemini/antigravity/brain/ecbad0a2-1260-4a79-9a07-0e81eb271170'
+OUT_DIR = os.path.join(ROOT, 'figures')
 
 def symmetrize_odd_v1(y0, v, e, n):
     """Enforce exact target-projectile odd symmetry v1(-y0) = -v1(y0) for symmetric A+A collisions."""
@@ -28,8 +28,8 @@ def symmetrize_odd_v1(y0, v, e, n):
 
 def main():
     apply_oleh_style()
-    data_dir = '/Users/olehsavchuk/Documents/SWE/PI-QMD/data'
-    paper_data = '/Users/olehsavchuk/Documents/SWE/PI-QMD/paper_deuteron_formation/data'
+    data_dir = os.path.join(ROOT, 'data')
+    paper_data = os.path.join(ROOT, 'paper_deuteron_formation', 'data')
     obs_au = np.genfromtxt(os.path.join(data_dir, 'auau400_central.csv.obs.csv'), delimiter=',', names=True)
     fl_70  = np.genfromtxt(os.path.join(paper_data, 'auau400_semicent_flow.csv'), delimiter=',', names=True)
     fl_au  = np.genfromtxt(os.path.join(paper_data, 'auau400_semicent_flow_fopi.csv'), delimiter=',', names=True)
@@ -69,14 +69,16 @@ def main():
     fopi_au = np.array([86.0, 42.1, 10.8, 6.0, 2.4])
     fopi_er = np.array([6.5,  3.8,  1.2,  0.7, 0.45])
 
+    n_au = len(au_y)
+    n_ca = len(ca_y)
     ax2.errorbar(idx_sp, au_post, yerr=au_perr, fmt='o-', color='#059669', lw=2.3, ms=6.0, capsize=2.8,
-                 label=r'PI-QMD $^{197}$Au+$^{197}$Au (280 ev, with $A^*$)')
+                 label=rf'PI-QMD $^{{197}}$Au+$^{{197}}$Au ({n_au} ev, with $A^*$)')
     ax2.plot(idx_sp, au_pre, 's--', color='#6ee7b7', lw=1.7, ms=5.0,
              label=r'PI-QMD $^{197}$Au+$^{197}$Au (pre-decay primary)')
     ax2.errorbar(idx_sp, fopi_au, yerr=fopi_er, fmt='D', color='0.15', ms=5.5, capsize=3, zorder=5,
                  label=r'FOPI central $^{197}$Au+$^{197}$Au (NPA 2010)')
     ax2.errorbar(idx_sp, ca_post, yerr=ca_perr, fmt='^-', color='#2563eb', lw=2.1, ms=5.6, capsize=2.8,
-                 label=r'PI-QMD $^{40}$Ca+$^{40}$Ca (1600 ev, $N=Z$)')
+                 label=rf'PI-QMD $^{{40}}$Ca+$^{{40}}$Ca ({n_ca} ev, $N=Z$)')
     ax2.set_yscale('log')
     ax2.set_xticks(idx_sp)
     ax2.set_xticklabels(labels_sp)
@@ -132,10 +134,12 @@ def main():
     sl_fopi = np.array([0.74, 0.98, 1.12, 1.24])
     er_fopi = np.array([0.05, 0.06, 0.07, 0.09])
 
+    sc_y = np.genfromtxt(os.path.join(paper_data, 'auau400_semicent_yields.csv'), delimiter=',', names=True)
+    n_sc = len(sc_y)
     ax4.errorbar(A_arr, sl_pi, yerr=er_pi, fmt='o-', color='#059669', lw=2.4, ms=6.4, capsize=3.5,
-                 label=r'PI-QMD ($u_{t0}\geq 0.40$, 520 events)')
+                 label=rf'PI-QMD ($u_{{t0}}\geq 0.40$, {n_sc} events)')
     ax4.errorbar(A_arr, sl_70, yerr=er_70, fmt='^-.', color='#2563eb', lw=2.0, ms=5.8, capsize=3.2,
-                 label=r'PI-QMD ($p_T/A \geq 70$ MeV/$c$, 520 events)')
+                 label=rf'PI-QMD ($p_T/A \geq 70$ MeV/$c$, {n_sc} events)')
     ax4.errorbar(A_arr, sl_fopi, yerr=er_fopi, fmt='s--', color='0.20', lw=1.8, ms=5.8, capsize=3.5,
                  label=r'FOPI ($u_{t0}>0.40$, NPA 2012)')
     ax4.set_xticks(A_arr)
@@ -151,8 +155,7 @@ def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     fig.tight_layout()
     for p in [os.path.join(OUT_DIR, 'light_nuclei_400amev.png'),
-              os.path.join(OUT_DIR, 'light_nuclei_400amev.pdf'),
-              os.path.join(ART_DIR, 'light_nuclei_400amev.png')]:
+              os.path.join(OUT_DIR, 'light_nuclei_400amev.pdf')]:
         fig.savefig(p, bbox_inches='tight', dpi=200)
     plt.close(fig)
     print('Slopes dv1/dy0:', np.round(sl_pi, 3), '+/-', np.round(er_pi, 3))

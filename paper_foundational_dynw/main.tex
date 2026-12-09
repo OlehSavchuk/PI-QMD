@@ -1,0 +1,1079 @@
+\ifx\XeTeXversion\undefined\pdfoutput=1\fi
+\documentclass[aps,prc,onecolumn,11pt,tightenlines,floatfix,superscriptaddress,a4paper,nofootinbib,notitlepage]{revtex4-2}
+\usepackage[colorlinks=true,linktocpage=true,linkcolor=blue,citecolor=blue,allcolors=blue]{hyperref}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb,bm}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\graphicspath{{figs/}}
+\renewcommand{\labelitemi}{$\bullet$}
+
+\newcommand{\Tr}{\operatorname{Tr}}
+\newcommand{\mean}[1]{\langle #1 \rangle}
+
+\begin{document}
+
+\title{Quantum Molecular Dynamics with Time-Dependent Widths from Path Integrals:\texorpdfstring{\\}{ }%
+Relativistic Worldlines, Mean-Field Interactions, and Light Nuclei in Medium}
+
+\author{Oleh Savchuk}
+\affiliation{International Research Laboratory for Nuclear Physics and Nuclear Astrophysics (IRL-NPA), CNRS/IN2P3 and Michigan State University, East Lansing, MI 48824, USA}
+\date{\today}
+
+\begin{abstract}
+We derive Quantum Molecular Dynamics (QMD) with time-dependent Gaussian wave-packet widths directly from Feynman's path integral and extend it to relativistic heavy-ion collisions. Maximizing the short-time transition probability $|\langle \psi(t+dt)|U(t+dt,t)|\psi(t)\rangle|^2$ to order $dt^2$ yields a sum of non-negative squares whose minimization gives closed ordinary differential equations for packet centers, momenta, widths, and inter-particle correlations, an explicit leakage rate, and an analytical proof that off-diagonal correlations prevent artificial breakup of loosely bound states such as the deuteron. Extending the trial state in parametrized spacetime to a factorized spatial and energy--time Gaussian $\Psi_a(t; E_a, \bm{x}_a) = \phi_a(E_a; t)\psi_a(\bm{x}_a; t)$ on the forward--backward ($+/-$) probability contour $|\mathcal{A}|^2 = \mathcal{A}_+\mathcal{A}_-^*$ yields exact dual $O(dt^2)$ equations for $(\langle t_a\rangle, \langle E_a\rangle, Z_{E,a} \equiv A_{E,a}^{-1})$ alongside $(\bm{X}_a, \bm{P}_a, A_{x,a})$: all particles stay synchronized with the lab clock ($\dot{\langle t_a\rangle} = 1 - \operatorname{Re}\Sigma'_a$, with Wigner time delay), total energy $\sum_a \langle E_a\rangle$ and asymptotic vacuum mass-shell restoration ($Z_{E,a}\to 0$) are preserved identically, and the off-shell virtuality width $\sigma_{E,a}^{\mathrm{off}}(t)$ broadens dynamically inside dense matter and relaxes to zero in vacuum. We further derive Lorentz contraction, $\gamma^3 m$ longitudinal dispersion, grid-free Hubbard--Stratonovich $\sigma$--$\omega$ fields and medium fluctuations, coupled $N$--$\Delta$--$\pi$ transport, bath-free $2\leftrightarrow 1$ deuteron coalescence ($p+n+k\leftrightarrow d+k'$) combining parameter-free three-packet contact recoil bandwidth with dynamical off-shell widths and exact microcanonical K\"all\'en recoil, spin--orbit/vorticity precession, and Slater-determinant Fock exchange.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction}\label{sec:intro}
+
+The production of light nuclei---most notably the deuteron, triton, $^3\mathrm{He}$, and $^4\mathrm{He}$---in relativistic heavy-ion collisions from low energies (SIS18/HADES and the RHIC Beam Energy Scan) up to ultrarelativistic energies (LHC) remains a puzzling open problem~\cite{Oliinychenko2019}. Because the deuteron is bound by only $E_B \approx 2.22~\mathrm{MeV}$, which is much smaller than typical temperatures ($T \sim 100$--$150~\mathrm{MeV}$) of the hadronic fireball, it is not obvious how such fragile bound states form and survive inside a dense hadron resonance gas (HRG). On the other hand, the surrounding medium can actively assist both formation and breakup: just as photons of the appropriate frequency stimulate transitions between discrete levels and the continuum in atomic physics, pions and other mesons in the hadronic background continuously exchange momentum and energy with proton--neutron pairs, driving transitions into and out of the bound deuteron state. At lower collision energies where the baryon density is high, strong nuclear mean fields also reduce the effective nucleon mass, changing the balance between kinetic zero-point motion and nuclear attraction.
+
+Solving the exact time-dependent Schr\"odinger equation numerically for hundreds of interacting particles in three dimensions is out of reach. Practical transport models therefore rely on semiclassical approximations. In standard Quantum Molecular Dynamics (QMD)~\cite{Aichelin1991}, Relativistic QMD (RQMD)~\cite{Sorge1989}, and modern relativistic mean-field implementations (RQMD.RMF)~\cite{Nara2019}, each nucleon is represented by a Gaussian wave packet whose spatial width is held fixed in time. While freezing the width makes simulations fast, it removes genuine quantum wave-packet spreading for free particles, suppresses breathing oscillations of trapped or bound states, and neglects time-dependent spatial correlations between interacting nucleons~\cite{Heller1975,Ono1992}. Conversely, Fermionic Molecular Dynamics (FMD)~\cite{Feldmeier1990} and Extended QMD (EQMD)~\cite{Maruyama1996} allow a single scalar complex width per nucleon to evolve in time, but are formulated non-relativistically; as we show below, relativity requires at minimum a $3\times 3$ width matrix per nucleon because longitudinal and transverse directions disperse with different effective masses ($\gamma^3 m$ versus $\gamma m$), alongside inter-particle correlation blocks to describe moving bound clusters.
+
+The goal of this paper is to construct a self-contained, step-by-step derivation of QMD with time-dependent tensor widths, energy--time probe Gaussians, and inter-particle correlations from the path-integral formulation of quantum mechanics, and to extend it systematically to relativistic energies, mean-field interactions, inelastic hadron transport, and spin-dependent cluster formation relevant for heavy-ion collisions. What makes this path-integral approach particularly promising is that it replaces disconnected, multi-stage modeling---classical point-particle transport followed by ad-hoc freeze-out coalescence or black-disk collision prescriptions---with a single microscopic evolution in which wave-packet dispersion, synchronized lab-time energy--time evolution $(\langle t_a\rangle, \langle E_a\rangle, A_{E,a})$, Lorentz contraction, grid-free relativistic mean fields, spin--vorticity coupling, and bound-state formation/freeze-out all follow from maximizing one short-time transition probability, complete with a built-in error indicator telling a simulation when multi-particle correlations must be turned on. Throughout the paper we avoid abstract formal machinery and derive every equation using elementary Gaussian integrals and Taylor expansions.
+
+The paper is organized as follows. In Sec.~\ref{sec:lagrangian}, we briefly review how the non-relativistic equations of motion for a Gaussian wave packet follow from inserting a trial wave function into the Schr\"odinger Lagrangian, establishing our sign and normalization conventions. In Sec.~\ref{sec:path_integral}, we re-derive these equations directly from Feynman's path integral by calculating the transition amplitude from time $t$ to $t+dt$ and maximizing the transition probability $|\langle \psi(t+dt)|U(t+dt,t)|\psi(t)\rangle|^2$. We show why one must expand to order $dt^2$ and how the leftover term measures deviations from a Gaussian shape. In Sec.~\ref{sec:uncorr_vs_corr}, we compare the simpler uncorrelated (independent-particle) Gaussian ansatz with the correlated multi-particle Gaussian ansatz, showing explicitly why uncorrelated wave packets artificially break apart a moving deuteron. In Sec.~\ref{sec:worldline}, we extend the path integral to relativistic particles using Kleinert's worldline formulation~\cite{Feynman1950,Polyakov1981,Kleinert2009}, explaining how particle number is conserved and how Lorentz contraction behaves for bound versus free wave packets. In Sec.~\ref{sec:rmf}, we include nuclear interactions through functional integrals over scalar ($\sigma$) and vector ($\omega_\mu$) meson fields~\cite{Serot1986,Boguta1977}, derive the mean-field equations of motion, and explain in simple physical terms how fluid rotation (vorticity) and velocity shear act on nucleon trajectories and wave-packet shapes. In Sec.~\ref{sec:hs}, we show how the same mean-field theory---together with density screening and random thermal meson kicks---follows from a Hubbard--Stratonovich transformation~\cite{Stratonovich1957,Hubbard1959,Nikolaus1992,Calzetta1988}. We then address inelastic dynamics and light-nuclei production in two separate sections: Sec.~\ref{sec:inelastic} formulates the coupled transport of $N$ nucleons, $\Delta(1232)$ resonances, and pions in relativistic mean fields ($NN\leftrightarrow N\Delta$ and $\Delta\leftrightarrow N\pi$), while Sec.~\ref{sec:deut_2to1} derives deuteron formation as a direct $2\to 1$ reaction ($p+n+k\leftrightarrow d+k'$) catalyzed by local neighbor overlap, explaining explicitly how $2\to 1$ capture conserves energy (combining parameter-free three-packet contact recoil bandwidth $\omega_{\mathrm{rec}}$, M\"ossbauer recoil shift $\delta E_{\mathrm{rec}}$, dynamical off-shell virtuality widths $\sigma_{E,a}^{\mathrm{off}}(t)$, and exact microcanonical K\"all\'en neighbor recoil), reproduces the linear $O(\rho_{\mathrm{med}})$ dilute-gas limit and vacuum selection rule as $\gamma_{\mathrm{med}}(\rho_{\mathrm{med}})\to 0$, and freezes out kinetically during fireball expansion. Section~\ref{sec:spin} incorporates nucleon and cluster spin via the same transition-probability principle, deriving coherent $\sigma+\omega_0$ spin--orbit splitting, spin--vorticity coupling, and the spin-triplet ($S=1$) deuteron projection factor. Section~\ref{sec:antisym} incorporates fermionic antisymmetrization, showing why Hubbard--Stratonovich auxiliary fields lower exact Slater-determinant K\"ahler evolution from $O(N^4)$ to $O(N^3)$, deriving the anisotropic relativistic Pauli kinetic excess and normalized Gaussian Fock exchange energy, and clarifying their canonical Pauli-potential reduction and role in high-energy optical-potential saturation. Finally, Sec.~\ref{sec:numerics} presents numerical simulations across all benchmarks, while Appendices~\ref{app:gauss}--\ref{app:hs_overlap} collect all Gaussian integral identities used in the text and code.
+
+\section{Baseline: Non-Relativistic Lagrangian Variational Approach}\label{sec:lagrangian}
+
+Before turning to path integrals, it is helpful to establish our notation in the simplest one-dimensional and multi-particle non-relativistic setting ($\hbar = c = 1$). The time-dependent Schr\"odinger equation $i\partial_t\psi = -\frac{1}{2m}\partial_x^2\psi + V(x)\psi$ is the exact Euler--Lagrange equation of the action $S = \int dt\,L$, with Lagrangian
+\begin{equation}\label{eq:L_schrod}
+L(t,\psi,\dot{\psi}) = \int dx \left[\frac{i}{2}\big(\psi^*\partial_t\psi - \psi\partial_t\psi^*\big) - \frac{1}{2m}|\partial_x\psi|^2 - V(x)|\psi|^2\right].
+\end{equation}
+When the exact wave function is approximated by a restricted family of trial wave functions, the best approximation within that family is obtained by inserting the trial form into Eq.~\eqref{eq:L_schrod}, integrating over space, and varying the resulting effective Lagrangian with respect to the time-dependent parameters.
+
+Let us first check the normalization in one spatial dimension. Consider a Gaussian wave packet centered at mean position $X(t)$ and mean momentum $P(t)$, with complex width parameter $A(t) = A_R(t) + i A_I(t)$ ($A_R > 0$):
+\begin{equation}\label{eq:psi_1d}
+\psi(x,t) = \left(\frac{2 A_R(t)}{\pi}\right)^{1/4} \exp\!\Big[i\gamma(t) + i P(t)\Delta x - A(t)\Delta x^2\Big],
+\end{equation}
+where $\Delta x \equiv x - X(t)$ and $\gamma(t)$ is a real phase. Notice the $+i P\Delta x$ sign convention: applying the momentum operator $\hat{p} = -i\partial_x$ gives $\langle\psi|\hat{p}|\psi\rangle = +P(t)$. Squaring the modulus removes the imaginary parts $\gamma$, $P$, and $A_I$:
+\begin{equation}\label{eq:rho_1d}
+\rho(x,t) = |\psi(x,t)|^2 = \sqrt{\frac{2 A_R(t)}{\pi}}\,\exp\!\big[-2 A_R(t)\Delta x^2\big].
+\end{equation}
+Using $\int_{-\infty}^\infty e^{-2 A_R \Delta x^2}\,d\Delta x = \sqrt{\pi/(2 A_R)}$, we verify $\int_{-\infty}^\infty |\psi(x,t)|^2\,dx = 1$ for all $t$, and the mean-square spatial width is
+\begin{equation}\label{eq:sigma_def}
+\sigma_x^2(t) \equiv \mean{\Delta x^2} = \int_{-\infty}^\infty \Delta x^2\,\rho(x,t)\,dx = \frac{1}{4 A_R(t)}.
+\end{equation}
+
+For $N$ particles in three dimensions, the coordinate vector $\bm{x} = (x_1,\dots,x_{3N})^T$ has $3N$ components, the diagonal mass matrix is $M = \mathrm{diag}(m_1\bm{I}_3,\dots,m_N\bm{I}_3)$, and $A(t) = A_R(t) + i A_I(t)$ becomes a $3N\times 3N$ complex symmetric matrix ($A^T = A$) whose real part $A_R$ is positive definite. Because $\int_{\mathbb{R}^{3N}} \exp(-2\Delta\bm{x}^T A_R \Delta\bm{x})\,d^{3N}x = (\pi/2)^{3N/2}(\det A_R)^{-1/2}$, the properly normalized $N$-particle correlated Gaussian wave packet reads
+\begin{equation}\label{eq:psi_3N}
+\psi(\bm{x},t) = \left[\frac{2^{3N}\det A_R(t)}{\pi^{3N}}\right]^{1/4}
+\exp\!\Big[i\gamma(t) + i\bm{P}(t)^T\Delta\bm{x} - \Delta\bm{x}^T A(t)\Delta\bm{x}\Big],
+\end{equation}
+with $\Delta\bm{x} \equiv \bm{x} - \bm{X}(t)$ and spatial covariance matrix
+\begin{equation}\label{eq:cov_3N}
+\Sigma_{ij}(t) \equiv \mean{\Delta x_i \Delta x_j} = \int d^{3N}x\,|\psi(\bm{x},t)|^2\,\Delta x_i\Delta x_j = \frac{1}{4}\big(A_R^{-1}\big)_{ij}.
+\end{equation}
+
+Let us evaluate each term of the $N$-particle Lagrangian explicitly:
+\begin{enumerate}
+\item \emph{Time-derivative term}: Differentiating Eq.~\eqref{eq:psi_3N} with respect to $t$ brings down $\frac{1}{4}\Tr(A_R^{-1}\dot{A}_R) + i\dot{\gamma} - i\bm{P}^T\dot{\bm{X}} + i\dot{\bm{P}}^T\Delta\bm{x} + 2\Delta\bm{x}^T A\dot{\bm{X}} - \Delta\bm{x}^T(\dot{A}_R + i\dot{A}_I)\Delta\bm{x}$. Taking the imaginary part needed for $\frac{i}{2}(\psi^*\partial_t\psi - \psi\partial_t\psi^*) = -\operatorname{Im}(\psi^*\partial_t\psi)$ and using $\mean{\Delta x_i} = 0$ together with Eq.~\eqref{eq:cov_3N} gives
+\begin{equation}\label{eq:L_time_part}
+\int d^{3N}x\,\frac{i}{2}\big(\psi^*\partial_t\psi - \psi\partial_t\psi^*\big)
+= -\dot{\gamma} + \bm{P}^T\dot{\bm{X}} + \frac{1}{4}\Tr\!\big(A_R^{-1}\dot{A}_I\big).
+\end{equation}
+Notice that up to a total time derivative $-\frac{d}{dt}[\gamma - \frac{1}{4}\Tr(A_R^{-1}A_I)]$, the canonical pairs in Eq.~\eqref{eq:L_time_part} are $(\bm{X}, \bm{P})$ and $(\frac{1}{4}A_R^{-1}, -A_I)$, i.e., the spatial variance matrix $\Sigma = \frac{1}{4}A_R^{-1}$ and $-A_I$ act just like generalized position and momentum coordinates for the width.
+
+\item \emph{Kinetic-energy term}: Since $\partial_{x_i}\psi = [i P_i - 2(A\Delta\bm{x})_i]\psi$, we have $|\partial_{x_i}\psi|^2 = [P_i - 2(A_I\Delta\bm{x})_i]^2|\psi|^2 + 4(A_R\Delta\bm{x})_i^2|\psi|^2$. Averaging over $|\psi|^2$ with $\mean{\Delta\bm{x}\Delta\bm{x}^T} = \frac{1}{4}A_R^{-1}$ yields
+\begin{equation}\label{eq:T_avg}
+\mean{T} = \frac{1}{2}\bm{P}^T M^{-1}\bm{P} + \frac{1}{2}\Tr\!\Big[M^{-1}\big(A_R + A_I A_R^{-1} A_I\big)\Big].
+\end{equation}
+The first term is the classical kinetic energy of the packet centers; the second term is the zero-point and spreading kinetic energy due to finite spatial width ($A_R$) and phase curvature ($A_I$).
+\end{enumerate}
+
+Combining Eqs.~\eqref{eq:L_time_part} and~\eqref{eq:T_avg} with the smeared potential $\mean{V} = \int d^{3N}x\,|\psi(\bm{x},t)|^2 V(\bm{x})$, the effective Lagrangian becomes
+\begin{align}\label{eq:L_eff}
+L_{\mathrm{eff}} &= -\dot{\gamma} + \bm{P}^T\dot{\bm{X}} + \frac{1}{4}\Tr\!\big(A_R^{-1}\dot{A}_I\big) - \frac{1}{2}\bm{P}^T M^{-1}\bm{P} \nonumber\\
+&\quad - \frac{1}{2}\Tr\!\Big[M^{-1}\big(A_R + A_I A_R^{-1} A_I\big)\Big] - \int d^{3N}x\,|\psi|^2 V(\bm{x}).
+\end{align}
+Varying $L_{\mathrm{eff}}$ with respect to $\bm{P}$, $\bm{X}$, $A_I$, and $A_R$ (and using the Gaussian derivative identities proved in Appendix~\ref{app:gauss}, $\partial_{X_i}\mean{V} = 4(A_R)_{ij}\mean{\Delta x_j V}$ and $\partial_{(A_R)_{kl}}\mean{V} = -\mean{[2\Delta x_k\Delta x_l - \frac{1}{2}(A_R^{-1})_{kl}]V}$) yields the coupled system of ordinary differential equations:
+\begin{align}
+\dot{X}_i &= \frac{P_i}{m_i}, \label{eq:base_x}\\
+\dot{P}_i &= -\mean{\partial_i V} = -4 (A_R)_{ij} \int d^{3N}x\,|\psi|^2 \Delta x_j V(\bm{x}), \label{eq:base_p}\\
+(\dot{A}_R)_{ij} &= 2\big(A_R M^{-1} A_I + A_I M^{-1} A_R\big)_{ij}, \label{eq:base_Ar}\\
+(\dot{A}_I)_{ij} &= -2\big(A_R M^{-1} A_R - A_I M^{-1} A_I\big)_{ij} + \frac{1}{2}\mean{\partial_i\partial_j V}, \label{eq:base_Ai}
+\end{align}
+where $\frac{1}{2}\mean{\partial_i\partial_j V} = 4(A_R)_{ik}(A_R)_{jl}\int d^{3N}x\,|\psi|^2\big[2\Delta x_k\Delta x_l - \frac{1}{2}(A_R^{-1})_{kl}\big]V(\bm{x})$. Notice that in Eq.~\eqref{eq:base_Ar} the product $A_R M^{-1} A_I + A_I M^{-1} A_R$ is explicitly symmetrized so that $A_R(t)$ remains symmetric even when $A_R$ and $A_I$ do not commute in $3N$ dimensions, and Eqs.~\eqref{eq:base_Ar}--\eqref{eq:base_Ai} combine into the single complex matrix equation $\dot{A} = -2i A M^{-1} A + \frac{i}{2}\mean{\nabla\nabla^T V}$.
+
+\section{Path-Integral Derivation by Maximizing Transition Probability}\label{sec:path_integral}
+
+While the Lagrangian method of Sec.~\ref{sec:lagrangian} works nicely for the non-relativistic Schr\"odinger equation, it breaks down if we try to apply it directly to relativistic field equations such as the Klein--Gordon or Dirac equation, because those fields contain both positive-energy particles and negative-energy antiparticles, so the energy is not bounded from below and no clean separation exists even in potential scattering.
+
+A much more general and physically transparent principle is to work directly with the quantum transition amplitude over a small time step $dt$. Suppose at time $t$ our system of nucleons is described by a normalized Gaussian wave packet $|a(t)\rangle$ with parameters $a(t) = \{X(t), P(t), A_R(t), A_I(t)\}$. Exact quantum evolution carries this state to $U(t+dt,t)|a(t)\rangle$, which in general is slightly non-Gaussian if the potential $V(x)$ is not quadratic. If we approximate the state at $t+dt$ by another normalized Gaussian wave packet $|a(t+dt)\rangle$ with updated parameters $a(t+dt) = a(t) + \dot{a}\,dt$, what is the best choice of $a(t+dt)$? Naturally, we should choose $a(t+dt)$ so as to \emph{maximize the transition probability} of landing in that Gaussian state:
+\begin{equation}\label{eq:max_prob}
+\max_{a(t+dt)} P\big(a(t+dt) \leftarrow a(t)\big) = \max_{a(t+dt)} \big|\mathcal{A}\big(a(t+dt), t+dt; a(t), t\big)\big|^2,
+\end{equation}
+where the transition amplitude $\mathcal{A}$ is given by Feynman's path integral~\cite{Kleinert2009}:
+\begin{equation}\label{eq:amp_pi_def}
+\mathcal{A}(a',t+dt; a,t) = \int dx'\!\int dx\,\psi^*(x'; a')\,K(x',t+dt; x,t)\,\psi(x; a),
+\end{equation}
+and the propagator $K(x',t+dt;x,t)$ sums $\exp(i S[x(\tau)])$ over all paths connecting $x(t)=x$ to $x(t+dt)=x'$:
+\begin{equation}\label{eq:feynman_K}
+K(x',t+dt;x,t) = \int_{x(t)=x}^{x(t+dt)=x'} \mathcal{D}x(\tau)\,\exp\!\left\{i\int_t^{t+dt} d\tau\left[\frac{m}{2}\dot{x}^2 - V(x(\tau))\right]\right\}.
+\end{equation}
+
+Notice what Eq.~\eqref{eq:max_prob} means directly in the forward--backward (Schwinger--Keldysh) formulation of time-dependent expectation values. Inserting the resolution of the identity $\hat{1} = |a'\rangle\langle a'| + \hat{Q}_\perp$ (where $|a'\rangle \equiv |a(t+dt)\rangle$ and $\hat{Q}_\perp = \hat{1} - |a'\rangle\langle a'|$) on both branches of $\mean{\hat{O}}(t+dt) = \langle a(t)|U^\dagger(t+dt,t)\hat{O}U(t+dt,t)|a(t)\rangle$ gives
+\begin{equation}\label{eq:keldysh_step_proj}
+\begin{aligned}
+\langle a(t)|U^\dagger\hat{O}U|a(t)\rangle
+&= \langle a(t)|U^\dagger|a'\rangle\,\langle a'|\hat{O}|a'\rangle\,\langle a'|U|a(t)\rangle\\
+&\quad + \Bigl[\langle a(t)|U^\dagger|a'\rangle\,\langle a'|\hat{O}\hat{Q}_\perp U|a(t)\rangle + \mathrm{c.c.}\Bigr]
++ \langle a(t)|U^\dagger\hat{Q}_\perp\hat{O}\hat{Q}_\perp U|a(t)\rangle.
+\end{aligned}
+\end{equation}
+Maximizing $\langle a(t)|U^\dagger|a'\rangle\langle a'|U|a(t)\rangle = |\mathcal{A}|^2$ over $a(t+dt)$ makes the residual $\hat{Q}_\perp U|a(t)\rangle$ orthogonal at order $dt$ to the entire tangent space of the Gaussian trial family. Because acting on a Gaussian $|a'\rangle$ with any linear or quadratic observable ($\hat{\bm{x}}, \hat{\bm{p}}, \hat{\bm{x}}\hat{\bm{x}}^T, \hat{\bm{p}}\hat{\bm{p}}^T$, as well as $\hat{E}, \hat{t}, \hat{\bm{\sigma}}$ in Secs.~\ref{sec:worldline} and~\ref{sec:spin}) produces a state inside that tangent space, the $O(dt)$ cross-term in Eq.~\eqref{eq:keldysh_step_proj} vanishes identically. Our variational evolution therefore places the system in a \emph{step-by-step projected Keldysh formalism} across each slice $[t,t+dt]$, where pinching the forward ($+$) and backward ($-$) branches onto $|a(t+dt)\rangle\langle a(t+dt)|$ makes two transparent, controlled approximations: (i)~dropping the $O(\Gamma_{\mathrm{leak}}\,dt^2)$ anharmonic leakage $\hat{Q}_\perp$ (which vanishes identically for quadratic Hamiltonians and is monitored continuously by $\Gamma_{\mathrm{leak}}$), and (ii)~when fluctuating medium fields are integrated out across coarse-grained steps (Secs.~\ref{sec:hs}--\ref{sec:deut_2to1}), discarding bath correlations longer than the step beyond the memory carried inside the state widths.
+
+\subsection{Step-by-Step Evaluation of the Short-Time Path Integral}
+
+To make every algebraic detail completely transparent, let us evaluate Eq.~\eqref{eq:amp_pi_def} step by step in one spatial dimension first; the $3N$-dimensional matrix version follows by replacing scalars with matrices. Over a single short slice $dt$, a path from $x$ to $x'$ has average velocity $(x'-x)/dt$, and approximating the potential integral by the symmetric trapezoidal rule $\int_t^{t+dt} V(x(\tau))\,d\tau = \frac{dt}{2}[V(x)+V(x')] + O(dt^3)$ gives the short-time propagator exact through order $dt^2$:
+\begin{equation}\label{eq:K_short}
+K(x',t+dt;x,t) = \sqrt{\frac{m}{2\pi i\,dt}}\,\exp\!\left[\frac{i m}{2\,dt}(x'-x)^2 - \frac{i\,dt}{2}\big(V(x)+V(x')\big)\right].
+\end{equation}
+Notice that the global phases $\gamma(t)$ and $\gamma(t+dt)$ drop out immediately when we take the modulus squared $|\mathcal{A}|^2$ in Eq.~\eqref{eq:max_prob}, so we may set $\gamma=0$ without loss of generality. Writing $X' = X + \dot{X}\,dt$, $P' = P + \dot{P}\,dt$, $A_R' = A_R + \dot{A}_R\,dt$, and $A_I' = A_I + \dot{A}_I\,dt$, we change integration variables from $(x,x')$ to the midpoint $\bar{q}$ and jump $\xi$:
+\begin{equation}\label{eq:midpoint_vars}
+\bar{q} = \frac{x + x'}{2}, \qquad \xi = x' - x \qquad \Longleftrightarrow \qquad
+x = \bar{q} - \frac{\xi}{2}, \quad x' = \bar{q} + \frac{\xi}{2},
+\end{equation}
+whose Jacobian is $1$ ($dx\,dx' = d\bar{q}\,d\xi$). Let us also shift the midpoint relative to the packet center by defining $y \equiv \bar{q} - X$. Then $x - X = y - \xi/2$ and $x' - X' = y + \xi/2 - \dot{X}\,dt$.
+
+Let us look first at how the potential factor depends on $\xi$. Taylor expanding $\frac{1}{2}[V(X+y-\xi/2) + V(X+y+\xi/2)]$ in $\xi$, all odd powers of $\xi$ cancel by symmetry:
+\begin{equation}\label{eq:V_sym_exp}
+\frac{1}{2}\Big[V\Big(X+y-\frac{\xi}{2}\Big) + V\Big(X+y+\frac{\xi}{2}\Big)\Big] = V(X+y) + \frac{\xi^2}{8}V''(X+y) + O(\xi^4).
+\end{equation}
+Because the free kinetic factor $\exp(i m\xi^2/(2\,dt))$ restricts typical path jumps to $\xi \sim \sqrt{dt/m}$, the term $-\frac{i\,dt}{2}\cdot\frac{\xi^2}{8}V''$ is of order $dt^2$, while $O(dt\,\xi^4) = O(dt^3)$ is negligible. Specifically, expanding the potential exponential to order $dt^2$ gives
+\begin{equation}\label{eq:pot_exp_factor}
+\exp\!\left[-\frac{i\,dt}{2}\big(V(x)+V(x')\big)\right] = 1 - i\,dt\,V(X+y) - \frac{i\,dt\,\xi^2}{8}V''(X+y) - \frac{dt^2}{2}V(X+y)^2 + O(dt^3).
+\end{equation}
+
+Now we collect all terms in the exponent of $\psi^*(x';a')\,K_{\mathrm{free}}(\xi,dt)\,\psi(x;a)$ as a quadratic polynomial $c_2\xi^2 + c_1\xi + c_0$ in the jump $\xi$:
+\begin{align}
+c_2 &= \frac{i m}{2\,dt} - \frac{A_R}{2} - \frac{\dot{A}_R - i\dot{A}_I}{4}\,dt, \label{eq:c2_def}\\
+c_1 &= -i P + i A_I y - \left[\frac{i}{2}\dot{P} - A_R\dot{X} + i A_I\dot{X} + (\dot{A}_R - i\dot{A}_I)y\right]dt, \label{eq:c1_def}\\
+c_0 &= -2 A_R y^2 + \Big[i P\dot{X} - i\dot{P}y + 2(A_R - i A_I)\dot{X}y - (\dot{A}_R - i\dot{A}_I)y^2\Big]dt \nonumber\\
+&\quad + \Big[i\dot{P}\dot{X} - (A_R - i A_I)\dot{X}^2 + 2(\dot{A}_R - i\dot{A}_I)\dot{X}y\Big]dt^2. \label{eq:c0_def}
+\end{align}
+Notice from Eq.~\eqref{eq:c2_def} that $\operatorname{Re}(c_2) = -\frac{1}{2}A_R + O(dt) < 0$: the spatial falloff of the Gaussian wave packets guarantees that the $\xi$ integral converges strictly without needing any $i\epsilon$ regulator. Performing the standard Gaussian integral $\int_{-\infty}^\infty d\xi\,e^{c_2\xi^2 + c_1\xi} = \sqrt{\pi/(-c_2)}\,\exp[-c_1^2/(4c_2)]$ (and replacing $\xi^2$ in the $O(dt)$ term of Eq.~\eqref{eq:pot_exp_factor} by its leading Gaussian expectation $-1/(2c_2) = i\,dt/m + O(dt^2)$, which turns $-\frac{i\,dt\,\xi^2}{8}V''$ into $+\frac{dt^2}{8m}V''$), we factor out the normalized probability density $\rho(y) = \sqrt{2A_R/\pi}\,e^{-2A_R y^2}$ and expand the remaining integrand in powers of $dt$.
+
+Integrating term by term over $y$ using the elementary Gaussian moments $\mean{1}=1$, $\mean{y}=0$, $\mean{y^2}=\frac{1}{4A_R}$, and $\mean{y^4}=\frac{3}{16A_R^2}$, we obtain $\mathcal{A}(a',t+dt;a,t) = 1 + \mathcal{A}_1\,dt + \mathcal{A}_2\,dt^2 + O(dt^3)$, where the $O(dt)$ coefficient is purely imaginary:
+\begin{equation}\label{eq:Amp1_explicit}
+\mathcal{A}_1 = i\left[P\dot{X} + \frac{\dot{A}_I}{4 A_R} - \frac{P^2}{2m} - \frac{A_R^2 + A_I^2}{2 m A_R} - \mean{V}\right].
+\end{equation}
+
+\subsection{Why Order \texorpdfstring{$dt^2$}{dt2} Is Needed and Completion of Squares}
+
+Equation~\eqref{eq:Amp1_explicit} explains an important subtlety that arises when maximizing $|\mathcal{A}|^2$. Because both $|a(t)\rangle$ and $|a(t+dt)\rangle$ are normalized to unity for \emph{any} choice of parameters, $\operatorname{Re}\mathcal{A}_1 = 0$ identically. Therefore, when we compute the transition probability to first order in $dt$,
+\begin{equation}\label{eq:prob_dt1}
+|\mathcal{A}|^2 = \big|1 + \mathcal{A}_1\,dt + \mathcal{A}_2\,dt^2\big|^2 = 1 + 2(\operatorname{Re}\mathcal{A}_1)\,dt + \big(|\mathcal{A}_1|^2 + 2\operatorname{Re}\mathcal{A}_2\big)\,dt^2 + O(dt^3),
+\end{equation}
+the linear $O(dt)$ term vanishes identically for every possible trajectory $\dot{a}$. If one stops at order $dt$, one can only obtain equations of motion indirectly by decomposing $\psi(t+dt) = \alpha\psi(t) + \phi(dt)$ with $\langle\psi|\phi\rangle = 0$ and requiring the orthogonal piece $\phi(dt)$ to vanish along the allowed tangent directions.
+
+Carrying the path-integral expansion to order $dt^2$ resolves this directly and automatically. Evaluating $|\mathcal{A}_1|^2 + 2\operatorname{Re}\mathcal{A}_2 \equiv -\Gamma_2(a,\dot{a})$ from our explicit $y$-integrals and completing the square with respect to the four velocities $(\dot{X}, \dot{P}, \dot{A}_R, \dot{A}_I)$ yields a remarkably simple sum of four non-negative squares plus an $\dot{a}$-independent remainder:
+\begin{align}\label{eq:Gamma2_squares}
+|\mathcal{A}(a',t+dt;a,t)|^2 &= 1 - dt^2\Bigg[
+A_R\left(\dot{X} - \frac{P}{m}\right)^{\!2}
++ \frac{1}{4 A_R}\Big(\dot{P} + 2 A_I\dot{X} - \frac{2 A_I P}{m} + \mean{V'}\Big)^{\!2} \nonumber\\
+&\quad + \frac{1}{8 A_R^2}\left(\dot{A}_R - \frac{4 A_R A_I}{m}\right)^{\!2}
++ \frac{1}{8 A_R^2}\left(\dot{A}_I + \frac{2(A_R^2 - A_I^2)}{m} - \frac{1}{2}\mean{V''}\right)^{\!2} \nonumber\\
+&\quad + \Gamma_{\mathrm{leak}}(a)\Bigg] + O(dt^3),
+\end{align}
+where $\mean{V'} = 4 A_R\mean{y\,V(X+y)}$ and $\frac{1}{2}\mean{V''} = 8 A_R^2\mean{y^2 V(X+y)} - 2 A_R\mean{V(X+y)}$ by Gaussian integration by parts (Appendix~\ref{app:gauss}).
+
+Since $A_R > 0$, every squared bracket in Eq.~\eqref{eq:Gamma2_squares} has a strictly positive prefactor. Maximizing the transition probability $|\mathcal{A}|^2$ with respect to $(\dot{X}, \dot{P}, \dot{A}_R, \dot{A}_I)$ is therefore achieved uniquely by setting all four squared brackets simultaneously to zero:
+\begin{equation}\label{eq:pi_1d_eom}
+\dot{X} = \frac{P}{m}, \qquad
+\dot{P} = -\mean{V'}, \qquad
+\dot{A}_R = \frac{4 A_R A_I}{m}, \qquad
+\dot{A}_I = -\frac{2(A_R^2 - A_I^2)}{m} + \frac{1}{2}\mean{V''},
+\end{equation}
+which reproduces Eqs.~\eqref{eq:base_x}--\eqref{eq:base_Ai} (and in $3N$ dimensions gives $\dot{A} = -2i A M^{-1} A + \frac{i}{2}\mean{\nabla\nabla^T V}$). Moreover, the leftover quantity $\Gamma_{\mathrm{leak}}(a)$ at the maximum is
+\begin{equation}\label{eq:leak_explicit}
+\Gamma_{\mathrm{leak}}(a) = \mean{V^2} - \mean{V}^2 - \frac{1}{4 A_R}\mean{V'}^2 - \frac{1}{32 A_R^2}\mean{V''}^2 \ge 0.
+\end{equation}
+Let us check what Eq.~\eqref{eq:leak_explicit} means physically. Expand $V(X+y) = v_0 + v_1 y + \frac{1}{2}v_2 y^2 + \frac{1}{6}v_3 y^3 + \frac{1}{24}v_4 y^4 + \dots$ around the packet center. For \emph{any} constant, linear, or harmonic oscillator potential ($v_3 = v_4 = \dots = 0$), substituting the Gaussian moments into Eq.~\eqref{eq:leak_explicit} gives $\Gamma_{\mathrm{leak}}(a) \equiv 0$ identically. That is because a Gaussian wave packet remains an \emph{exact} solution of the Schr\"odinger equation in any quadratic potential. When cubic or quartic anharmonicities are present, Eq.~\eqref{eq:leak_explicit} gives $\Gamma_{\mathrm{leak}} = \frac{16 A_R v_3^2 + v_4^2}{6144 A_R^4} + \dots > 0$, which measures the exact rate $|\phi(dt)/dt|^2$ at which probability leaks out of the single-Gaussian ansatz into excited non-Gaussian shapes.
+
+\subsection{Worked Analytical Solutions: Free Spreading vs.\ Harmonic Trapping}
+
+Before moving to $N$ particles, it is instructive to solve Eq.~\eqref{eq:pi_1d_eom} analytically in the two classic one-dimensional cases where $\Gamma_{\mathrm{leak}} \equiv 0$, so we can see how the real and imaginary parts of $A(t) = A_R(t) + i A_I(t)$ work together.
+
+\paragraph*{1. Free particle ($V = 0$).}
+When $V(x) = 0$, the center moves at constant velocity $X(t) = X(0) + (P/m)t$, and the complex width equation $\dot{A} = -\frac{2i}{m}A^2$ can be rewritten simply as $\frac{d}{dt}(A^{-1}) = -\dot{A}/A^2 = +\frac{2i}{m}$. Integrating immediately from an initially real Gaussian $A(0) = A_0 > 0$ ($A_I(0) = 0$, initial RMS width $\sigma_0 = 1/\sqrt{4A_0}$) gives $A^{-1}(t) = \frac{1}{A_0} + \frac{2i}{m}t$, or
+\begin{equation}\label{eq:free_1d_exact}
+A_R(t) = \frac{A_0}{1 + (2 A_0 t / m)^2}, \qquad
+A_I(t) = -\frac{2 A_0^2 t / m}{1 + (2 A_0 t / m)^2}.
+\end{equation}
+Even though $A_I(0) = 0$ initially, Eq.~\eqref{eq:pi_1d_eom} gives $\dot{A}_I(0) = -2 A_0^2/m < 0$: quantum kinetic pressure builds up negative $A_I(t)$ (an outward position--momentum correlation), which then feeds into $\dot{A}_R = 4 A_R A_I/m < 0$ and causes the spatial width to spread exactly as
+\begin{equation}
+\sigma_x(t) = \frac{1}{2\sqrt{A_R(t)}} = \sigma_0\sqrt{1 + \left(\frac{t}{2 m\sigma_0^2}\right)^{\!2}}.
+\end{equation}
+
+\paragraph*{2. Harmonic oscillator ($V(x) = \frac{1}{2}m\omega_0^2 x^2$).}
+Now suppose $V''(x) = m\omega_0^2$ is constant. The packet center oscillates classically, $\ddot{X} + \omega_0^2 X = 0$, while the width obeys $\dot{A} = -\frac{2i}{m}\big[A^2 - (\frac{1}{2}m\omega_0)^2\big]$. Separating variables and integrating from $A(0) = A_0 > 0$ yields the exact periodic solution
+\begin{align}\label{eq:ho_1d_exact}
+A(t) &= \frac{m\omega_0}{2}\,\frac{A_0\cos(\omega_0 t) + i\frac{m\omega_0}{2}\sin(\omega_0 t)}{\frac{m\omega_0}{2}\cos(\omega_0 t) + i A_0\sin(\omega_0 t)}, \nonumber\\
+A_R(t) &= \frac{\left(\frac{m\omega_0}{2}\right)^{\!2} A_0}{\left(\frac{m\omega_0}{2}\right)^{\!2}\cos^2(\omega_0 t) + A_0^2\sin^2(\omega_0 t)}.
+\end{align}
+If $A_0 = \frac{1}{2}m\omega_0$ (the ground-state oscillator width), kinetic spreading $-2A_R^2/m$ and harmonic focusing $+\frac{1}{2}m\omega_0^2$ cancel identically so $A(t) = \frac{1}{2}m\omega_0$ stays completely constant forever. If $A_0 \neq \frac{1}{2}m\omega_0$, $\cos^2(\omega_0 t) = \frac{1}{2}[1 + \cos(2\omega_0 t)]$ makes the width breathe periodically between $A_0$ and $(m\omega_0)^2/(4A_0)$ at twice the trap frequency, $\Omega = 2\omega_0$.
+
+\section{Uncorrelated (Independent) vs.\ Correlated Multi-Particle Gaussians}\label{sec:uncorr_vs_corr}
+
+In a heavy-ion collision with hundreds of nucleons ($N \sim 100$--$400$), evolving a full $3N\times 3N$ matrix $A(t)$ requires storing $\frac{1}{2}(3N)(3N+1) \sim \frac{9}{2}N^2$ complex entries and inverting a $3N\times 3N$ matrix $A_R(t)$ at cost $O(N^3)$ every time step. Before extending our equations to relativity, let us examine the much simpler \emph{uncorrelated (independent-particle) Gaussian approximation}, derive its equations of motion, and see precisely when it succeeds and when off-diagonal correlations are required.
+
+\subsection{Equations of Motion for Uncorrelated Wave Packets}
+
+In the uncorrelated approximation, the total $N$-nucleon wave function is assumed to factorize into a simple product of single-nucleon Gaussian wave packets:
+\begin{equation}\label{eq:psi_uncorr}
+\Psi_{\mathrm{uncorr}}(\bm{x}_1,\dots,\bm{x}_N,t) = \prod_{a=1}^N \psi_a(\bm{x}_a,t),
+\end{equation}
+where each nucleon $a = 1,\dots,N$ has its own mean position $\bm{X}_a(t) \in \mathbb{R}^3$, mean momentum $\bm{P}_a(t) \in \mathbb{R}^3$, and its own $3\times 3$ complex symmetric width matrix $A_a(t) = A_{R,a}(t) + i A_{I,a}(t)$. In terms of the $3N\times 3N$ matrix $A(t)$ of Eq.~\eqref{eq:psi_3N}, Eq.~\eqref{eq:psi_uncorr} simply sets all inter-particle off-diagonal blocks to zero:
+\begin{equation}\label{eq:A_block_diag}
+A(t) = \begin{pmatrix}
+A_1(t) & 0 & \cdots & 0 \\
+0 & A_2(t) & \cdots & 0 \\
+\vdots & \vdots & \ddots & \vdots \\
+0 & 0 & \cdots & A_N(t)
+\end{pmatrix}, \qquad A_{ab}(t) \equiv 0 \quad (a \neq b).
+\end{equation}
+Because $A_R(t)$ is block diagonal, its inverse is just the collection of $3\times 3$ inverses $A_{R,a}^{-1}$, which can be written in closed analytical form for each nucleon, reducing the matrix algebra cost from $O(N^3)$ to $O(N)$.
+
+Suppose the nucleons interact through a sum of two-body potentials $V = \sum_{a < b} V_{ab}(\bm{x}_a - \bm{x}_b)$. Repeating the short-time path-integral probability maximization of Sec.~\ref{sec:path_integral} while holding $A_{ab} = 0$ ($a\neq b$) decouples the width evolution into $N$ separate $3\times 3$ equations, one for each nucleon:
+\begin{align}
+\dot{\bm{X}}_a &= \frac{\bm{P}_a}{m_a}, \qquad
+\dot{\bm{P}}_a = -\sum_{b \neq a} \int d^3x_a\,d^3x_b\,|\psi_a(\bm{x}_a)|^2\,|\psi_b(\bm{x}_b)|^2\,\nabla_{\bm{x}_a}V_{ab}(\bm{x}_a - \bm{x}_b), \label{eq:uncorr_xp}\\
+\dot{A}_a &= -\frac{2i}{m_a} A_a^2 + \frac{i}{2}\sum_{b \neq a} \int d^3x_a\,d^3x_b\,|\psi_a(\bm{x}_a)|^2\,|\psi_b(\bm{x}_b)|^2\,\nabla_{\bm{x}_a}\nabla_{\bm{x}_a}^T V_{ab}(\bm{x}_a - \bm{x}_b). \label{eq:uncorr_A}
+\end{align}
+Notice that the two-body integral in Eqs.~\eqref{eq:uncorr_xp}--\eqref{eq:uncorr_A} depends only on the relative vector $\bm{r} = \bm{x}_a - \bm{x}_b$, whose probability distribution under $|\psi_a|^2|\psi_b|^2$ is a single 3D Gaussian centered at $\bm{X}_a - \bm{X}_b$ with combined variance $\Sigma_{ab}^{\mathrm{rel}} = \frac{1}{4}A_{R,a}^{-1} + \frac{1}{4}A_{R,b}^{-1}$.
+
+What happened to the mixed second derivatives $\mathcal{K}_{ab} \equiv \mean{\nabla_{\bm{x}_a}\nabla_{\bm{x}_b}^T V_{ab}}$ ($a \neq b$) that previously drove $\dot{A}_{ab}$ in the correlated theory? Because we forced $\dot{A}_{ab} = 0$, the off-diagonal squares in the $3N$-dimensional version of Eq.~\eqref{eq:Gamma2_squares} can no longer be set to zero. Instead, they remain inside the leftover probability-loss rate:
+\begin{equation}\label{eq:leak_uncorr}
+\Gamma_{\mathrm{leak}}^{\mathrm{uncorr}} = \Gamma_{\mathrm{leak}}^{\mathrm{corr}} + \frac{1}{16}\sum_{a < b} \Tr\!\Big(A_{R,a}^{-1}\,\mathcal{K}_{ab}\,A_{R,b}^{-1}\,\mathcal{K}_{ba}\Big).
+\end{equation}
+Equation~\eqref{eq:leak_uncorr} has a direct physical meaning: whenever two wave packets overlap strongly in a region where the force varies rapidly with distance ($\mathcal{K}_{ab} \neq 0$), the interaction builds up two-particle quantum correlations at rate $\frac{1}{16}\Tr(A_{R,a}^{-1}\mathcal{K}_{ab}A_{R,b}^{-1}\mathcal{K}_{ba})$ that an uncorrelated product wave function misses.
+
+\subsection{Why Uncorrelated Wave Packets Fail for Loosely Bound Light Nuclei}
+
+To see clearly why inter-particle correlations $A_{ab}$ are indispensable for deuteron formation in heavy-ion collisions, consider a proton ($p$) and a neutron ($n$) of equal mass $m$ in one dimension interacting via a harmonic binding potential $V(x_p - x_n) = \frac{1}{2}k(x_p - x_n)^2$. Exactly, the Schr\"odinger equation separates into the center-of-mass coordinate $R = \frac{1}{2}(x_p + x_n)$ (total mass $M_{\mathrm{tot}} = 2m$, completely free) and the relative coordinate $r = x_p - x_n$ (reduced mass $\mu = m/2$, oscillator frequency $\omega_{\mathrm{rel}} = \sqrt{k/\mu} = \sqrt{2k/m}$).
+
+In the \emph{exact} quantum solution, a bound deuteron whose center of mass is localized at $t=0$ behaves in two completely independent ways as $t \to \infty$:
+\begin{enumerate}
+\item Its relative wave function $\psi_{\mathrm{rel}}(r,t)$ stays \emph{permanently bound} with constant width $A_{\mathrm{rel}} = \frac{1}{2}\mu\omega_{\mathrm{rel}} = \frac{1}{4}\sqrt{2mk}$, so $\mean{r^2} = \frac{1}{4A_{\mathrm{rel}}}$ remains finite forever.
+\item Its center-of-mass wave function $\psi_{\mathrm{CM}}(R,t)$ is a free particle of mass $2m$, so its width spreads linearly in time: $A_{\mathrm{CM}}(t) = \frac{A_{\mathrm{CM}}(0)}{1 + i A_{\mathrm{CM}}(0) t / m}$, meaning $\operatorname{Re}A_{\mathrm{CM}}(t) \propto t^{-2} \to 0$ and $\mean{\Delta R^2} \propto t^2 \to \infty$.
+\end{enumerate}
+
+Now rewrite the exact exponent $-A_{\mathrm{CM}}(t)\Delta R^2 - A_{\mathrm{rel}}\Delta r^2$ back in terms of the individual nucleon displacements $\Delta x_p = \Delta R + \frac{1}{2}\Delta r$ and $\Delta x_n = \Delta R - \frac{1}{2}\Delta r$:
+\begin{align}\label{eq:cm_rel_to_pn}
+A_{\mathrm{CM}}(t)\Delta R^2 + A_{\mathrm{rel}}\Delta r^2
+&= \left(\frac{A_{\mathrm{CM}}(t)}{4} + A_{\mathrm{rel}}\right)\big(\Delta x_p^2 + \Delta x_n^2\big) \nonumber\\
+&\quad + 2\left(\frac{A_{\mathrm{CM}}(t)}{4} - A_{\mathrm{rel}}\right)\Delta x_p\Delta x_n.
+\end{align}
+Look at the off-diagonal coefficient $A_{pn}(t) = \frac{1}{4}A_{\mathrm{CM}}(t) - A_{\mathrm{rel}}$ in Eq.~\eqref{eq:cm_rel_to_pn}. At large times $t \to \infty$, when the center of mass has spread out ($A_{\mathrm{CM}}(t) \to 0$), the matrix $A(t)$ approaches
+\begin{equation}\label{eq:A_deut_large_t}
+A(t) \xrightarrow{t\to\infty} \begin{pmatrix}
++A_{\mathrm{rel}} & -A_{\mathrm{rel}} \\
+-A_{\mathrm{rel}} & +A_{\mathrm{rel}}
+\end{pmatrix},
+\end{equation}
+which has a \emph{large, nonzero off-diagonal entry} $A_{pn} = -A_{\mathrm{rel}}$.
+
+By contrast, what happens if we use the \emph{uncorrelated} Gaussian approximation $A_{pn} \equiv 0$ with $A_p(t) = A_n(t) = A_0(t)$? Setting the off-diagonal term in Eq.~\eqref{eq:cm_rel_to_pn} to zero forces $\frac{1}{4}A_{\mathrm{CM}}(t) = A_{\mathrm{rel}}(t) = \frac{1}{2}A_0(t)$, locking the center-of-mass width and relative width rigidly together: $\mean{\Delta r^2} = 4\mean{\Delta R^2}$. Furthermore, look at Eq.~\eqref{eq:uncorr_A} for $\dot{A}_0(t)$ in the harmonic potential $\frac{1}{2}k(x_p-x_n)^2$: since $\partial_{x_p}^2 V = +k$, each nucleon feels an apparent spring constant $+k$ even for its center-of-mass motion. Thus an uncorrelated Gaussian artificially traps the center of mass in space (preventing the free deuteron packet from spreading as $\mean{\Delta R^2}\propto t^2$); conversely, for a realistic finite-range nuclear potential $V(x_p-x_n)$ that vanishes outside $\sim 2~\mathrm{fm}$, as soon as center-of-mass dispersion broadens $\psi_p$ and $\psi_n$ beyond $2~\mathrm{fm}$, the overlap $\mean{V''}_{\psi_p\otimes\psi_n}$ drops toward zero and the uncorrelated deuteron artificially unbinds itself.
+
+This comparison gives a very practical recipe for large-scale heavy-ion transport simulations: one can evolve isolated unbound nucleons using the fast $O(N)$ uncorrelated equations~\eqref{eq:uncorr_xp}--\eqref{eq:uncorr_A}, while turning on the off-diagonal $3\times 3$ correlation block $A_{ab}(t)$ for close nucleon pairs whenever the correlation-loss indicator~\eqref{eq:leak_uncorr} becomes significant.
+
+\section{Relativistic Worldline Path Integrals and Lorentz Contraction}\label{sec:worldline}
+
+At heavy-ion collision energies from a few hundred MeV per nucleon up to several GeV (such as SIS18/HADES, RHIC BES, and FAIR) and in the high-momentum tails at the LHC, nucleons move at velocities comparable to the speed of light. How should we generalize our path-integral derivation to relativistic mechanics?
+
+As noted in Sec.~\ref{sec:path_integral}, applying a naive variational principle to the Klein--Gordon or Dirac field Lagrangian runs into trouble because relativistic fields describe particles and antiparticles simultaneously: even for a free particle, positive- and negative-energy components mix unless projected, and in strong potentials negative-energy states cause variational collapse. In nuclear collisions at moderate energies (and during hadronic rescattering below the baryon--antibaryon threshold), what is physically conserved along each nucleon trajectory is \emph{baryon number}---the number of nucleons itself---rather than merely net electric or baryon charge via pair creation.
+
+\subsection{Parameterizing Time Along the Worldline (Kleinert Formulation)}
+
+Feynman~\cite{Feynman1950}, Polyakov~\cite{Polyakov1981}, and Kleinert~\cite{Kleinert2009} showed how to formulate relativistic quantum mechanics for a fixed number of particles using worldline path integrals. Classically, the relativistic action of a free particle of mass $m$ moving from $(t_1,\bm{x}_1)$ to $(t_2,\bm{x}_2)$ is proportional to the elapsed proper time:
+\begin{equation}\label{eq:S_sqrt_t}
+S_{\mathrm{cl}} = -m\int_{t_1}^{t_2} dt\,\sqrt{1 - \left(\frac{d\bm{x}}{dt}\right)^2}.
+\end{equation}
+Putting Eq.~\eqref{eq:S_sqrt_t} directly into a path integral $\int\mathcal{D}\bm{x}(t)\,e^{i S_{\mathrm{cl}}}$ is awkward for two reasons: time $t$ and space $\bm{x}$ are treated asymmetrically, and the square root makes the path integral non-Gaussian.
+
+Following Kleinert~\cite{Kleinert2009}, we solve both problems at once. First, instead of using $t$ as the independent variable, we treat all four spacetime coordinates $x^\mu(\lambda) = (t(\lambda), \bm{x}(\lambda))$ on an equal footing as functions of an arbitrary, monotonically increasing parameter $\lambda \in [0,1]$ along the particle's worldline. Using the Minkowski metric $g_{\mu\nu} = \mathrm{diag}(+1,-1,-1,-1)$ so that $\dot{x}^2 \equiv g_{\mu\nu}\dot{x}^\mu\dot{x}^\nu = \dot{t}^2 - \dot{\bm{x}}^2$ (where dots now denote $d/d\lambda$), Eq.~\eqref{eq:S_sqrt_t} becomes
+\begin{equation}\label{eq:S_sqrt_lambda}
+S_{\mathrm{cl}}[x^\mu] = -m\int_0^1 d\lambda\,\sqrt{g_{\mu\nu}\dot{x}^\mu(\lambda)\dot{x}^\nu(\lambda)}.
+\end{equation}
+Second, we eliminate the square root by introducing a positive auxiliary variable $e(\lambda) > 0$ along the worldline and writing the quadratic action
+\begin{equation}\label{eq:S_polyakov}
+S_{\mathrm{WL}}[x^\mu, e] = -\int_0^1 d\lambda \left[\frac{1}{2 e(\lambda)} g_{\mu\nu}\dot{x}^\mu\dot{x}^\nu + \frac{1}{2} e(\lambda) m^2\right].
+\end{equation}
+Let us check that Eq.~\eqref{eq:S_polyakov} is completely equivalent to Eq.~\eqref{eq:S_sqrt_lambda}: varying $S_{\mathrm{WL}}$ with respect to $e(\lambda)$ gives
+\begin{equation}
+\frac{\delta S_{\mathrm{WL}}}{\delta e(\lambda)} = \frac{\dot{x}^2}{2 e(\lambda)^2} - \frac{m^2}{2} = 0
+\quad \implies \quad e(\lambda) = \frac{\sqrt{\dot{x}^2}}{m} > 0,
+\end{equation}
+and substituting $e(\lambda) = \sqrt{\dot{x}^2}/m$ back into Eq.~\eqref{eq:S_polyakov} gives $-\int_0^1 d\lambda\,\big[\frac{m}{2}\sqrt{\dot{x}^2} + \frac{m}{2}\sqrt{\dot{x}^2}\big] = -m\int_0^1 d\lambda\,\sqrt{\dot{x}^2}$. Even better, Eq.~\eqref{eq:S_polyakov} is purely \emph{quadratic} in the velocities $\dot{x}^\mu(\lambda)$, so every short-step path integral is once again an elementary Gaussian integral. Notice also that if we rescale the worldline parameter $\lambda \to \tilde{\lambda}(\lambda)$, the combination $e(\lambda)\,d\lambda \equiv d\tau / m$ is unchanged, where $d\tau = \sqrt{dt^2 - d\bm{x}^2}$ on the classical trajectory is the particle's invariant proper time.
+
+\subsection{Evolution in Proper Time \texorpdfstring{$\tau$}{tau} vs.\ Evolution in Laboratory Time \texorpdfstring{$t$}{t}}
+
+From Eq.~\eqref{eq:S_polyakov} we can extract relativistic wave-packet equations in two closely related ways:
+
+\paragraph*{1. Four-dimensional proper-time evolution.}
+If we choose the worldline parameter so that $e(\lambda)\,d\lambda = d\tau / m$, the action over a small proper-time step $d\tau$ from $x^\mu$ to $x'^\mu = x^\mu + \xi^\mu$ (with a possible scalar worldline potential $W(x)$) is $S_{\mathrm{WL}} = -\frac{m}{2\,d\tau}g_{\mu\nu}\xi^\mu\xi^\nu - d\tau\big[\frac{m}{2} + W(\bar{x})\big]$. Look at the kinetic term $-\frac{i m}{2\,d\tau}\big[(\xi^0)^2 - \bm{\xi}^2\big]$: for the spatial components $\bm{\xi}$, the sign $+\frac{i m}{2\,d\tau}\bm{\xi}^2$ matches the non-relativistic propagator~\eqref{eq:K_short}, whereas the time component $\xi^0 = t'-t$ has the opposite sign $-\frac{i m}{2\,d\tau}(\xi^0)^2$ because $g_{00} = +1$.
+
+Suppose we write a four-dimensional spacetime Gaussian wave packet centered at $X^\mu(\tau) = (T(\tau), \bm{X}(\tau))$ with four-momentum $P^\mu(\tau) = (E(\tau), \bm{P}(\tau))$ and a $4\times 4$ complex symmetric width matrix $\mathcal{A}_{\mu\nu}(\tau) = \mathcal{A}_{R,\mu\nu}(\tau) + i\mathcal{A}_{I,\mu\nu}(\tau)$ whose real part $\mathcal{A}_R$ is positive definite in all four directions $(t,x,y,z)$:
+\begin{equation}\label{eq:psi_4d}
+\Psi(x;\tau) = \left[\frac{2^4\det\mathcal{A}_R}{\pi^4}\right]^{1/4}
+\exp\!\Big[i\gamma(\tau) - i P_\mu\Delta x^\mu - \Delta x^\mu\mathcal{A}_{\mu\nu}\Delta x^\nu\Big],
+\end{equation}
+where $P_\mu\Delta x^\mu = E(t-T) - \bm{P}\cdot(\bm{x}-\bm{X})$. Remarkably, because $\mathcal{A}_{R,00} > 0$, the coefficient of $(\xi^0)^2$ in $\Psi^*(x')K_{\mathrm{WL}}\Psi(x)$ has negative real part $-\frac{1}{2}\mathcal{A}_{R,00} < 0$, so the Gaussian wave packet automatically makes the Minkowski time integral converge without needing any imaginary-time rotation. Repeating the exact same completion of squares as in Sec.~\ref{sec:path_integral} (with $M^{-1}$ replaced by $-g^{\alpha\beta}/m$) immediately maximizes $|\langle\Psi(\tau+d\tau)|K_{\mathrm{WL}}(d\tau)|\Psi(\tau)\rangle|^2$ when
+\begin{equation}\label{eq:eom_4d_tau}
+\frac{dX^\mu}{d\tau} = \frac{P^\mu}{m}, \qquad
+\frac{dP^\mu}{d\tau} = g^{\mu\nu}\frac{\partial\mean{W}_\Psi}{\partial X^\nu}, \qquad
+\frac{d\mathcal{A}_{\mu\nu}}{d\tau} = 2i\,\mathcal{A}_{\mu\alpha}\frac{g^{\alpha\beta}}{m}\mathcal{A}_{\beta\nu} + \frac{i}{2}\mean{\partial_\mu\partial_\nu W}_\Psi.
+\end{equation}
+How do we choose a Lorentz-covariant rest-frame Gaussian in Eq.~\eqref{eq:psi_4d}? If a nucleon has four-velocity $u^\mu = P^\mu/m = (\gamma, \gamma\bm{v})$ ($u_\mu u^\mu = 1$), its rest-frame time displacement is $\Delta t_{\mathrm{rest}} = u_\mu\Delta x^\mu$ and its rest-frame spatial distance squared is $\Delta\bm{x}_{\mathrm{rest}}^2 = (u_\mu\Delta x^\mu)^2 - \Delta x_\mu\Delta x^\mu$. Therefore $\Delta t_{\mathrm{rest}}^2 + \Delta\bm{x}_{\mathrm{rest}}^2 = (2u_\mu u_\nu - g_{\mu\nu})\Delta x^\mu\Delta x^\nu$ is strictly positive and Lorentz invariant~\cite{KimNoz1986}. Note carefully that a normalizable four-dimensional packet~\eqref{eq:psi_4d} has nonzero Fourier support off the mass shell $p_0^2 - \bm{p}^2 = m^2$: it serves as an auxiliary off-shell worldline representation along proper time $\tau$, rather than an on-shell free state with an independent energy spread. Moreover, for $N > 1$ particles with unequal Lorentz factors ($\gamma_a \neq \gamma_b$), evolving Eq.~\eqref{eq:eom_4d_tau} at a common proper time $\tau$ causes lab-time centroids to drift apart ($T_a(\tau) - T_b(\tau) = (\gamma_a - \gamma_b)\tau$) so particles miss each other in time, while squeezing $\sigma_{t,a}$ directly would blow up vacuum energy spread via $\sigma_E \sim (2\sigma_t)^{-1}$.
+
+\paragraph*{2. Energy--time probe Gaussian $\phi_a(E_a; t)$ and synchronized $N$-particle evolution in lab time.}
+Why did the 4D proper-time Gaussian~\eqref{eq:psi_4d} run into time drift ($\dot{T}_a = \gamma_a$) for $N > 1$ particles, and how do we fix it from our \emph{exact same} transition-probability maximization principle? First, in a heavy-ion collision we start from a known initial state $|\psi_0\rangle$ at $t_0$ and compute real probabilities and expectation values $\mean{\hat{O}(t)} = \langle\psi_0|U^\dagger(t,t_0)\hat{O}U(t,t_0)|\psi_0\rangle$ across each laboratory step $t \to t + dt$. Maximizing $|\langle\Psi_{\mathrm{trial}}(t+dt)|U(t+dt,t)|\Psi(t)\rangle|^2$ is itself a forward--backward ($+/-$) path integral across $[t,t+dt]$: the forward branch ($+$) evolves $|\Psi(t)\rangle$ from $t\to t+dt$ and the backward branch ($-$) returns via $U^\dagger(t+dt,t)$, guaranteeing causal retarded interactions, probability-preserving damping/noise when medium fields are integrated out (Sec.~\ref{sec:hs}), and a single universal laboratory clock $t$ on which all $N$ particles step forward together.
+
+In parametrized relativistic mechanics~\cite{Feynman1950,Kleinert2009}, instead of fixing $t_a \equiv t$ rigidly inside a 3D state, we work in the extended single-particle space $L^2(\mathbb{R}^4)$ of internal time $t_a$ (or its Fourier-conjugate energy $E_a$) and position $\bm{x}_a$, evolved along the synchronized laboratory parameter $t$ by the extended mass-shell constraint generator $\hat{\mathcal{G}} = \hat{H}_N(\{\hat{\bm{x}}_a,\hat{\bm{p}}_a,\hat{t}_a\}) + \sum_{a=1}^N[\operatorname{Re}\Sigma_a^R(\hat{E}_a) - \hat{E}_a]$ (corresponding to the dressed inverse propagator $E_a - H_a - \operatorname{Re}\Sigma_a^R(E_a) = 0$, while absorptive damping $-\frac{i}{2}\hat{\Gamma}_a(E_a) = \operatorname{Im}\Sigma_a^R(E_a)$ enters via the normalized conditional survival rule of Sec.~\ref{sec:inelastic}). Assigning each particle $a \in \{1,\dots,N\}$ (nucleons and resonances alike) a factorized spatial and energy-space Gaussian probe state,
+\begin{equation}\label{eq:psi_mixed_tEx}
+\begin{aligned}
+\Psi_a\bigl(t;\,E_a,\bm{x}_a\bigr) &= \phi_a(E_a; t)\,\psi_a(\bm{x}_a; t),\\
+\phi_a(E_a; t) &= \left(\frac{2 A_{E,R,a}}{\pi}\right)^{\!1/4}
+\exp\!\Bigl[i\theta_{E,a}(t) + i\mean{t_a}\bigl(E_a - \mean{E_a}\bigr) - A_{E,a}\bigl(E_a - \mean{E_a}\bigr)^2\Bigr].
+\end{aligned}
+\end{equation}
+Notice that $\phi_a(E_a; t)$ has the \emph{exact same} functional form as our 1D spatial Gaussian~\eqref{eq:psi_1d} under $(x, X, P, \hat{p}, A) \leftrightarrow (E_a, \mean{E_a}, \mean{t_a}, \hat{t}_a, A_{E,a})$: here $A_{E,a}(t) = A_{E,R,a} + i A_{E,I,a}$ ($A_{E,R,a} > 0$) is the complex energy width, $\mean{\hat{E}_a} = \mean{E_a}$ with $\operatorname{Var}(E_a) = (4 A_{E,R,a})^{-1}$, and the conjugate internal time operator $\hat{t}_a \equiv -i\partial_{E_a}$ ($[\hat{E}_a,\hat{t}_a] = i$) has mean $\mean{\hat{t}_a} = \mean{t_a}$ and $\operatorname{Var}(\hat{t}_a) = A_{E,R,a} + A_{E,I,a}^2/A_{E,R,a}$. Taking the inverse Fourier transform back to internal time $t_a$ recovers the standard positive-frequency quantum oscillation $e^{-i\mean{E_a}(t_a - \mean{t_a})}$ matching Eq.~\eqref{eq:psi_4d}:
+\begin{equation}\label{eq:phi_time_dual}
+\tilde{\phi}_a(t_a; t) = \int\frac{dE_a}{\sqrt{2\pi}}\,e^{-i E_a t_a}\,\phi_a(E_a; t)
+\;\propto\; \exp\!\left[-i\mean{E_a}(t_a - \mean{t_a}) - \frac{(t_a - \mean{t_a})^2}{4 A_{E,a}}\right],
+\end{equation}
+clarifying the two distinct roles of time: $t$ is the universal lab clock stepping all $N$ particles together, whereas $t_a$ (centered at $\mean{t_a}(t)$) is each particle's internal time conjugate to $E_a$, entering retarded meson-exchange interactions inside $\hat{H}_N$ and defining the normalized spectral density $A_a(E_a;t) = |\phi_a(E_a;t)|^2$ in the proper-time propagator $G_{a,\mathrm{med}}^R(p;t) = \int_0^\infty dm^2\,A_a(m;t)\int_0^\infty d\tau\,e^{i\tau(p^2-m^2+i0^+)}$.
+
+Now plug the $N$-particle probe state $\prod_{a=1}^N\phi_a(E_a;t)\psi_a(\bm{x}_a;t)$ directly into our $O(dt^2)$ transition-probability maximization $|\langle\Psi(t+dt)|e^{-i\hat{\mathcal{G}}\,dt}|\Psi(t)\rangle|^2$. Under free propagation ($\hat{\mathcal{G}}_0 = \sum_a[\hat{H}_a^{(0)} - \hat{E}_a]$), $e^{+i\sum_a E_a\,dt}$ is linear in $E_a$ and shifts $\mean{t_a} \to \mean{t_a} + dt$ identically with zero energy-width spreading. Expanding $\hat{H}_N$ to second order in $\Delta\hat{t}_a = \hat{t}_a - \mean{t_a}$ and $\operatorname{Re}\Sigma_a^R(E_a)$ to second order in $\Delta E_a = E_a - \mean{E_a}$ (while holding $\phi_a\psi_a$ factorized, so mixed $\partial_{\hat{t}_a}\nabla_{\bm{x}_a}\hat{H}_N$ correlations enter the leakage monitor $\Gamma_{\mathrm{leak}}$ just as in Eq.~\eqref{eq:leak_uncorr}), our 1D theorem~\eqref{eq:pi_1d_eom} maps directly under $(X,P,m^{-1},V'') \leftrightarrow (\mean{E_a},\mean{t_a},\mean{\partial_{\hat{t}_a}^2\hat{H}_N},\operatorname{Re}\Sigma_a^{R\prime\prime})$ to yield the exact $N$-particle energy--time equations:
+\begin{equation}\label{eq:eom_energy_N}
+\begin{aligned}
+\frac{d\mean{t_a}}{dt} &= 1 - \operatorname{Re}\Sigma_a^{R\prime}(\mean{E_a}),
+\qquad
+\frac{d\mean{E_a}}{dt} = +\Bigl\langle\frac{\partial\hat{H}_N}{\partial\hat{t}_a}\Bigr\rangle,\\
+\frac{dA_{E,a}}{dt} &= -2i\,\Bigl\langle\frac{\partial^2\hat{H}_N}{\partial\hat{t}_a^2}\Bigr\rangle A_{E,a}^2 + \frac{i}{2}\,\operatorname{Re}\Sigma_a^{R\prime\prime}(\mean{E_a}),\\
+\frac{dZ_{E,a}}{dt} &= -\frac{2}{\tau_{\mathrm{shell}}}\,Z_{E,a} + 8\,D_{E,a}^{\mathrm{bath}} + 2i\,\Bigl\langle\frac{\partial^2\hat{H}_N}{\partial\hat{t}_a^2}\Bigr\rangle - \frac{i}{2}\,\operatorname{Re}\Sigma_a^{R\prime\prime}(\mean{E_a})\,Z_{E,a}^2,
+\end{aligned}
+\end{equation}
+where $Z_{E,a}(t) \equiv A_{E,a}^{-1}(t) = Z_{E,R,a} + i Z_{E,I,a}$ parameterizes the off-shell virtuality residual $\varepsilon_a = E_a - E_{a,\mathrm{shell}}(\bm{p}_a)$ independently of the kinematic spatial momentum dispersion $v_a\sigma_{p,a}$ already carried by $\psi_a(\bm{x}_a;t)$. Look at the three immediate consequences of Eq.~\eqref{eq:eom_energy_N}:
+\begin{enumerate}
+\item \emph{Synchronized lab clock with real Wigner time delay}: In free flight ($\Sigma_a^R = 0$), $\dot{\mean{t_a}} = 1$ for \emph{every} particle regardless of its Lorentz factor $\gamma_a$, completely eliminating the $\dot{T}_a = \gamma_a$ time drift of Eq.~\eqref{eq:eom_4d_tau}. Inside an interacting medium where quasiparticle dressing gives $\operatorname{Re}\Sigma_a^{R\prime}(\mean{E_a}) < 0$ (quasiparticle residue $Z_a = [1 - \operatorname{Re}\Sigma_a^{R\prime}]^{-1} < 1$), $\dot{\mean{t_a}} = Z_a^{-1} > 1$ produces a strictly real, positive Wigner time delay $\Delta\mean{t_a} > 0$.
+\item \emph{Exact total energy conservation and vacuum mass-shell restoration}: Because two-body interactions in $\hat{H}_N$ depend only on time differences $\hat{t}_a - \hat{t}_b$, global time-translation invariance ($\sum_{a=1}^N\partial_{\hat{t}_a}\hat{H}_N \equiv 0$) guarantees $\sum_{a=1}^N \frac{d\mean{E_a}}{dt} \equiv 0$ identically. Furthermore, for each particle $a$ moving in the worldtube fields $(\bar{\sigma},\bar{\omega}_\mu)(\hat{\bm{x}}_a,\hat{t}_a)$ generated by moving neighbors $b\neq a$, $\frac{d}{dt}\mean{\hat{H}_a^{\mathrm{WL}}} = +\mean{\partial_{\hat{t}_a}\hat{H}_a^{\mathrm{WL}}} = \frac{d\mean{E_a}}{dt}$ preserves the shell constraint $\mean{E_a} - \mean{\hat{H}_a^{\mathrm{WL}}} = \mathrm{const}$ throughout elastic collisions, automatically returning every outgoing nucleon in vacuum ($\bar{\sigma},\bar{\omega}_\mu \to 0$) onto its exact mass shell $\mean{E_a} = \mean{\sqrt{\hat{\bm{p}}_a^2 + m_a^2}}$ ($\Delta M_a \to 0$).
+\item \emph{Nonsingular off-shell virtuality width $\sigma_{E,a}^{\mathrm{off}}(t)$}: Formulating the width dynamics in $Z_{E,a} = A_{E,a}^{-1}$ makes the exact on-shell vacuum state $Z_{E,a} = 0$ ($\sigma_{E,a}^{\mathrm{off}} = \frac{1}{2}\sqrt{Z_{E,R,a} + Z_{E,I,a}^2/Z_{E,R,a}} = 0$) completely nonsingular. Inside dense matter, temporal field curvature $\mean{\partial_{\hat{t}_a}^2\hat{H}_N}$ and Pauli-regulated Hubbard--Stratonovich Keldysh bath diffusion $D_{E,a}^{\mathrm{bath}} > 0$ (Sec.~\ref{sec:hs}) broaden $\sigma_{E,a}^{\mathrm{off}}(t)$ dynamically to $20\text{--}45~\mathrm{MeV}$, whereas as particles decouple into vacuum ($D_{E,a}^{\mathrm{bath}} \to 0$, $\mean{\partial_{\hat{t}_a}^2\hat{H}_N} \to 0$), wave-packet mass-shell coherence ($\tau_{\mathrm{shell}} = 4\sigma_{r,0}$) relaxes $Z_{E,a}(t) \to 0$ and restores $\sigma_{E,a}^{\mathrm{off}}(t) \to 0$ exponentially.
+\end{enumerate}
+For the spatial factor $\psi_a(\bm{x}_a; t)$, restricting worldlines $t_a(\lambda)$ in Eq.~\eqref{eq:S_polyakov} to run strictly \emph{forward} in laboratory time ($\dot{t}_a(\lambda) > 0$) eliminates antiparticles and guarantees exact particle-number conservation~\cite{Kleinert2009}.
+
+When we integrate the short-step phase-space worldline action $\int d\lambda\,\big[-p_\mu\dot{x}^\mu + \frac{e}{2}(p^\mu p_\mu - m^2)\big]$ over $e > 0$ and $p_0$ for a forward step $dt = t'-t > 0$, closing the $p_0$ contour picks up only the positive-energy pole $p_0 = +\sqrt{\bm{p}^2 + m^2}$. Thus, over an infinitesimal laboratory step $dt$, the free propagator between spatial wave packets simply replaces the non-relativistic kinetic energy $\bm{p}^2/(2m)$ by the relativistic energy $E(\bm{p}) = \sqrt{\bm{p}^2 + m^2}$:
+\begin{equation}\label{eq:K_rel_lab}
+K_{\mathrm{rel}}(\bm{x}',t+dt;\bm{x},t) = \int\frac{d^3p}{(2\pi)^3}\,\exp\!\Big[i\bm{p}\cdot(\bm{x}'-\bm{x}) - i\,dt\sqrt{\bm{p}^2 + m^2}\Big].
+\end{equation}
+
+Let us evaluate the transition amplitude $\langle a(t+dt)|K_{\mathrm{rel}}(dt)|a(t)\rangle$ in momentum space. Taking the Fourier transform of our 3D spatial Gaussian $\psi(\bm{x}) \propto (\det A_R)^{1/4}\exp[i\bm{P}\cdot(\bm{x}-\bm{X}) - \Delta\bm{x}^T A\Delta\bm{x}]$ gives
+\begin{equation}\label{eq:psi_mom}
+\tilde{\psi}(\bm{p}) = \int\frac{d^3x}{(2\pi)^{3/2}}\,e^{-i\bm{p}\cdot\bm{x}}\psi(\bm{x})
+= \frac{(\det A_R)^{1/4}}{(2\pi)^{3/4}(\det A)^{1/2}}
+\exp\!\left[-i\bm{p}\cdot\bm{X} - \frac{1}{4}\Delta\bm{p}^T A^{-1}\Delta\bm{p}\right],
+\end{equation}
+where $\Delta\bm{p} \equiv \bm{p} - \bm{P}$ (note the factor of $\frac{1}{4}$ in the exponent and $(\det A)^{-1/2}$ in the prefactor, which gives $\mean{\Delta p_i\Delta p_j} = (A_R + A_I A_R^{-1} A_I)_{ij}$). Assuming the momentum spread $\Delta\bm{p}$ of the nucleon wave packet is moderate compared to the rest mass $m \approx 939~\mathrm{MeV}$, we Taylor expand $\sqrt{(\bm{P}+\Delta\bm{p})^2 + m^2}$ around the mean momentum $\bm{P}$ up to second order in $\Delta\bm{p}$. Writing $E = \sqrt{\bm{P}^2 + m^2} = \gamma m$ and velocity $\bm{v} = \bm{P}/E$, the first derivative is $\partial E/\partial P_i = P_i/E = v_i$, and the second derivative is
+\begin{equation}\label{eq:hessian_E}
+\frac{\partial^2 E(\bm{P})}{\partial P_i\partial P_j} = \frac{\delta_{ij}}{E} - \frac{P_i P_j}{E^3} = \frac{1}{\gamma m}\big(\delta_{ij} - v_i v_j\big) \equiv \big(\mathcal{M}_{\mathrm{rel}}^{-1}(\bm{P})\big)_{ij}.
+\end{equation}
+Therefore, the relativistic kinetic energy expanded around $\bm{P}$ is
+\begin{equation}\label{eq:E_quad_dp}
+\sqrt{(\bm{P}+\Delta\bm{p})^2 + m^2} = E + \bm{v}\cdot\Delta\bm{p} + \frac{1}{2}\Delta p_i\big(\mathcal{M}_{\mathrm{rel}}^{-1}\big)_{ij}\Delta p_j + O(\Delta p^3).
+\end{equation}
+Look at the two eigenvalues of the inverse-mass matrix $\mathcal{M}_{\mathrm{rel}}^{-1}(\bm{P})$ in Eq.~\eqref{eq:hessian_E}:
+\begin{itemize}
+\item \emph{Along the direction of motion} ($\Delta\bm{p} \parallel \bm{v}$): $1 - v^2 = 1/\gamma^2$, so $\mathcal{M}_{\mathrm{rel},\parallel}^{-1} = \frac{1}{\gamma^3 m}$ (effective longitudinal mass $\gamma^3 m$).
+\item \emph{Perpendicular to the motion} ($\Delta\bm{p} \perp \bm{v}$): $\bm{v}\cdot\Delta\bm{p} = 0$, so $\mathcal{M}_{\mathrm{rel},\perp}^{-1} = \frac{1}{\gamma m}$ (effective transverse mass $\gamma m$).
+\end{itemize}
+Maximizing $|\langle a(t+dt)|K_{\mathrm{rel}}(dt)|a(t)\rangle|^2$ with Eq.~\eqref{eq:E_quad_dp} immediately replaces $M^{-1}$ in our width equation~\eqref{eq:base_Ar}--\eqref{eq:base_Ai} by $\mathcal{M}_{\mathrm{rel}}^{-1}(\bm{P})$, while differentiating $\mean{\sqrt{\hat{\bm{p}}^2+m^2}}$ with respect to $P_i$ (or averaging $\hat{p}_i/\sqrt{\hat{\bm{p}}^2+m^2}$ to second order in $\Delta\bm{p}$) with general $3\times 3$ momentum covariance $C_{jk} \equiv \mean{\Delta p_j\Delta p_k} = (A_R + A_I A_R^{-1} A_I)_{jk}$ gives the packet center velocity
+\begin{equation}\label{eq:v_group_rel}
+\dot{X}_i = v_i - \frac{1}{E^2}\left[C_{ij}v_j + \frac{1}{2}v_i\big(\Tr C - 3\,v_j C_{jk} v_k\big)\right].
+\end{equation}
+When $C$ is principal-axis aligned with $\bm{v}$, Eq.~\eqref{eq:v_group_rel} reduces to $\dot{\bm{X}} = \bm{v}\big[1 - \frac{3 m^2\mean{\Delta p_\parallel^2}}{2 E^4} - \frac{\mean{\Delta\bm{p}_\perp^2}}{2 E^2}\big]$, whereas an off-diagonal shear correlation $C_{\perp\parallel} \neq 0$ induces a small transverse group-velocity drift $-C_{\perp\parallel}v/E^2$; in all cases $|\dot{\bm{X}}| < 1$ because averaging the concave function $\bm{p}/\sqrt{\bm{p}^2+m^2}$ over momentum fluctuations lowers the mean speed.
+
+\subsection{How Lorentz Contraction Works for Bound vs.\ Free Wave Packets}
+
+Let us now answer a central physical question: \emph{does Lorentz contraction emerge automatically from these equations?} The answer reveals a clean physical distinction between bound states and free particles:
+
+\paragraph*{1. Bound wave packets: automatic dynamical contraction.}
+Suppose a particle (or the relative coordinate of a deuteron) sits in a co-moving scalar harmonic potential whose rest-frame form is $V_S = \frac{1}{2}m\omega_0^2(x_{\mathrm{rest},\parallel}^2 + \bm{x}_{\mathrm{rest},\perp}^2)$. When the trap moves at velocity $v$ ($\gamma = E/m$), the longitudinal coordinate relative to the trap center is $x_{\mathrm{rest},\parallel} = \gamma(x_\parallel - v t)$. Expanding the relativistic energy $\sqrt{p^2 + (m + V_S)^2} \approx E + \frac{m}{E}V_S = E + \frac{1}{\gamma}V_S$ in the laboratory frame, the factor $1/\gamma$ from time dilation multiplies $\gamma^2$ from $x_{\mathrm{rest},\parallel}^2$, giving laboratory spring constants $k_{\mathrm{lab},\parallel} = \gamma m\omega_0^2$ and $k_{\mathrm{lab},\perp} = \frac{1}{\gamma}m\omega_0^2$. Substituting these into our relativistic width equation $\dot{A}_I = -2\mathcal{M}_{\mathrm{rel}}^{-1}(A_R^2 - A_I^2) + \frac{1}{2}k_{\mathrm{lab}}$ and looking for the stationary packet ($\dot{A}_R = \dot{A}_I = 0 \implies A_I = 0$) gives:
+\begin{align}
+\text{Longitudinal:}\quad &\frac{2}{\gamma^3 m}\big(A_{R,\parallel}^{\mathrm{eq}}\big)^2 = \frac{1}{2}\gamma m\omega_0^2
+\implies A_{R,\parallel}^{\mathrm{eq}} = \gamma^2\frac{m\omega_0}{2}
+\implies \sigma_\parallel = \frac{1}{2\sqrt{A_{R,\parallel}^{\mathrm{eq}}}} = \frac{\sigma_0}{\gamma}, \label{eq:lc_par}\\
+\text{Transverse:}\quad &\frac{2}{\gamma m}\big(A_{R,\perp}^{\mathrm{eq}}\big)^2 = \frac{1}{2}\frac{m\omega_0^2}{\gamma}
+\implies A_{R,\perp}^{\mathrm{eq}} = \frac{m\omega_0}{2}
+\implies \sigma_\perp = \sigma_0, \label{eq:lc_perp}
+\end{align}
+where $\sigma_0 = 1/\sqrt{2m\omega_0}$ is the rest-frame width. Thus, for any bound state, internal restoring forces automatically squeeze the longitudinal width by $1/\gamma$ without any boost factor put into the trial function by hand. Moreover, if the width is disturbed slightly away from equilibrium, linearizing $\dot{A}$ around Eqs.~\eqref{eq:lc_par}--\eqref{eq:lc_perp} gives the breathing oscillation frequency $\Omega_\parallel = 4\mathcal{M}_{\mathrm{rel},\parallel}^{-1}A_{R,\parallel}^{\mathrm{eq}} = 4(\gamma^3 m)^{-1}(\frac{1}{2}\gamma^2 m\omega_0) = 2\omega_0/\gamma$ and $\Omega_\perp = 4(\gamma m)^{-1}(\frac{1}{2}m\omega_0) = 2\omega_0/\gamma$---both directions oscillate at the \emph{exact same time-dilated frequency} $2\omega_0/\gamma$.
+
+\paragraph*{2. Free wave packets: initial worldtube slicing and aspect-ratio preservation.}
+What about a \emph{free} particle ($V=0$) with no internal binding force? If we take an unbound 3D wave packet at rest in the laboratory frame and push it with a spatially uniform force ($\partial_x^2 V = 0$), every slice of the wave packet receives the exact same impulse at the same laboratory time $t$---just like two unconnected spaceships accelerating identically in Bell's famous relativity thought experiment---so uniform acceleration alone does not compress $\sigma_\parallel$ in the lab frame. Instead, for a free particle whose probability density is stationary in its rest frame ($\mathcal{A}_{R,00}^{\mathrm{rest}} \to 0$, a worldtube depending only on $\Delta\bm{x}_{\mathrm{rest}}^2$), taking an equal-lab-time slice ($\Delta t = 0$) of the spatial rest-frame projector gives $\Delta\bm{x}_{\mathrm{rest}}^2\big|_{\Delta t=0} = (u_\mu u_\nu - g_{\mu\nu})\Delta x^\mu\Delta x^\nu\big|_{\Delta t=0} = \Delta\bm{x}_\perp^2 + (1+\gamma^2 v^2)\Delta x_\parallel^2 = \Delta\bm{x}_\perp^2 + \gamma^2\Delta x_\parallel^2$, yielding the standard Lorentz-contracted initial width $\sigma_\parallel(0) = \sigma_0/\gamma$ and $\sigma_\perp(0) = \sigma_0$ (whereas slicing an isotropic four-dimensional packet $(2u_\mu u_\nu - g_{\mu\nu})\Delta x^\mu\Delta x^\nu$ at $\Delta t = 0$ would give $(2\gamma^2-1)\Delta x_\parallel^2$, i.e., $\sigma_0/\sqrt{2\gamma^2-1}$).
+
+Once a free packet starts with $\sigma_\parallel(0) = \sigma_0/\gamma$ and $\sigma_\perp(0) = \sigma_0$, a remarkable cancellation happens during its subsequent free evolution $\dot{A} = -2i A\,\mathcal{M}_{\mathrm{rel}}^{-1}A$. Because the longitudinal profile is narrower by $1/\gamma$, the uncertainty principle gives it a \emph{larger} momentum spread $\Delta p_\parallel \sim \gamma/\sigma_0$. If relativity only supplied time dilation ($m \to \gamma m$), that larger momentum spread would cause $\sigma_\parallel(t)$ to spread $\gamma$ times faster than $\sigma_\perp(t)$, quickly erasing the Lorentz contraction. Instead, integrating $\dot{A}_\parallel = -\frac{2i}{\gamma^3 m}A_\parallel^2$ gives $A_\parallel(t) = A_\parallel(0)/\big[1 + \frac{2i}{\gamma^3 m}A_\parallel(0)t\big]$ with $A_\parallel(0) = \gamma^2/(4\sigma_0^2)$, so
+\begin{equation}\label{eq:free_ratio_preserve}
+\sigma_\parallel(t) = \frac{\sigma_0}{\gamma}\sqrt{1 + \left(\frac{t}{2\,\gamma^3 m\,(\sigma_0/\gamma)^2}\right)^{\!2}}
+= \frac{\sigma_0}{\gamma}\sqrt{1 + \left(\frac{t}{2\gamma m\sigma_0^2}\right)^{\!2}}
+= \frac{1}{\gamma}\,\sigma_\perp(t).
+\end{equation}
+The extra $1/\gamma^2$ in $(\gamma^3 m)^{-1}$ \emph{cancels} $(\sigma_0/\gamma)^{-2}$, so the free wave packet preserves the exact Lorentz-contracted ratio $\sigma_\parallel(t)/\sigma_\perp(t) = 1/\gamma$ at all times $t \ge 0$.
+
+\section{Relativistic Interactions from Meson-Field Functional Integrals}\label{sec:rmf}
+
+In relativistic nuclear physics, the nucleon--nucleon interaction is mediated primarily by the exchange of relativistic mesons~\cite{Serot1986,Boguta1977}: an intermediate-range attractive scalar meson $\sigma(x)$ ($m_\sigma \approx 500$--$550~\mathrm{MeV}$) that binds nuclei, and a short-range repulsive vector meson $\omega_\mu(x) = (\omega_0, \bm{\omega})$ ($m_\omega \approx 783~\mathrm{MeV}$) that prevents nuclear matter from collapsing at high density. Let us now include these interactions inside our worldline path integral as functional integrals over relativistic fields, apply the mean-field approximation, and derive the resulting equations of motion in the exact same way as before.
+
+\subsection{Coupling Particle Worldlines to Scalar and Vector Fields}
+
+How do $\sigma(x)$ and $\omega_\mu(x)$ couple to a nucleon worldline $x_a^\mu(\lambda)$?
+\begin{enumerate}
+\item \emph{Scalar field $\sigma(x)$}: Because a scalar field is invariant under Lorentz boosts, it enters the worldline action~\eqref{eq:S_polyakov} simply by shifting the nucleon's rest mass locally in spacetime:
+\begin{equation}\label{eq:m_star_def}
+m \longrightarrow m^*(x) = m - g_\sigma\sigma(x),
+\end{equation}
+where $g_\sigma$ is the scalar coupling constant. Where $\sigma(x) > 0$ inside nuclear matter, $m^*(x) < m$, lowering the nucleon's rest energy and producing attraction.
+\item \emph{Vector field $\omega_\mu(x)$}: Just like the electromagnetic four-potential $A_\mu(x)$ couples to a charged particle's worldline via $-e\int A_\mu(x)\,dx^\mu$, the vector meson field couples to each nucleon's conserved baryon worldline via $-g_\omega\int_0^1 d\lambda\,\omega_\mu(x_a(\lambda))\dot{x}_a^\mu(\lambda)$, with the crucial difference that \emph{all} nucleons (both protons and neutrons) carry the same positive baryon charge $+g_\omega$, so like-baryon static $\omega_0$ exchange is universally \emph{repulsive}.
+\end{enumerate}
+
+Combining $N$ nucleon worldlines with the standard action for the $\sigma$ and $\omega_\mu$ fields (including optional cubic and quartic self-interactions $U(\sigma) = \frac{1}{3}\kappa\sigma^3 + \frac{1}{4}\lambda_\sigma\sigma^4$ used to reproduce realistic nuclear compressibility~\cite{Boguta1977}), the full transition amplitude from time $t$ to $t+dt$ is a functional integral over both particle paths and meson fields:
+\begin{align}\label{eq:A_full_fields}
+\mathcal{A}(a',t+dt; a,t) &= \int\mathcal{D}\sigma\,\mathcal{D}\omega_\mu\,e^{i S_{\mathrm{meson}}[\sigma,\omega]}
+\prod_{a=1}^N \int\mathcal{D}x_a\,\mathcal{D}e_a\,\psi^*\psi \nonumber\\
+&\quad \times \exp\!\left\{-i\int_0^1 d\lambda\left[\frac{\dot{x}_a^2}{2e_a} + \frac{e_a}{2}\big(m - g_\sigma\sigma(x_a)\big)^2 + g_\omega\omega_\mu(x_a)\dot{x}_a^\mu\right]\right\},
+\end{align}
+where the free meson action is
+\begin{equation}\label{eq:S_meson}
+S_{\mathrm{meson}}[\sigma,\omega] = \int d^4x\left[\frac{1}{2}\big(\partial_\mu\sigma\partial^\mu\sigma - m_\sigma^2\sigma^2\big) - U(\sigma) - \frac{1}{4}\Omega_{\mu\nu}\Omega^{\mu\nu} + \frac{1}{2}m_\omega^2\omega_\mu\omega^\mu\right],
+\end{equation}
+with field-strength tensor $\Omega_{\mu\nu} = \partial_\mu\omega_\nu - \partial_\nu\omega_\mu$.
+
+Let us see what the worldline action in Eq.~\eqref{eq:A_full_fields} gives for forward-moving nucleons in the laboratory frame ($\dot{t}_a > 0$). Eliminating $e_a$ classically gives $L_a = -m^*(x_a)\sqrt{1-\dot{\bm{x}}_a^2} - g_\omega\omega_0(x_a) + g_\omega\bm{\omega}(x_a)\cdot\dot{\bm{x}}_a$. Notice the difference between the \emph{canonical momentum} $\bm{P}_a = \partial L_a/\partial\dot{\bm{x}}_a$ (which sits in the plane-wave phase $e^{i\bm{P}_a\cdot\Delta\bm{x}_a}$ of our Gaussian wave packet) and the \emph{kinetic momentum} $\bm{p}_a^*$ related to velocity:
+\begin{equation}\label{eq:p_star_def}
+\bm{P}_a = \frac{m^*(x_a)\dot{\bm{x}}_a}{\sqrt{1-\dot{\bm{x}}_a^2}} + g_\omega\bm{\omega}(x_a) \equiv \bm{p}_a^* + g_\omega\bm{\omega}(x_a).
+\end{equation}
+Expressing the energy in terms of the canonical momentum $\bm{P}_a$, each nucleon's positive-energy worldline Hamiltonian in background fields $(\sigma,\omega_\mu)$ is simply
+\begin{equation}\label{eq:H_WL_single}
+H_a^{\mathrm{WL}}(\bm{x}_a,\bm{P}_a;\sigma,\omega) = \sqrt{\big(\bm{P}_a - g_\omega\bm{\omega}(\bm{x}_a,t)\big)^2 + \big(m - g_\sigma\sigma(\bm{x}_a,t)\big)^2} + g_\omega\omega_0(\bm{x}_a,t).
+\end{equation}
+
+\subsection{Mean-Field Approximation and Coupled Equations of Motion}
+
+In a dense system of many nucleons, the functional integral over $\sigma(x)$ and $\omega_\mu(x)$ in Eq.~\eqref{eq:A_full_fields} is dominated by the classical field configurations $\bar{\sigma}(\bm{x},t)$ and $\bar{\omega}_\mu(\bm{x},t)$ where the total phase is stationary ($\delta S_{\mathrm{eff}}/\delta\sigma = 0$ and $\delta S_{\mathrm{eff}}/\delta\omega_\mu = 0$). Because the nucleon part of the short-time exponent in Eq.~\eqref{eq:Amp1_explicit} contains $-\int dt\sum_{a=1}^N \mean{H_a^{\mathrm{WL}}}_\psi$, differentiating with respect to $\sigma(\bm{x},t)$ and $\omega_\mu(\bm{x},t)$ immediately produces the Relativistic Mean-Field (RMF) wave equations:
+\begin{align}
+\big(\partial_t^2 - \nabla^2 + m_\sigma^2\big)\bar{\sigma}(\bm{x},t) + U'\big(\bar{\sigma}(\bm{x},t)\big) &= g_\sigma\rho_S(\bm{x},t), \label{eq:kg_sigma}\\
+\partial_\nu\bar{\Omega}^{\nu\mu}(\bm{x},t) + m_\omega^2\bar{\omega}^\mu(\bm{x},t) &= g_\omega J_B^\mu(\bm{x},t), \label{eq:proca_omega}
+\end{align}
+where the leading semiclassical source terms in the $L^2(d^3p)$-normalized positive-energy (Foldy--Wouthuysen) representation~\eqref{eq:K_rel_lab} are the wave-packet-smeared scalar density $\rho_S$ and baryon density/current:
+\begin{align}
+\rho_S(\bm{x},t) &= \sum_{a=1}^N \left\langle \frac{m^*(\hat{\bm{x}}_a)}{\hat{E}_a^*}\,\delta^{(3)}(\bm{x}-\hat{\bm{x}}_a) \right\rangle_\psi, \qquad
+\rho_B(\bm{x},t) = \sum_{a=1}^N \rho_a(\bm{x},t), \label{eq:rho_S_def}\\
+\bm{J}_B^{\mathrm{sc}}(\bm{x},t) &= \frac{1}{2}\sum_{a=1}^N \left\langle \left\{\frac{\hat{\bm{p}}_a^*}{\hat{E}_a^*},\,\delta^{(3)}(\bm{x}-\hat{\bm{x}}_a)\right\} \right\rangle_\psi, \label{eq:J_B_def}
+\end{align}
+with $\rho_a(\bm{x},t) = |\psi_a(\bm{x},t)|^2$ and off-shell kinetic energy $E_a^* = \sqrt{\bm{p}_a^{*2} + M_a^{*2}}$, where $M_a^*(t) = m_a - g_{\sigma a}\bar{\sigma}(\bm{X}_a,t) + \Delta M_a(t)$ incorporates each nucleon's dynamical spectral mass shift from Eq.~\eqref{eq:eom_energy_N} (reducing to $m_a^* = m_a - g_{\sigma a}\bar{\sigma}$ in the quasiparticle limit $\Delta M_a \to 0$). Note two subtle relativistic properties of Eqs.~\eqref{eq:rho_S_def}--\eqref{eq:J_B_def}. First, any equal-time ($t = \mathrm{const}$) positive-energy wave-packet formulation selects a reference foliation (typically the nucleus--nucleus center-of-mass frame): by the Newton--Wigner theorem, $|\psi_a(\bm{x})|^2$ differs from the covariant Dirac density $\bar{\Psi}_D\gamma^0\Psi_D$ (or a worldtube-smeared 4D worldline current in Eq.~\eqref{eq:A_full_fields}) by controlled Foldy--Wouthuysen Darwin and spin-magnetization terms of order $A_{R,a}/m^{*2} = (\hbar c / 2 m^*\sigma_0)^2 \approx 2\%$, and $\bm{J}_B^{\mathrm{sc}}$ satisfies continuity up to $O(A_{R,a}/m^{*2})$ nonlocal dispersion terms. Second, to preserve \emph{both} exact local baryon conservation $\partial_\mu J_B^\mu = 0$ in the Proca equation~\eqref{eq:proca_omega} \emph{and} variational energy consistency with our quadratic-expanded Hamiltonian $H^{(2)}$ in Eq.~\eqref{eq:H_quad_general} below, we obtain the baryon current directly by varying $\mean{H^{(2)}}_\psi$ with respect to $\bar{\bm{\omega}}(\bm{x},t)$ ($-\delta\mean{H^{(2)}}_\psi/\delta\bar{\bm{\omega}} = g_\omega\bm{J}_B^{\mathrm{quad}}$):
+\begin{equation}\label{eq:J_B_cons}
+\bm{J}_B^{\mathrm{quad}}(\bm{x},t) = \sum_{a=1}^N \rho_a(\bm{x},t)\Big[\dot{\bm{X}}_a(t) + L_a(t)\big(\bm{x} - \bm{X}_a(t)\big)\Big],
+\qquad L_a \equiv \mathcal{C}_a^T - 2\,\mathcal{M}_{\mathrm{rel},a}^{*-1}\,A_{I,a},
+\end{equation}
+where $\mathcal{C}_a$ and $\mathcal{M}_{\mathrm{rel},a}^{*-1}$ are defined in Eqs.~\eqref{eq:H_quad_general}--\eqref{eq:C_matrix_def}. Crucially, our width equation~\eqref{eq:A_dot_rmf} implies $\dot{\Sigma}_a = L_a\Sigma_a + \Sigma_a L_a^T$ ($\Sigma_a = \frac{1}{4}A_{R,a}^{-1}$): whereas replacing $L_a$ naively by $\frac{1}{2}\dot{\Sigma}_a\Sigma_a^{-1}$ would discard the antisymmetric phase-current piece $\frac{1}{2}(L_a\Sigma_a - \Sigma_a L_a^T)\Sigma_a^{-1}$ (introducing spurious curl in sheared packets and violating particle--field energy exchange), Eq.~\eqref{eq:J_B_cons} simultaneously reproduces the exact irrotational Schr\"odinger phase current in the non-relativistic limit, satisfies $\partial_t\rho_B + \nabla\cdot\bm{J}_B^{\mathrm{quad}} = 0$ \emph{identically} at every $(\bm{x},t)$, and conserves total particle-plus-meson energy $\frac{d}{dt}\big(\mean{H^{(2)}}_\psi + E_{\mathrm{meson}}\big) = 0$ to quadratic field order. Notice also the physical difference between $\rho_B$ and $\rho_S$: $\int d^3x\,\rho_B(\bm{x},t) = N$ identically regardless of how $A(t)$ evolves, whereas $\rho_S(\bm{x},t)$ carries an extra Lorentz factor $m^*/E_a^* = 1/\gamma_a^*$, so fast-moving nucleons generate weaker scalar attraction than vector repulsion.
+
+Now let us maximize the transition probability $|\mathcal{A}(a',t+dt;a,t)|^2$ with respect to the nucleon Gaussian parameters in the presence of these mean fields $(\bar{\sigma}, \bar{\omega}_0, \bar{\bm{\omega}})$. Expanding Eq.~\eqref{eq:H_WL_single} around each packet's mean position $\bm{X}_a$ and mean canonical momentum $\bm{P}_a$:
+
+First, for the packet centers and momenta, $\dot{\bm{X}}_a = \partial\mean{H^{\mathrm{WL}}}/\partial\bm{P}_a \approx \bm{p}_a^*/E_a^* = \bm{v}_a$ and $\dot{\bm{P}}_a = -\partial\mean{H^{\mathrm{WL}}}/\partial\bm{X}_a$. Converting $\dot{\bm{P}}_a$ to the physical kinetic momentum $\dot{\bm{p}}_a^* = \dot{\bm{P}}_a - g_\omega(\partial_t\bar{\bm{\omega}} + (\bm{v}_a\cdot\nabla)\bar{\bm{\omega}})$, a straightforward application of the vector identity $\nabla(\bm{v}_a\cdot\bar{\bm{\omega}}) - (\bm{v}_a\cdot\nabla)\bar{\bm{\omega}} = \bm{v}_a\times(\nabla\times\bar{\bm{\omega}})$ gives
+\begin{equation}\label{eq:lorentz_force_rmf}
+\dot{\bm{p}}_a^* = \left\langle g_\sigma\frac{m^*}{E_a^*}\nabla\bar{\sigma}
++ g_\omega\Big(-\nabla\bar{\omega}_0 - \partial_t\bar{\bm{\omega}} + \bm{v}_a\times(\nabla\times\bar{\bm{\omega}})\Big)\right\rangle_\psi.
+\end{equation}
+Every piece of Eq.~\eqref{eq:lorentz_force_rmf} has a clear physical meaning:
+\begin{itemize}
+\item $+g_\sigma(m^*/E_a^*)\nabla\bar{\sigma} = -\frac{m^*}{E_a^*}\nabla m^*$ pulls nucleons toward regions of higher $\bar{\sigma}$ (lower effective mass $m^*$, nuclear attraction).
+\item $-g_\omega(\nabla\bar{\omega}_0 + \partial_t\bar{\bm{\omega}})$ pushes nucleons away from regions of high baryon density $\rho_B$ (electric-like repulsion).
+\item $+g_\omega\bm{v}_a\times(\nabla\times\bar{\bm{\omega}})$ is a magnetic-like deflection force proportional to the curl of the spatial vector field $\bar{\bm{\omega}}$.
+\end{itemize}
+
+Second, how do the mean fields affect the width matrix $A(t)$? When we expand $H_a^{\mathrm{WL}}(\bm{X}_a+\Delta\bm{x}_a, \bm{P}_a+\Delta\bm{p}_a)$ to second order in the small displacements $\Delta\bm{x}_a$ and $\Delta\bm{p}_a$, we get three kinds of quadratic terms:
+\begin{equation}\label{eq:H_quad_general}
+\Delta H^{(2)} = \frac{1}{2}\Delta\bm{p}^T\mathcal{M}_{\mathrm{rel}}^{*-1}\Delta\bm{p}
++ \Delta\bm{x}^T\mathcal{C}\,\Delta\bm{p}
++ \frac{1}{2}\Delta\bm{x}^T\mathcal{K}\,\Delta\bm{x},
+\end{equation}
+where $(\mathcal{M}_{\mathrm{rel},a}^{*-1})_{ij} = (\delta_{ij} - v_{ai}v_{aj})/E_a^*$ is the relativistic inverse-mass matrix evaluated at the \emph{in-medium} spectral mass $M_a^* = m_a - g_\sigma\bar{\sigma} + \Delta M_a$, $\mathcal{K}_{ij} = \mean{\partial_{x_i}\partial_{x_j}H^{\mathrm{WL}}}_\psi$ is the spatial curvature of the potential, and $\mathcal{C}_{ij} = \mean{\partial_{x_i}\partial_{P_j}H^{\mathrm{WL}}}_\psi$ is a \emph{mixed position--momentum} matrix that appears whenever $\bar{\bm{\omega}}(\bm{x})$ or $\bar{\sigma}(\bm{x})$ varies in space:
+\begin{equation}\label{eq:C_matrix_def}
+\big(\mathcal{C}_a\big)_{ij} = \left\langle -g_\omega\big(\partial_{x_i}\bar{\omega}_k\big)\big(\mathcal{M}_{\mathrm{rel},a}^{*-1}\big)_{kj} + g_\sigma\,\frac{m^*\,\hat{p}_{aj}^*}{\hat{E}_a^{*3}}\big(\partial_{x_i}\bar{\sigma}\big) \right\rangle_\psi,
+\end{equation}
+where the second term reflects differential velocity across a scalar-mass gradient ($\partial_{x_i}(p_j^*/E^*)|_{\bm{p}^*} = +g_\sigma(m^* p_j^*/E^{*3})\partial_{x_i}\bar{\sigma}$).
+Maximizing the short-time transition probability for Eq.~\eqref{eq:H_quad_general} adds the linear matrix term $-(\mathcal{C}A + A\mathcal{C}^T)$ to our width evolution equation:
+\begin{equation}\label{eq:A_dot_rmf}
+\dot{A} = -2i A\,\mathcal{M}_{\mathrm{rel}}^{*-1} A - \big(\mathcal{C}A + A\mathcal{C}^T\big) + \frac{i}{2}\mathcal{K}.
+\end{equation}
+Notice immediately from $\mathcal{M}_{\mathrm{rel},a}^{*-1} \propto 1/E_a^*$ in Eq.~\eqref{eq:A_dot_rmf} that inside dense nuclear matter where $m^* < m$, $E_a^*$ is smaller, so the quantum spreading term $-2i A\,\mathcal{M}_{\mathrm{rel}}^{*-1}A$ becomes \emph{stronger}. For a shallow bound state like the deuteron, if the surrounding baryon density lowers $m^*$ far enough, this faster zero-point spreading overcomes nuclear attraction and smoothly unbinds the deuteron even without any hard collision.
+
+\subsection{Simple Physical Picture of the Rotational (Vortical) and Shear Terms}
+
+Let us explain in plain physical terms what the vector-field curl $\nabla\times\bar{\bm{\omega}}$ in Eq.~\eqref{eq:lorentz_force_rmf} and the mixed matrix $\mathcal{C}$ in Eq.~\eqref{eq:A_dot_rmf} actually do in a heavy-ion collision.
+
+Where does a nonzero spatial vector field $\bar{\bm{\omega}}(\bm{x},t)$ come from? Look at Eq.~\eqref{eq:proca_omega}: when time and space variations are gradual compared to $m_\omega \approx 783~\mathrm{MeV}$ ($1/m_\omega \approx 0.25~\mathrm{fm}$), we can neglect $\partial^2\bar{\bm{\omega}}$ next to $m_\omega^2\bar{\bm{\omega}}$, giving
+\begin{equation}\label{eq:omega_from_flow}
+\bar{\bm{\omega}}(\bm{x},t) \approx \frac{g_\omega}{m_\omega^2}\bm{J}_B(\bm{x},t) = \frac{g_\omega}{m_\omega^2}\,n_B(\bm{x},t)\,\bm{v}_{\mathrm{flow}}(\bm{x},t),
+\end{equation}
+where $n_B$ is the local baryon density and $\bm{v}_{\mathrm{flow}}$ is the collective velocity of the surrounding nuclear matter. Taking the curl of Eq.~\eqref{eq:omega_from_flow} gives
+\begin{equation}\label{eq:curl_omega}
+\nabla\times\bar{\bm{\omega}} \approx \frac{g_\omega}{m_\omega^2}\Big[n_B(\nabla\times\bm{v}_{\mathrm{flow}}) + (\nabla n_B)\times\bm{v}_{\mathrm{flow}}\Big].
+\end{equation}
+In a non-central heavy-ion collision (or in a proton--nucleus collision where the central core moves forward along $z$ faster than the outer edge), the longitudinal flow velocity $v_z(x)$ varies with transverse position $x$. That transverse velocity gradient $\partial_x v_z \neq 0$ (together with the radial falloff of baryon density $\partial_x n_B$) creates a nonzero $\nabla\times\bar{\bm{\omega}}$ pointing perpendicular to the $(z,x)$ reaction plane.
+
+This rotational vector field acts on a nucleon wave packet in three simple ways:
+\begin{enumerate}
+\item \emph{Sideways deflection of the packet center}: Through $+g_\omega\bm{v}_a\times(\nabla\times\bar{\bm{\omega}})$ in Eq.~\eqref{eq:lorentz_force_rmf}, a nucleon moving forward along $+z$ through a sheared flow region is pushed sideways along $x$ (just like a charged particle in a magnetic field, except here the ``magnetic field'' is created by rotating or sheared baryon flow).
+\item \emph{Rotation and tilting of the wave-packet ellipse}: To see what $-(\mathcal{C}A + A\mathcal{C}^T)$ does to the spatial shape of the packet, convert Eq.~\eqref{eq:A_dot_rmf} to the spatial covariance matrix $\Sigma = \frac{1}{4}A_R^{-1}$, which obeys $\dot{\Sigma} = \mathcal{C}^T\Sigma + \Sigma\mathcal{C} + (\text{dispersion})$. Split the velocity-gradient tensor $\partial_i\bar{\omega}_k$ into its antisymmetric (purely rotational) part and symmetric (purely stretching/shearing) part:
+\begin{itemize}
+\item For \emph{pure rigid rotation} around the $y$ axis, $\bar{\bm{\omega}} = \frac{1}{2}B_\omega(-x, 0, z)$, so $\mathcal{C} = \begin{pmatrix} 0 & -\Omega_L \\ +\Omega_L & 0 \end{pmatrix}$ in the $(z,x)$ plane with angular speed $\Omega_L = g_\omega B_\omega/(2 E^*)$. Then $\dot{\Sigma} = \mathcal{C}^T\Sigma + \Sigma\mathcal{C}$ simply \emph{rotates the major and minor axes} of an elliptical Gaussian wave packet at angular velocity $\Omega_L$ without changing its area.
+\item For \emph{pure longitudinal shear}, $\bar{\omega}_z = S\,x$ and $\bar{\omega}_x = 0$, only $\partial_x\bar{\omega}_z = S$ is nonzero. Then $\mathcal{C}$ is upper/lower triangular, which \emph{tilts} an initially upright $(z,x)$ wave packet into the flow direction by building up an off-diagonal $z$--$x$ covariance $\Sigma_{zx}(t) \neq 0$.
+\end{itemize}
+\item \emph{Gentle transverse squeezing}: Expanding $(\bm{P}_a - g_\omega\bar{\bm{\omega}}(\bm{x}_a))^2$ to second order in $\Delta\bm{x}_a$ also adds a positive curvature term $g_\omega^2(\partial_i\bar{\omega}_k)(\mathcal{M}_{\mathrm{rel},a}^{*-1})_{kl}(\partial_j\bar{\omega}_l)$ inside $\mathcal{K}_{ij}$ in Eq.~\eqref{eq:A_dot_rmf}. Because this term is positive, it acts like a weak harmonic restoring force perpendicular to the vortex axis, slightly slowing down transverse wave-packet spreading inside a rotating region.
+\end{enumerate}
+
+\section{Hubbard--Stratonovich Transformation for Mean Fields and Medium Fluctuations}\label{sec:hs}
+
+In Sec.~\ref{sec:rmf}, we started by postulating the $\sigma(x)$ and $\omega_\mu(x)$ meson fields and coupling them to nucleon worldlines. Equivalently---and very usefully for practical calculations---we can start from nucleons interacting directly with one another through two-body potentials or contact interactions~\cite{Nikolaus1992}, and \emph{derive} the meson fields mathematically using the Hubbard--Stratonovich (HS) transformation~\cite{Stratonovich1957,Hubbard1959}.
+
+\subsection{Elementary Derivation of the Auxiliary Fields}
+
+The entire Hubbard--Stratonovich method rests on the elementary one-variable Gaussian identity (for $\operatorname{Re}a > 0$):
+\begin{equation}\label{eq:hs_1var}
+\exp\!\left(+\frac{J^2}{2a}\right) = \sqrt{\frac{a}{2\pi}}\int_{-\infty}^\infty d\phi\,\exp\!\left(-\frac{a}{2}\phi^2 + \phi\,J\right).
+\end{equation}
+Read from left to right, Eq.~\eqref{eq:hs_1var} takes a \emph{quadratic} self-interaction $J^2$ (two particles interacting with each other) and rewrites it as an integral over an auxiliary variable $\phi$ in which $J$ appears only \emph{linearly} ($\phi\,J$, independent particles moving in a common background $\phi$).
+
+Suppose our $N$ nucleon worldlines interact via an attractive scalar interaction $V_S(x-y)$ between their worldline scalar densities $\mathcal{J}_S(x)$ and a repulsive vector interaction $V_V(x-y)$ between their baryon currents $J_B^\mu(x)$:
+\begin{equation}\label{eq:S_int_direct}
+S_{\mathrm{int}} = +\frac{1}{2}\int d^4x\,d^4y\,\mathcal{J}_S(x)V_S(x-y)\mathcal{J}_S(y)
+- \frac{1}{2}\int d^4x\,d^4y\,J_B^\mu(x)V_{V,\mu\nu}(x-y)J_B^\nu(y).
+\end{equation}
+In particular, if $V_S(x-y)$ is the Yukawa/Klein--Gordon propagator satisfying $(\Box_x + m_\sigma^2)V_S(x-y) = g_\sigma^2\delta^{(4)}(x-y)$, then the inverse operator of $V_S$ is $V_S^{-1} = g_\sigma^{-2}(\Box + m_\sigma^2)$. Applying the multi-variable version of Eq.~\eqref{eq:hs_1var} at every spacetime point $x$ to decouple $+\frac{i}{2}\int\mathcal{J}_S V_S\mathcal{J}_S$ introduces an auxiliary scalar field $\sigma(x)$:
+\begin{align}\label{eq:hs_sigma_step}
+\exp\!\left(+\frac{i}{2}\int\mathcal{J}_S V_S \mathcal{J}_S\right)
+&= \mathcal{N}_\sigma\int\mathcal{D}\sigma\,\exp\!\left\{i\int d^4x\left[-\frac{1}{2}\sigma(\Box + m_\sigma^2)\sigma + g_\sigma\sigma\mathcal{J}_S\right]\right\} \nonumber\\
+&= \mathcal{N}_\sigma\int\mathcal{D}\sigma\,\exp\!\left\{i\int d^4x\left[\frac{1}{2}\big(\partial_\mu\sigma\partial^\mu\sigma - m_\sigma^2\sigma^2\big) + g_\sigma\sigma\mathcal{J}_S\right]\right\},
+\end{align}
+where we integrated $-\sigma\Box\sigma = +\partial_\mu\sigma\partial^\mu\sigma$ by parts. Doing the exact same Gaussian decoupling for the repulsive vector current term $-\frac{i}{2}\int J_B^\mu V_{V,\mu\nu}J_B^\nu$ (note that the opposite sign of repulsion matches the opposite sign $+\frac{1}{2}m_\omega^2\omega_0^2$ of the time component in Minkowski metric) introduces the auxiliary vector field $\omega_\mu(x)$ and reproduces our worldline-plus-meson functional integral~\eqref{eq:A_full_fields}--\eqref{eq:S_meson}.
+
+\subsection{Three Practical Consequences Beyond Standard RMF}
+
+Viewing $(\sigma, \omega_\mu)$ as Hubbard--Stratonovich auxiliary fields gives three concrete advantages for heavy-ion simulations:
+
+\paragraph*{1. Grid-free contact and derivative expansion.}
+Solving the four coupled 3D wave equations~\eqref{eq:kg_sigma}--\eqref{eq:proca_omega} on a spatial grid at every time step is computationally expensive and suffers from grid-discretization errors when wave packets are strongly Lorentz contracted. Because $m_\sigma \approx 550~\mathrm{MeV}$ ($1/m_\sigma \approx 0.36~\mathrm{fm}$) and $m_\omega \approx 783~\mathrm{MeV}$ ($1/m_\omega \approx 0.25~\mathrm{fm}$) correspond to short ranges compared to a typical nucleon Gaussian width $\sigma_0 \approx 0.75~\mathrm{fm}$, we can expand the inverse operator $(\Box + m_M^2)^{-1}$ in powers of derivatives:
+\begin{equation}\label{eq:hs_grad_exp}
+(\Box + m_M^2)^{-1} = \frac{1}{m_M^2} - \frac{\Box}{m_M^4} + \dots
+\end{equation}
+Defining the point-coupling strengths $G_\sigma \equiv g_\sigma^2/m_\sigma^2$ and $G_\omega \equiv g_\omega^2/m_\omega^2$~\cite{Nikolaus1992}, the saddle-point auxiliary fields are given \emph{analytically} in terms of the Gaussian nucleon densities without solving any PDE on a grid:
+\begin{equation}\label{eq:hs_analytic_fields}
+g_\sigma\bar{\sigma}(\bm{x},t) = G_\sigma\left(1 - \frac{\Box}{m_\sigma^2} + \dots\right)\rho_S(\bm{x},t), \qquad
+g_\omega\bar{\omega}^\mu(\bm{x},t) = G_\omega\left(1 - \frac{\Box}{m_\omega^2} + \dots\right)J_B^\mu(\bm{x},t).
+\end{equation}
+Notice a crucial benefit of dynamic-width QMD here: for point particles, a zero-range contact interaction $G_\sigma\delta^{(3)}(\bm{x}_a-\bm{x}_b)$ would be singular and require an artificial cutoff, whereas for our Gaussian wave packets the overlap $\int d^3x\,\rho_a(\bm{x})\rho_b(\bm{x})$ is a smooth, finite analytical Gaussian.
+
+\paragraph*{2. Density-dependent screening of scalar attraction.}
+Look closely at how a nucleon's in-medium energy $E_a^*(\sigma) = \sqrt{\bm{p}_a^{*2} + (m - g_\sigma\sigma)^2}$ responds to small fluctuations of $\sigma$ around $\bar{\sigma}$ once the worldline einbein $e_a(\lambda)$ has been eliminated in favor of equal-time propagation. Whereas at fixed $e_a$ expanding $\frac{1}{2}e_a(m - g_\sigma\sigma)^2$ gives curvature $g_\sigma^2/E_a^*$, the saddle-point einbein $e_a^* = 1/E_a^*(\sigma)$ also shifts with $\sigma$, subtracting $g_\sigma^2 m^{*2}/E_a^{*3}$ and leaving $\partial^2 E_a^*/\partial\sigma^2 = g_\sigma^2(E_a^{*2} - m^{*2})/E_a^{*3} = g_\sigma^2\bm{p}_a^{*2}/E_a^{*3} \ge 0$. Combining this positive kinetic curvature (which vanishes for static classical point particles at $\bm{p}_a^* = \bm{0}$ but remains nonzero for moving or localized Gaussian wave packets with $\mean{\hat{\bm{p}}_a^{*2}}_\psi > 0$) with $m_\sigma^2 + U''(\bar{\sigma})$ increases the effective squared mass of the $\sigma$ field inside nuclear matter:
+\begin{equation}\label{eq:m_sigma_screen}
+m_{\sigma,\mathrm{eff}}^2(\bm{x},t) = m_\sigma^2 + U''(\bar{\sigma}) + g_\sigma^2\sum_{a=1}^N \left\langle\frac{\hat{\bm{p}}_a^{*2}}{\hat{E}_a^{*3}}\,\delta^{(3)}(\bm{x}-\hat{\bm{x}}_a)\right\rangle_\psi.
+\end{equation}
+Since $G_{\sigma,\mathrm{eff}} = g_\sigma^2/m_{\sigma,\mathrm{eff}}^2$, both nonlinear scalar self-interactions $U''(\bar{\sigma})$ and finite nucleon kinetic/zero-point motion increase $m_{\sigma,\mathrm{eff}}^2$ and \emph{screen} the scalar attraction in dense matter.
+
+\paragraph*{3. First-principles derivation of random meson kicks and spectral broadening.}
+In phenomenological models of deuteron breakup in a hadron resonance gas, one adds a random fluctuating potential $V_{\mathrm{rand}}(\bm{x},t)$ by hand to mimic collisions with thermal mesons. Evaluating the Hubbard--Stratonovich fields on the \emph{same} forward--backward ($+/-$) transition-probability contour $|\mathcal{A}|^2 = \mathcal{A}_+\mathcal{A}_-^*$ introduced in Sec.~\ref{sec:worldline} produces this random potential automatically~\cite{Calzetta1988}. Rotating the forward and backward auxiliary fields $(\sigma_+, \sigma_-)$ to the average field $\bar{\sigma} = \frac{1}{2}(\sigma_+ + \sigma_-)$ and difference field $\Delta\sigma = \sigma_+ - \sigma_-$ and integrating over $\Delta\sigma$ to first order gives the causal retarded wave equation~\eqref{eq:kg_sigma} for $\bar{\sigma}$; keeping the quadratic damping exponent $\exp\!\big[-\frac{1}{2}\int \Delta\sigma\,\mathcal{N}_{\mathrm{med}}\,\Delta\sigma\big]$ generated by surrounding hadrons both supplies the medium self-energy $\Sigma_a(E_a)$ in Eq.~\eqref{eq:eom_energy_N} and---upon applying our Gaussian identity~\eqref{eq:hs_1var} one more time to $\Delta\sigma^2$---rewrites the $\Delta\sigma$ integral as an average over a real random noise field $\xi(\bm{x},t)$ adding $+g_\sigma\xi(\bm{x},t)$ to $\bar{\sigma}(\bm{x},t)$. Thus deterministic causal mean fields, dynamical nucleon and resonance energy broadening, and random hadronic kicks emerge as the first two terms of the same forward--backward Hubbard--Stratonovich expansion.
+
+\section{Transport of \texorpdfstring{$N$}{N} Nucleons, \texorpdfstring{$\Delta$}{Delta} Resonances, and Pions in Relativistic Mean Fields}\label{sec:inelastic}
+
+Up to this point, every worldline kept its particle identity fixed as a nucleon. In heavy-ion collisions above a few hundred MeV per nucleon, however, a realistic transport description must evolve an interacting mixture of $N$ nucleons, excited baryon resonances---primarily the $\Delta(1232)$---and pions ($\pi$), coupled self-consistently to the nuclear mean fields $\bar{\sigma}(\bm{x},t)$ and $\bar{\omega}_\mu(\bm{x},t)$. In conventional transport codes, resonance production ($N + N \leftrightarrow N + \Delta$) and pion emission/absorption ($\Delta \leftrightarrow N + \pi$) are added on top of elastic propagation using geometric ``black-disk'' collision criteria ($b < \sqrt{\sigma_{\mathrm{inel}}/\pi}$). Within our path-integral framework, both the coupled mean-field propagation of $\{N,\Delta,\pi\}$ and their inelastic reactions follow directly from multi-species worldlines.
+
+\subsection{Coupled Mean-Field Propagation of Nucleons, \texorpdfstring{$\Delta$}{Delta} Resonances, and Pions}
+
+Suppose at time $t$ the system contains $N_N$ nucleons (pole mass $m_N \approx 939~\mathrm{MeV}$ with energy--time probe Gaussian $\phi_N(E_N;t)$), $N_\Delta$ resonances ($m_\Delta \approx 1232~\mathrm{MeV}$ with $P$-wave Breit--Wigner/Voigt spectral density $A_\Delta(m;t)$), and $N_\pi$ pions ($m_\pi \approx 140~\mathrm{MeV}$), each represented by its own dynamic-width Gaussian wave packet and off-shell mass $M_a^*(t) = m_a - g_{\sigma a}\bar{\sigma} + \Delta M_a(t)$ sampled at inelastic vertices ($NN\leftrightarrow N\Delta$, $\Delta\leftrightarrow N\pi$) and evolved via Eq.~\eqref{eq:eom_energy_N}. Both nucleons and $\Delta$ resonances carry baryon number $B = 1$ and couple to the scalar and vector mean fields through effective masses $m_N^*(x) = m_N - g_{\sigma N}\bar{\sigma}(x)$ and $m_\Delta^*(x) = m_\Delta - g_{\sigma\Delta}\bar{\sigma}(x)$ (typically with universal coupling $g_{\sigma\Delta} \approx g_{\sigma N}$ and $g_{\omega\Delta} \approx g_{\omega N}$ so the $N$--$\Delta$ mass splitting $m_\Delta^* - m_N^* \approx 293~\mathrm{MeV}$ stays nearly constant in medium). Consequently, both baryon species source the Klein--Gordon and Proca wave equations~\eqref{eq:kg_sigma}--\eqref{eq:proca_omega}:
+\begin{equation}\label{eq:rho_J_ND}
+\rho_S(\bm{x},t) = \rho_{S,N}(\bm{x},t) + \rho_{S,\Delta}(\bm{x},t), \qquad
+J_B^\mu(\bm{x},t) = J_N^\mu(\bm{x},t) + J_\Delta^\mu(\bm{x},t),
+\end{equation}
+and evolve between collisions via Eqs.~\eqref{eq:lorentz_force_rmf} and~\eqref{eq:A_dot_rmf}, while pions carry $B = 0$ and propagate relativistically with kinetic energy $E_\pi = \sqrt{\bm{p}_\pi^2 + m_\pi^2}$ and anisotropic width matrix $\mathcal{M}_{\mathrm{rel},\pi}^{-1} = (\bm{I}_3 - \bm{v}_\pi\bm{v}_\pi^T)/E_\pi$.
+
+\subsection{Worldline Splitting for \texorpdfstring{$NN\leftrightarrow N\Delta$}{NN <-> N Delta} and \texorpdfstring{$\Delta\leftrightarrow N\pi$}{Delta <-> N pi}}
+
+To allow transitions among $\{N,\Delta,\pi\}$, we include local interaction vertices where worldlines split, merge, or change species. Over a small step $[t, t+dt]$, the full path-integral propagator $K = K_{\mathrm{elastic}} + K_{\mathrm{branch}}$ sums over zero-vertex elastic paths and paths containing a transition vertex at spacetime point $x_v = (t_v, \bm{x}_v)$.
+
+Consider first a $1\leftrightarrow 2$ resonance decay or formation vertex such as $\Delta \to N + \pi$ over a coarse-grained step $\tau$. Care is needed with ultraviolet relative momenta when coupling the $L^2(d^3p)$-normalized propagators~\eqref{eq:K_rel_lab}: a naive zero-range vertex $\delta^{(3)}(\bm{x}_N-\bm{x}_v)\delta^{(3)}(\bm{x}_\pi-\bm{x}_v)$ without relativistic $(2E_a)^{-1/2}$ phase-space factors or a finite-size hadronic form factor constrains only the total momentum $\bm{P}_N + \bm{P}_\pi \approx \bm{P}_\Delta$, leaving the integral over back-to-back relative momenta $\bm{q}_{\mathrm{rel}}$ UV-divergent ($\int^\infty k^2\,dk\,\frac{4\sin^2(\Delta E\,\tau/2)}{(\Delta E)^2} = \infty$, which outgoing Gaussian coherent states do not cure because their completeness preserves $\|\Psi_{N\pi}\|^2$). In a physical hadronic field theory, however, the interaction Hamiltonian carries both the canonical relativistic mode factors $(2\hat{E}_a)^{-1/2}$ and a finite-range Gaussian hadronic form factor $F_\Lambda(\bm{x}_N-\bm{x}_v,\bm{x}_\pi-\bm{x}_v)$ (momentum cutoff $\Lambda_{\pi N\Delta} \sim 0.6\text{--}0.8~\mathrm{GeV}$ reflecting finite baryon size):
+\begin{align}\label{eq:K_branch_1to2}
+K_{\Delta\to N\pi}(\bm{x}'_N,\bm{x}'_\pi, t+\tau; \bm{x}_\Delta, t)
+&= -i g_{\pi N\Delta}\int_t^{t+\tau} dt_v \int d^3x_v\,d^3y_N\,d^3y_\pi\,F_\Lambda(\bm{y}_N-\bm{x}_v,\bm{y}_\pi-\bm{x}_v) \nonumber\\
+&\quad\times \widetilde{K}_N(\bm{x}'_N,t+\tau;\bm{y}_N,t_v)\,\widetilde{K}_\pi(\bm{x}'_\pi,t+\tau;\bm{y}_\pi,t_v)\,\widetilde{K}_\Delta(\bm{x}_v,t_v;\bm{x}_\Delta,t),
+\end{align}
+where $\widetilde{K}_a = (2\hat{E}_a)^{-1/2}K_a$ includes the relativistic phase-space normalization at the vertex. With $F_\Lambda$ and $(2\hat{E}_a)^{-1/2}$, the regulated interaction Hamiltonian $H_{\mathrm{int}}^{(\Lambda)}$ is Hermitian and $H_0$-bounded on the hadronic Fock space $\mathcal{F}(N,\Delta,\pi)$, so $U(\tau) = e^{-i(H_0 + H_{\mathrm{int}}^{(\Lambda)})\tau}$ is strictly unitary and every transition block $\Pi_\beta U(\tau)\Pi_\alpha$ is a bounded contraction with finite norm $\|\Psi_{N\pi}(\tau)\|^2 < \infty$; because the packets and $F_\Lambda$ are Gaussians, all vertex spatial integrals remain closed-form. In one dimension at coincident centers $X_\Delta = X_N = X_\pi$ (in the contact limit $\Lambda_{\pi N\Delta}\to\infty$ of the spatial overlap), integrating $\psi_N^*(x_v)\psi_\pi^*(x_v)\psi_\Delta(x_v)$ over $x_v$ gives
+\begin{equation}\label{eq:I_vertex_1d}
+\mathcal{I}_{1\to 2} = \left(\frac{8 A_1 A_2 A_3}{\pi}\right)^{1/4}\frac{1}{\sqrt{A_1 + A_2 + A_3}}
+\exp\!\left[-\frac{(P_1 - P_2 - P_3)^2}{4(A_1 + A_2 + A_3)}\right],
+\end{equation}
+multiplied by $F_\Lambda(\bm{q}_{\mathrm{rel}}^2)/\sqrt{8 E_\Delta E_N E_\pi}$ and, for separated centers, by the pairwise spatial suppression factor $\exp\!\bigl[-(A_1+A_2+A_3)^{-1}\sum_{i<j}A_i A_j(X_i-X_j)^2\bigr]$. For the physical $P$-wave $\Delta(1232,\frac{3}{2}^+)\to N(\frac{1}{2}^+)\pi(0^-)$ derivative coupling $\frac{f_{\pi N\Delta}}{m_\pi}(\bm{S}^\dagger\cdot\nabla_\pi)$, $|\mathcal{I}_{1\to 2}|^2$ acquires the regulated $P$-wave factor $\bm{q}_{\mathrm{rel}}^2 |F_\Lambda(\bm{q}_{\mathrm{rel}}^2)|^2$, reproducing $\Gamma_{\Delta\to N\pi}\propto q^3$ near threshold while staying UV-convergent at high $q$. Likewise, integrating $t_v \in [t,t+\tau]$ yields $\frac{4\sin^2(\Delta E\,\tau/2)}{(\Delta E)^2}$, which approaches $2\pi\tau\,\delta(\Delta E)$ in the coarse-grained Markovian regime ($\bar{E}^{-1} \ll \tau \ll \Gamma_{\mathrm{tot}}^{-1}$), dressed into a smooth spectral profile by the resonance width $\Gamma_\Delta$ and medium collisional broadening $\Gamma_{\mathrm{med}}$. Similarly, for a $2\to 2$ inelastic collision $N_1 + N_2 \to N_3 + \Delta_4$ mediated by pion exchange $V_{\mathrm{tr}}(\bm{x}_1 - \bm{x}_2) = g_{\mathrm{tr}}e^{-\mu_\pi(\bm{x}_1-\bm{x}_2)^2}$, integrating over $\bm{x}_1$ and $\bm{x}_2$ gives an analytical Gaussian in the impact parameter $\bm{b} = \bm{X}_{1\perp} - \bm{X}_{2\perp}$ with variance $\Sigma_\perp^{\mathrm{tot}} = \Sigma_{1\perp} + \Sigma_{2\perp} + \frac{1}{2\mu_\pi}\bm{I}_2$---automatically providing a smooth, quantum-smeared impact-parameter profile $P_{\mathrm{inel}}(b)$ with no sharp black-disk radius.
+
+\subsection{Unitary Channel-Jump Rule, Outgoing Widths, and Detailed Balance}
+
+How do smooth elastic wave-packet motion and discrete inelastic reactions fit together consistently? Recall that for any fixed reference width $A_0$, the family of Gaussian states $|\bm{X},\bm{P}; A_0\rangle$ satisfies the exact resolution of the identity $\int\frac{d^3X\,d^3P}{(2\pi)^3}\,|\bm{X},\bm{P};A_0\rangle\langle\bm{X},\bm{P};A_0| = \hat{1}$. Summing this identity across all open hadron channels $\beta$ shows that exact unitarity of the full path-integral evolution operator $U(t+dt,t)$ partitions the total probability $1$ between staying in the initial channel $\alpha$ and jumping to inelastic channels $\beta \neq \alpha$:
+\begin{equation}\label{eq:unitarity_partition}
+P_{\mathrm{elastic}}(\alpha \to \alpha) + \sum_{\beta \neq \alpha}\int d\mu(a'_\beta)\,\big|\mathcal{A}(a'_\beta,\beta; a_\alpha,\alpha)\big|^2 = 1,
+\end{equation}
+where $d\mu(a'_\beta) = \prod_{k\in\beta}\frac{d^3X'_k\,d^3P'_k}{(2\pi)^3}$ is the phase-space measure of the outgoing packet centers and momenta on the mutually orthogonal Fock sectors $\beta \in \{N,\Delta,\pi\}$. Care is needed, however, in how the \emph{surviving} state in channel $\alpha$ evolves when no jump occurs. Expanding the diagonal block of the full unitary evolution operator to second order gives $\Pi_\alpha U(dt)\Pi_\alpha = \hat{1}_\alpha - i H_\alpha dt - \frac{dt^2}{2}\big(H_\alpha^2 + \sum_{\beta\neq\alpha}V_{\alpha\beta}V_{\beta\alpha}\big) + O(dt^3)$. In the coarse-grained Markovian regime where the optical theorem identifies the channel-depletion operator with half the positive reaction-rate operator $\hat{\Gamma}_\alpha(\hat{\bm{x}},\hat{\bm{p}})$, an event conditioned on \emph{no inelastic jump} across $[t,t+dt]$ evolves under the normalized non-Hermitian generator $H_{\mathrm{eff},\alpha} = H_\alpha - \frac{i}{2}\hat{\Gamma}_\alpha(\hat{\bm{x}},\hat{\bm{p}})$. This yields a consistent hybrid quantum-trajectory algorithm:
+\begin{enumerate}
+\item \emph{Inelastic jump probability and conditional no-jump back-action}: On a coarse-grained Markovian step $\Delta t$ ($\bar{E}^{-1} \ll \Delta t \ll \Gamma_{\mathrm{tot}}^{-1}$, avoiding quantum-Zeno freezing at $dt\to 0$), integrate the form-factor-regulated $|\mathcal{A}(a'_\beta,\beta; a_\alpha,\alpha)|^2$ over $d\mu(a'_\beta)$ to obtain each channel weight $w_{\alpha\to\beta} = \mean{\hat{\Gamma}_{\alpha\to\beta}}_\psi\Delta t$ and total weight $w_{\mathrm{tot}} = \sum_{\gamma\neq\alpha}w_{\alpha\to\gamma}$. Select channel $\beta \neq \alpha$ with competing branching probability $P_{\alpha\to\beta} = \frac{w_{\alpha\to\beta}}{w_{\mathrm{tot}}}(1 - e^{-w_{\mathrm{tot}}})$ and survive in channel $\alpha$ with probability $P_{\mathrm{surv}} = e^{-w_{\mathrm{tot}}}$, so $P_{\mathrm{surv}} + \sum_{\beta\neq\alpha}P_{\alpha\to\beta} = 1$ holds identically. If no jump occurs, maximizing $|\langle\psi(t+\Delta t)|e^{-i(H_\alpha - \frac{i}{2}\hat{\Gamma}_\alpha)\Delta t}|\psi(t)\rangle|^2 / \|e^{-\frac{1}{2}\hat{\Gamma}_\alpha\Delta t}|\psi(t)\rangle\|^2$ shows that spatial or momentum variations of $\hat{\Gamma}_\alpha$ across the packet modify the surviving Gaussian (up to non-Gaussian leakage when $\hat{\Gamma}_\alpha$ is anharmonic): a quadratic spatial profile $\Gamma(\bm{x})$ shifts the real width by $\dot{A}_R|_{\mathrm{surv}} = \dot{A}_R|_{\mathrm{elastic}} + \frac{1}{4}\mean{\nabla_{\bm{x}}\nabla_{\bm{x}}^T\Gamma_\alpha}_\psi$ (depleting regions of stronger absorption), while for an unstable $\Delta$ resonance whose decay width $\Gamma_\Delta(\bm{p}) = \Gamma_{\Delta,0}\,m_\Delta/E_\Delta(\bm{p})$ is suppressed at high momentum by Lorentz time dilation, conditioning on survival gently shifts the mean momentum upward by $\dot{\bm{P}}_\Delta|_{\mathrm{surv}} = -\mean{\Delta\bm{p}\,\hat{\Gamma}_\Delta(\hat{\bm{p}})}_\psi = +\Gamma_{\Delta,0}(m_\Delta/E_\Delta^3)C_\Delta\bm{P}_\Delta$. Evolving $(X,P,A)$ purely via the Hermitian elastic RMF-QMD equations when no jump occurs is therefore the \emph{narrow-packet semiclassical approximation}, valid when $\hat{\Gamma}_\alpha(\hat{\bm{x}},\hat{\bm{p}}) \approx \Gamma_\alpha(\bm{X},\bm{P})\hat{1}$ varies slowly across the packet width (while $A_{R,\mathrm{out}} = A_{R,\mathrm{in}}$ below also preserves continuity of $\rho_B$ at baryon-conserving vertices).
+\item \emph{Outgoing Gaussian widths}: If an inelastic jump $\alpha \to \beta$ occurs, sample $(\bm{X}'_k,\bm{P}'_k)$ from $|\mathcal{A}|^2$ and choose the outgoing widths by our \emph{same} maximum-probability rule. At a baryon transition vertex $\int d^3x_v\,\psi_{\mathrm{out}}^*(\bm{x}_v)e^{i\bm{q}_{\mathrm{tr}}\cdot\bm{x}_v}\psi_{\mathrm{in}}(\bm{x}_v)$ where the exchanged or emitted meson supplies the momentum transfer $\bm{q}_{\mathrm{tr}} = \bm{P}_{\mathrm{out}} - \bm{P}_{\mathrm{in}}$, the momentum mismatch vanishes at the saddle point ($\bm{X}_{\mathrm{out}} = \bm{X}_{\mathrm{in}}$), leaving purely the width prefactor $\sqrt{\det(A_{R,\mathrm{in}}A_{R,\mathrm{out}})}/\det[\frac{1}{2}(A_{R,\mathrm{in}}+A_{R,\mathrm{out}})]$, which reaches its unique global maximum $1$ when $A_{R,\mathrm{out}} = A_{R,\mathrm{in}}$ in each baryon's rest frame (rescaled by $\gamma_{\mathrm{out}}^2/\gamma_{\mathrm{in}}^2$ along the new velocity). In a $1\to 2$ resonance decay $\Delta\to N+\pi$, the $N\pi$ center-of-mass packet inherits $A_\Delta$, while the relative momentum spread is set by the decay width $\Delta p_{\mathrm{rel}} \approx \Gamma_\Delta / (2 v_{\mathrm{rel}})$.
+\item \emph{Subthreshold smearing and microscopic reciprocity}: As seen in Eq.~\eqref{eq:I_vertex_1d}, finite wave-packet widths smear the momentum distribution of incoming pairs over $\Delta p \sim \sqrt{A_R}$, naturally allowing subthreshold resonance production ($NN\to N\Delta$, an allowed $2\to 2$ reaction once the pair's high-momentum tail crosses $m_N + m_\Delta$) without ad-hoc prescriptions. For isolated microscopic states evolved by the unitary operator $K(dt) = U(t+dt,t)$, time-reversal reciprocity of the Hermitian adjoint $K^\dagger(dt) = U(t,t+dt)$ gives
+\begin{equation}\label{eq:detailed_balance}
+\big|\langle a_\beta,\beta | K(dt) | a_\alpha,\alpha\rangle\big|^2
+= \big|\langle a_\alpha,\alpha | U(t,t+dt) | a_\beta,\beta\rangle\big|^2,
+\end{equation}
+so forward ($NN\to N\Delta$, $\Delta\to N\pi$) and backward ($N\Delta\to NN$, $N\pi\to\Delta$) transitions at equal total energy share the exact same squared matrix element on $d^3X\,d^3P/(2\pi)^3$; when energy is exchanged with a surrounding thermal medium at temperature $T$, tracing out the bath weights emission versus absorption by the Kubo--Martin--Schwinger (KMS) Boltzmann ratio $e^{\Delta E/T}$, as we show explicitly next in Sec.~\ref{sec:deut_2to1}.
+\end{enumerate}
+
+\section{Deuteron Formation as a Direct \texorpdfstring{$2\to 1$}{2->1} Reaction with Smeared Energy}\label{sec:deut_2to1}
+
+Let us now turn to the separate and fundamental question of how a proton ($p$) and a neutron ($n$) combine to form a bound deuteron ($d$) inside a heavy-ion collision.
+
+In standard kinetic theory of point-like on-shell particles, direct $2\to 1$ fusion $p + n \to d$ is \emph{strictly forbidden} by four-momentum conservation. It is easy to see why: in the center-of-mass frame of a proton and neutron with momenta $+\bm{q}$ and $-\bm{q}$, the initial pair energy is $E_p + E_n = 2\sqrt{\bm{q}^2 + m_N^2} \ge 2 m_N$, whereas the rest mass of a bound deuteron is $m_d = 2 m_N - E_B$ with binding energy $E_B = 2.224~\mathrm{MeV} > 0$. Thus there is always a positive energy mismatch
+\begin{equation}\label{eq:Delta_E_gap}
+\Delta E(\bm{q}) \equiv E_p + E_n - E_d = 2\sqrt{\bm{q}^2 + m_N^2} - (2 m_N - E_B) \approx \frac{\bm{q}^2}{m_N} + E_B \ge 2.224~\mathrm{MeV} > 0,
+\end{equation}
+so a sharp plane-wave $\delta$-function $\delta(E_p + E_n - E_d)$ vanishes identically. Because of Eq.~\eqref{eq:Delta_E_gap}, existing approaches have split into two opposite extremes: instantaneous Wigner coalescence models project $|\langle\Psi_d|\psi_p\psi_n\rangle|^2$ at freeze-out while ignoring the energy gap $\Delta E(\bm{q})$ altogether, whereas on-shell Boltzmann transport codes forbid $p + n \leftrightarrow d$ completely and require an explicit third body such as $p + n + \pi \leftrightarrow d + \pi$~\cite{Oliinychenko2019}.
+
+Note first why finite wave-packet width \emph{alone} does not allow $p + n \to d$ in empty space: a free wave packet is a superposition of on-shell plane waves satisfying $(p_p + p_n)^2 \ge (m_p + m_n)^2 > m_d^2$ mode by mode, so $\delta^{(4)}(p_p + p_n - p_d) = 0$ identically for every Fourier component (equivalently, $[H,\Pi_d]=0$ for a stationary two-body vacuum Hamiltonian, and $\operatorname{Var}_t(H) = \operatorname{Var}_0(H)$ stays constant during free dispersion). Inside an interacting nuclear or hadronic medium, however, overlapping neighbor packets $k$ continuously exchange energy and momentum with the pair ($p + n + k \leftrightarrow d + k'$), coupling the continuum $pn$ state to the deuteron with catalytic rate $\gamma_{\mathrm{med}}(\rho_{\mathrm{med}}) \propto \rho_{\mathrm{med}}$ across the single-collision energy window $\omega_{\mathrm{eff}}(t)$ combining three-packet contact recoil $\omega_{\mathrm{rec}}$ and dynamical off-shell widths $\sigma_{E,a}^{\mathrm{off}}(t)$.
+
+\subsection{Orthogonal Continuum vs.\ Dimer Subspaces and the \texorpdfstring{$2\to 1$}{2->1} Vertex Form Factor}
+
+Before computing the spatial overlap, we must resolve an essential Hilbert-space distinction between the orthogonal hadronic Fock sectors $\{N,\Delta,\pi\}$ of Sec.~\ref{sec:inelastic} and a composite bound state like the deuteron. On the two-nucleon space $\mathcal{H}_{pn} = L^2(\mathbb{R}^6)$, the product Gaussian family $\{|a_p a_n\rangle\}$ already resolves the full identity $I_{pn}$, which \emph{includes} the bound deuteron subspace $\Pi_d = I_{\mathrm{CM}}\otimes|\phi_d\rangle\langle\phi_d|$ (indeed, when $A_0 = 2A_{d,\mathrm{rel}}$ and $\bm{r}_0 = \bm{q}_{pn} = \bm{0}$ below, $\psi_p\psi_n \equiv \Psi_d$ are identical wave functions). Consequently, adding $|a_d;\phi_d\rangle$ as an independent channel without orthogonalization would overcount the state space ($I_{pn} + \Pi_d \neq I_{pn}$) and mistake a pre-existing bound component of a trial packet for dynamical formation.
+
+Consistent $2\leftrightarrow 1$ kinetics requires partitioning the state space into orthogonal continuum and bound sectors in one of two equivalent ways: (i)~\emph{projected subspaces} $I_{pn} = (I_{pn} - \Pi_d) + \Pi_d$, where unbound pairs reside in $\Pi_{\mathrm{cont}}|a_p a_n\rangle = (I_{pn}-\Pi_d)|a_p a_n\rangle$ ($\langle\Psi_d|\Pi_{\mathrm{cont}}|a_p a_n\rangle = 0$) and capture is driven strictly by spatially inhomogeneous medium fluctuations $\mathcal{M}_{pn\to d} = \langle\Psi_d|\Delta\hat{V}_{\mathrm{med}}(\bm{R},\bm{r},t)(I_{pn}-\Pi_d)|\psi_p\psi_n\rangle$ (which vanishes identically for spatially uniform forces $\partial_{\bm{r}}\Delta\hat{V}_{\mathrm{med}} = \bm{0}$ that accelerate only the center of mass $\bm{R}$); or (ii)~the \emph{Weinberg auxiliary-dimer representation} $\mathcal{H}_{\mathrm{cont}}\oplus\mathcal{H}_d$, where the bound-state pole of the attractive $pn$ interaction $V_{pn}$ is traded for an explicit orthogonal dimer species $|d\rangle$ ($\langle d|pn\rangle = 0$) coupled via a conversion vertex form factor $\phi_d(\bm{r})$ dressed by medium momentum recoil. Notice that in a transport simulation one must use \emph{either} explicit $2\times 2$ correlated $V_{NN}$ binding on $\mathcal{H}_{pn}$ (Secs.~\ref{sec:uncorr_vs_corr} and~\ref{sec:numerics}, Figs.~\ref{fig:deut_rms}--\ref{fig:deut_2d}) \emph{or} the orthogonal dimer channel $\mathcal{H}_{\mathrm{cont}}\oplus\mathcal{H}_d$ with only residual continuum scattering in $V_{pn}^{\mathrm{res}}$ (this section, Fig.~\ref{fig:deut_2to1}), never both simultaneously on the same pair; in an $A$-nucleon fermion medium ($A > 2$), mapping the bosonic dimer $d\in\mathcal{H}_d$ onto the antisymmetric $A$-fermion space additionally weights the vertex and binding energy $E_B^*$ by the constituent Pauli-blocking factors $(1 - f_p)(1 - f_n)$ (Sec.~\ref{sec:antisym}).
+
+Working in this auxiliary-dimer representation, let us evaluate the conversion vertex form factor between incoming proton and neutron Gaussian wave packets centered at $(\bm{X}_p,\bm{P}_p)$ and $(\bm{X}_n,\bm{P}_n)$ (illustrated in their co-moving frame with isotropic nucleon width $A_0 = 1/(4\sigma_0^2)$) and the dimer state $\Psi_d$. Changing coordinates to the pair center of mass $\bm{R} = \frac{1}{2}(\bm{x}_p+\bm{x}_n)$ and relative separation $\bm{r} = \bm{x}_p - \bm{x}_n$ ($d^3x_p\,d^3x_n = d^3R\,d^3r$), and defining $\bm{X}_{\mathrm{CM}} = \frac{1}{2}(\bm{X}_p+\bm{X}_n)$, $\bm{r}_0 = \bm{X}_p-\bm{X}_n$, $\bm{P}_{\mathrm{tot}} = \bm{P}_p+\bm{P}_n$, and relative momentum $\bm{q}_{pn} = \frac{1}{2}(\bm{P}_p-\bm{P}_n)$, the product $\psi_p(\bm{x}_p)\psi_n(\bm{x}_n)$ separates cleanly into center-of-mass and relative Gaussians:
+\begin{equation}\label{eq:pn_factorize}
+\psi_p(\bm{x}_p)\psi_n(\bm{x}_n) = \left(\frac{4 A_0}{\pi}\right)^{\!3/4} e^{i\bm{P}_{\mathrm{tot}}\cdot(\bm{R}-\bm{X}_{\mathrm{CM}}) - 2 A_0(\bm{R}-\bm{X}_{\mathrm{CM}})^2}
+\left(\frac{A_0}{\pi}\right)^{\!3/4} e^{i\bm{q}_{pn}\cdot(\bm{r}-\bm{r}_0) - \frac{1}{2}A_0(\bm{r}-\bm{r}_0)^2}.
+\end{equation}
+Meanwhile, as we found in Sec.~\ref{sec:uncorr_vs_corr}, a bound deuteron state has an independent center-of-mass Gaussian $\psi_{d,\mathrm{CM}}(\bm{R}; \bm{X}_d,\bm{P}_d,A_{d,\mathrm{CM}})$ times its fixed internal bound relative wave function $\phi_d(\bm{r}) = (2 A_{d,\mathrm{rel}}/\pi)^{3/4}\exp(-A_{d,\mathrm{rel}}\bm{r}^2)$. Because $\bm{r} = \bm{x}_p - \bm{x}_n$ while each nucleon sits at $|\bm{x}_{p,n} - \bm{R}| = \frac{1}{2}|\bm{r}|$, the empirical deuteron matter radius $r_d \approx 1.97~\mathrm{fm}$ corresponds to an RMS $p$--$n$ separation $r_{pn} = \sqrt{\mean{\bm{r}^2}} = 2 r_d \approx 3.94~\mathrm{fm}$, fixing $A_{d,\mathrm{rel}} = 3/(4 r_{pn}^2) = 3/(16 r_d^2) \simeq 0.048~\mathrm{fm}^{-2}$.
+
+Maximizing the squared conversion vertex overlap with respect to the outgoing deuteron's center-of-mass parameters immediately fixes
+\begin{equation}\label{eq:deut_cm_opt}
+\bm{X}_d = \frac{1}{2}(\bm{X}_p + \bm{X}_n), \qquad
+\bm{P}_d = \bm{P}_p + \bm{P}_n, \qquad
+A_{d,\mathrm{CM}} = 2 A_0,
+\end{equation}
+at which the $\bm{R}$ integral equals $1$ identically. Integrating the remaining Gaussian over the relative coordinate $\bm{r}$ and squaring its modulus gives the exact 3D spatial--momentum overlap factor:
+\begin{equation}\label{eq:W_sp_3d}
+W_{\mathrm{sp}}(\bm{r}_0, \bm{q}_{pn}) = \left[\frac{2 A_0 A_{d,\mathrm{rel}}}{\big(\frac{1}{2}A_0 + A_{d,\mathrm{rel}}\big)^2}\right]^{3/2}
+\exp\!\left[-\frac{A_0 A_{d,\mathrm{rel}}}{\frac{1}{2}A_0 + A_{d,\mathrm{rel}}}\,\bm{r}_0^2 - \frac{\bm{q}_{pn}^2}{2\big(\frac{1}{2}A_0 + A_{d,\mathrm{rel}}\big)}\right].
+\end{equation}
+
+\subsection{Contact Recoil Bandwidth, Off-Shell Virtuality, and Kinetic Freeze-Out}
+
+Now evaluate the worldline time integral for a proton--neutron pair undergoing a catalytic three-body encounter $p + n + k \leftrightarrow d + k'$ with an overlapping neighbor packet $k$ (Sec.~\ref{sec:hs}). Notice that the time-integrated transition rate separates \emph{two distinct physical quantities} that must never be conflated: (i)~the overall catalytic collision rate $\gamma_{\mathrm{med}}(\rho_{\mathrm{med}}) = \sum_{k\neq p,n} \sigma_{\mathrm{cat}}\,v_{\mathrm{rel},k}\,\mathcal{G}_{pk,nk} \propto \rho_{\mathrm{med}}$ proportional to the local neighbor overlap density $\rho_{\mathrm{med}}$, and (ii)~the effective energy window $\omega_{\mathrm{eff}}(t)$ of a \emph{single} three-packet collision. Even when all three packets approach on shell ($\sigma_{E,a}^{\mathrm{off}} = 0$), each localized Gaussian wave packet ($\sigma_{r,0} = 0.85~\mathrm{fm}$, $A_0 = (4\sigma_{r,0}^2)^{-1}$) carries zero-point momentum variance $\sigma_{p,0}^2 = A_0$, giving a parameter-free three-packet contact recoil bandwidth $\omega_{\mathrm{rec}} = \sqrt{3}\,\frac{3 A_0}{2 m_N} = 37.3~\mathrm{MeV}$ that stays finite in a dilute halo, convolved in quadrature with the dynamical off-shell virtuality widths~\eqref{eq:eom_energy_N},
+\begin{equation}\label{eq:P_2to1_smeared}
+\begin{aligned}
+w_{2\to 1}(\bm{r}_0, \bm{q}_{pn}) &= W_{\mathrm{sp}}(\bm{r}_0, \bm{q}_{pn})\,
+\big(\gamma_{\mathrm{med}}\tau\big)\,
+\exp\!\left[-\frac{\big(\Delta E^*(\bm{q}_{pn}) - \delta E_{\mathrm{rec}}\big)^2}{2\,\omega_{\mathrm{eff}}^2(t)}\right],\\
+\omega_{\mathrm{eff}}(t) &= \sqrt{\omega_{\mathrm{rec}}^2 + (\sigma_{E,p}^{\mathrm{off}})^2 + (\sigma_{E,n}^{\mathrm{off}})^2 + (\sigma_{E,k}^{\mathrm{off}})^2},
+\end{aligned}
+\end{equation}
+with unitarized step probability $P_{2\to 1} = 1 - \exp(-w_{2\to 1}) \simeq w_{2\to 1}$ for $\gamma_{\mathrm{med}}\tau \ll 1$, where $\Delta E^*(\bm{q}_{pn}) = \bm{q}_{pn}^2/(2\mu_{pn}^*) + E_B^*$ is the pair energy release and $\delta E_{\mathrm{rec}} = \frac{3 A_{d,\mathrm{rel}}}{2\mu_{dN}^*}$ ($\approx 1.8~\mathrm{MeV}$) is the parameter-free M\"ossbauer recoil reorganization energy of emitting recoil momentum into the composite $(d,k')$ final state. When evaluated against a canonical medium of temperature $T$ (or microcanonically via explicit $d + k \to p + n + k'$ collisional breakup above $\varepsilon_{\mathrm{ex}} = \sqrt{s_{dk}} - (m_p^* + m_n^* + m_k^*) > 0$ without introducing any ad-hoc local temperature field), the forward and reverse rates satisfy detailed balance,
+\begin{equation}\label{eq:kms_ratio}
+\frac{w_{2\to 1}(p+n+k\to d+k')}{w_{1\to 2}(d+k'\to p+n+k)} = \exp\!\left(+\frac{\Delta E^*(\bm{q}_{pn})}{T}\right),
+\end{equation}
+canceling $f_p f_n / f_d = e^{-\Delta E^*/T}$ at chemical equilibrium $\mu_p + \mu_n = \mu_d$.
+
+How does $2\leftrightarrow 1$ deuteron formation conserve energy and freeze out without an external heat bath? Three pieces from Secs.~\ref{sec:worldline} and~\ref{sec:hs} work together:
+\begin{itemize}
+\item \emph{Parameter-free contact recoil plus dynamical off-shell virtuality}: In the dense fireball core, $\sigma_{E,a}^{\mathrm{off}}(t) \sim 20\text{--}40~\mathrm{MeV}$ (Eq.~\eqref{eq:eom_energy_N}) broadens $\omega_{\mathrm{eff}}(t)$ to $\sim 55\text{--}75~\mathrm{MeV}$, accelerating chemical equilibration, while during late-stage expansion ($\sigma_{E,a}^{\mathrm{off}} \to 0$) the finite three-packet contact recoil bandwidth $\omega_{\mathrm{rec}} = 37.3~\mathrm{MeV}$ and M\"ossbauer shift $\delta E_{\mathrm{rec}}$ allow low-$q_{pn}$ pairs catalyzed by a final neighbor collision to bind cleanly without artificial $\exp(-E_B^2/2\Gamma_{\mathrm{med}}^2) \to 0$ choking.
+\item \emph{Bath-free microcanonical detailed balance}: Rather than dumping $+\Delta E^*$ into an untracked passive thermal reservoir at a heuristic local temperature $T_{\mathrm{loc}}(\bm{x})$, both forward capture and reverse breakup are driven strictly by explicit local hadron encounters $p + n + k \leftrightarrow d + k'$ (including both baryon and meson catalysts) governed by the constant wave-packet relative kinetic scale $2 T_{\mathrm{pkt}} = 2(A_{\mathrm{pkt,rel}} + A_{d,\mathrm{rel}})/\mu_{pn}^*$.
+\item \emph{Exact event-by-event four-momentum conservation via K\"all\'en neighbor recoil}: Whenever $p + n + k \to d + k'$ fires (and identically in reverse for $d + k \to p + n + k'$), the overlapping catalyst packet $k$ absorbs the exact recoil four-momentum via a relativistic three-body-to-two-body K\"all\'en boost in the $(p,n,k)$ center-of-mass frame:
+\begin{equation}\label{eq:deut_microcanonical}
+E_d^* + E_k^{*\prime} = E_p^* + E_n^* + E_k^*, \qquad
+\bm{P}_d + \bm{P}_k' = \bm{P}_p + \bm{P}_n + \bm{P}_k, \qquad
+p_{\mathrm{out}}^* = \frac{\lambda^{1/2}(s_{pnk}, m_d^{*2}, M_k^{*2})}{2\sqrt{s_{pnk}}},
+\end{equation}
+where $p_{\mathrm{out}}^*$ is real whenever $\sqrt{s_{pnk}} > m_d^* + M_k^*$, and $\Delta\bm{P}_k = \bm{P}_k' - \bm{P}_k$ shifts $\bm{P}_d = \bm{P}_p + \bm{P}_n - \Delta\bm{P}_k$ consistently away from the zero-recoil saddle point~\eqref{eq:deut_cm_opt}, conserving total $(E_{\mathrm{tot}}, \bm{P}_{\mathrm{tot}})$ to $10^{-15}$ on every transition.
+\end{itemize}
+
+Equation~\eqref{eq:P_2to1_smeared} exhibits three clean physical limits:
+\begin{enumerate}
+\item \emph{Dilute-gas $O(\rho_{\mathrm{med}})$ limit and exact vacuum selection rule}: As $\rho_{\mathrm{med}}\to 0$, $\omega_{\mathrm{eff}} \to \omega_{\mathrm{rec}} = 37.3~\mathrm{MeV}$ stays finite while $\gamma_{\mathrm{med}}(\rho_{\mathrm{med}}) \propto \rho_{\mathrm{med}}$ vanishes \emph{linearly}---reproducing the exact $O(\rho_{\mathrm{med}})$ rate of three-body kinetic catalysis $p + n + k \to d + k'$ and hitting $0$ identically in vacuum ($\mathcal{G}_{pk,nk} = 0 \implies \gamma_{\mathrm{med}} = 0$) while $\sigma_{E,a}^{\mathrm{off}}(t)\to 0$ restores asymptotic mass-shell coherence.
+\item \emph{Static Wigner coalescence limit ($\Delta E^* - \delta E_{\mathrm{rec}} \ll \omega_{\mathrm{eff}}$)}: At unit catalytic weight $\gamma_{\mathrm{med}}\tau = 1$, Eq.~\eqref{eq:P_2to1_smeared} approaches the exact 3D Wigner wave-packet overlap $W_{\mathrm{sp}}(\bm{r}_0,\bm{q}_{pn})$ for low-momentum pairs ($\Delta E^* \approx \delta E_{\mathrm{rec}}$) while suppressing high-$q_{pn}$ continuum pairs dynamically without sharp momentum-sphere cutoffs.
+\item \emph{Kinetic freeze-out during fireball expansion}: As the fireball expands and dilutes ($\rho_{\mathrm{med}}(t)\to 0$), both $\gamma_{\mathrm{med}}(t)$ and the reverse collisional breakup rate drop below the Hubble expansion rate $H_{\mathrm{exp}} = \dot{V}/V$ ($\int_{t_{\mathrm{FO}}}^\infty \gamma_{\mathrm{med}}(t)\,dt \ll 1$), freezing out the surviving deuteron yield kinetically without an ad-hoc freeze-out hypersurface.
+\end{enumerate}
+
+\section{Incorporating Nucleon and Cluster Spin}\label{sec:spin}
+
+Because nucleons have spin $1/2$ and the deuteron is a spin-$1$ triplet ($S=1$, with no bound $S=0$ singlet state), spin plays a central role both in nuclear spin--orbit deflection and in heavy-ion polarization observables. Let us include spin using the exact same transition-probability maximization principle as for the spatial wave packets.
+
+\subsection{Spin Precession from Transition-Probability Maximization}
+
+Attach to each nucleon's spatial Gaussian wave packet a normalized two-component spinor $|\chi_a(t)\rangle = \binom{\cos(\theta_a/2)e^{-i\phi_a/2}}{\sin(\theta_a/2)e^{+i\phi_a/2}}$ ($\langle\chi_a|\chi_a\rangle = 1$), whose spin polarization vector on the unit sphere is $\bm{\zeta}_a(t) \equiv \langle\chi_a(t)|\hat{\bm{\sigma}}|\chi_a(t)\rangle = (\sin\theta_a\cos\phi_a, \sin\theta_a\sin\phi_a, \cos\theta_a)$, so the mean spin vector is $\bm{s}_a = \frac{1}{2}\bm{\zeta}_a$. (On a relativistic worldline, Kleinert~\cite{Kleinert2009} represents this spin space equivalently via anticommuting worldline variables, promoting $\bm{s}_a$ to a four-vector $S_a^\mu$ orthogonal to four-velocity, $u_{a\mu}S_a^\mu = 0$.)
+
+Suppose over $[t,t+dt]$ the spin evolves under an effective spin Hamiltonian $\hat{H}_{\mathrm{spin},a} = \frac{1}{2}\bm{\Omega}_{\mathrm{spin},a}\cdot\hat{\bm{\sigma}}$. Expanding the spin transition probability $|\langle\chi_a(t+dt)|(1 - i\,dt\,\hat{H}_{\mathrm{spin},a} - \frac{1}{2}dt^2\hat{H}_{\mathrm{spin},a}^2)|\chi_a(t)\rangle|^2$ to order $dt^2$ yields a single exact square with zero leftover leakage:
+\begin{equation}\label{eq:spin_prob_dt2}
+\big|\langle\chi_a(t+dt)|U_{\mathrm{spin}}(t+dt,t)|\chi_a(t)\rangle\big|^2
+= 1 - \frac{dt^2}{4}\big|\dot{\bm{\zeta}}_a - \bm{\Omega}_{\mathrm{spin},a}\times\bm{\zeta}_a\big|^2 + O(dt^3).
+\end{equation}
+Maximizing this probability immediately sets the square to zero, giving the exact spin-precession equation:
+\begin{equation}\label{eq:spin_precess}
+\dot{\bm{\zeta}}_a = \bm{\Omega}_{\mathrm{spin},a}\times\bm{\zeta}_a.
+\end{equation}
+
+Where does the precession vector $\bm{\Omega}_{\mathrm{spin},a}$ come from in our $\sigma$--$\omega$ relativistic mean-field theory? Performing the standard positive-energy (Foldy--Wouthuysen) reduction of a spin-$1/2$ baryon moving in scalar $\bar{\sigma}$ and vector $(\bar{\omega}_0,\bar{\bm{\omega}})$ fields produces two transparent contributions to the single-nucleon Hamiltonian:
+\begin{equation}\label{eq:H_spin_rmf}
+H_{\mathrm{spin},a} = -\frac{g_\omega}{E_a^*}\,\bm{s}_a\cdot(\nabla\times\bar{\bm{\omega}})
+- \frac{1}{E_a^*(E_a^* + m^*)}\,(\bm{s}_a\times\bm{p}_a^*)\cdot\Big[\nabla\big(g_\sigma\bar{\sigma} + g_\omega\bar{\omega}_0\big) + g_\omega\partial_t\bar{\bm{\omega}}\Big],
+\end{equation}
+so $\bm{\Omega}_{\mathrm{spin},a} = -\frac{g_\omega}{E_a^*}(\nabla\times\bar{\bm{\omega}}) - \frac{1}{E_a^*(E_a^*+m^*)}\bm{p}_a^*\times\big[\nabla(g_\sigma\bar{\sigma} + g_\omega\bar{\omega}_0) + g_\omega\partial_t\bar{\bm{\omega}}\big]$ (evaluated as Gaussian expectation values over $|\psi|^2$).
+
+Look at the two remarkable physical features of Eq.~\eqref{eq:H_spin_rmf}:
+\begin{enumerate}
+\item \emph{Coherent $\sigma + \omega_0$ spin--orbit enhancement}: Whereas scalar attraction ($-g_\sigma\bar{\sigma}$) and vector repulsion ($+g_\omega\bar{\omega}_0$) have \emph{opposite} signs in the central force~\eqref{eq:lorentz_force_rmf} and largely cancel one another, in the spin--orbit term~\eqref{eq:H_spin_rmf} they enter with the \emph{exact same sign} and add coherently ($g_\sigma\bar{\sigma} + g_\omega\bar{\omega}_0$). Differentiating $H_{\mathrm{spin},a}$ with respect to $\bm{X}_a$ and $\bm{P}_a$ adds a strong spin--orbit force to the packet centroids, splitting the deflection angle of spin-up ($\zeta_y = +1$) versus spin-down ($\zeta_y = -1$) nucleons in $2\to 2$ collisions---an effect amplified even further inside dense nuclear matter because a smaller $m^*$ shrinks the denominator $E_a^*(E_a^* + m^*)$.
+\item \emph{Direct spin--vorticity coupling}: In a rotating or sheared nuclear medium where $\nabla\times\bar{\bm{\omega}} \neq 0$ (Eq.~\eqref{eq:curl_omega}), the first term $-\frac{g_\omega}{E_a^*}\bm{s}_a\cdot(\nabla\times\bar{\bm{\omega}})$ both precesses nucleon spins around the local baryon vorticity axis and exerts a Stern--Gerlach force pulling aligned spins toward regions of stronger vorticity.
+\end{enumerate}
+
+\subsection{Spin-Triplet (\texorpdfstring{$S=1$}{S=1}) Selection Rule in \texorpdfstring{$2\to 1$}{2->1} Deuteron Formation}
+
+Including spin also completes our $2\to 1$ deuteron coalescence formula~\eqref{eq:P_2to1_smeared}. Because the bound deuteron is an isosinglet spin-triplet ($S=1$, with three spin substates $m_S = -1,0,+1$, while no bound $S=0$ singlet deuteron exists), projecting the two-nucleon spin state $|\chi_p\rangle\otimes|\chi_n\rangle$ onto the $S=1$ subspace via the triplet projector $\hat{P}_{S=1} = \frac{3}{4}\hat{1} + \frac{1}{4}\hat{\bm{\sigma}}_p\cdot\hat{\bm{\sigma}}_n$ multiplies Eq.~\eqref{eq:P_2to1_smeared} by the exact spin factor
+\begin{equation}\label{eq:W_spin}
+W_{\mathrm{spin}}(\bm{\zeta}_p, \bm{\zeta}_n) = \langle\chi_p\otimes\chi_n|\hat{P}_{S=1}|\chi_p\otimes\chi_n\rangle = \frac{3 + \bm{\zeta}_p\cdot\bm{\zeta}_n}{4}.
+\end{equation}
+Let us check the three physical limits of Eq.~\eqref{eq:W_spin}:
+\begin{itemize}
+\item For \emph{unpolarized nucleons} ($\bm{\zeta}_p = \bm{\zeta}_n = \bm{0}$), $W_{\mathrm{spin}} = \frac{3}{4}$, recovering the familiar statistical spin-degeneracy factor $3/(2\times 2) = 3/4$ automatically.
+\item For \emph{parallel-polarized nucleons} ($\bm{\zeta}_p = \bm{\zeta}_n$ with $|\bm{\zeta}|=1$, e.g., aligned in a vortical heavy-ion collision), $W_{\mathrm{spin}} = 1$, enhancing deuteron coalescence by $33\%$ over unpolarized matter and producing vector-polarized deuterons.
+\item For \emph{opposite product spins} ($\bm{\zeta}_p = -\bm{\zeta}_n$, $|\bm{\zeta}|=1$), $W_{\mathrm{spin}} = \frac{1}{2}$ (reflecting the $|S=1,m_S=0\rangle$ component of $|\uparrow\downarrow\rangle$), while for an entangled spin-singlet pair ($\mean{\hat{\bm{\sigma}}_p\cdot\hat{\bm{\sigma}}_n} = -3$), $W_{\mathrm{spin}} = 0$ identically.
+\end{itemize}
+
+\section{Fermionic Antisymmetrization, Fock Exchange, and Momentum-Dependent EoS Hardening}\label{sec:antisym}
+
+Up to this point we treated distinct nucleons as distinguishable wave packets, which raises two immediate physical questions: (i) If we enforce exact Fermi--Dirac antisymmetrization for identical protons and neutrons, does the computational cost become prohibitive for heavy-ion collisions? (ii) How does the resulting nuclear equation of state (EoS) harden with collision energy, and how do Fock exchange terms modify the high-momentum mean field? Because every single-particle state in our framework is a Gaussian spinor wave packet, both questions have remarkably simple analytical answers.
+
+\subsection{Slater-Determinant Transition Probability and \texorpdfstring{$O(N^4)\to O(N^3)$}{O(N^4) to O(N^3)} Scaling via Hubbard--Stratonovich}
+
+Because nucleons are spin-$1/2$ fermions, exchanging all coordinates (position, spin, and isospin $\tau_a \in \{p,n\}$) of any two nucleons must multiply the $N$-nucleon wave function by $-1$. Starting from single-nucleon spin-isospin Gaussian states $|\phi_a\rangle = |\psi_a\rangle\otimes|\chi_a\rangle\otimes|\tau_a\rangle$, the antisymmetrized $N$-nucleon trial state is the normalized Slater determinant
+\begin{equation}\label{eq:slater_det}
+|\Psi_{\mathrm{det}}(t)\rangle = \frac{1}{\sqrt{N!\,\det B(t)}}\,\det_{a,b}\!\big[\phi_a(x_b,t)\big],
+\qquad B_{ab}(t) \equiv \langle\phi_a(t)|\phi_b(t)\rangle,
+\end{equation}
+where $B(t)$ is the $N\times N$ Hermitian single-particle overlap matrix. Notice first that $\langle p|n\rangle = 0$, so $B$ splits immediately into two decoupled $(Z\times Z)$ proton and $((N-Z)\times(N-Z))$ neutron blocks. For two isotropic packets of width parameter $A_0$ (generalizing directly to $3\times 3$ Lorentz-contracted matrices $A_a, A_b$ by replacing $2A_0 \to A_a^* + A_b$), completing the Gaussian square gives the exact squared overlap
+\begin{equation}\label{eq:Bab_sq}
+|B_{ab}|^2 = \delta_{\tau_a\tau_b}\,\frac{1 + \bm{\zeta}_a\cdot\bm{\zeta}_b}{2}\,
+\exp\!\left[-A_0(\bm{X}_a-\bm{X}_b)^2 - \frac{(\bm{P}_a-\bm{P}_b)^2}{4 A_0}\right].
+\end{equation}
+Notice what Eq.~\eqref{eq:Bab_sq} says physically: two nucleons overlap in Hilbert space ($|B_{ab}|^2 \to 1$) \emph{only} when they have the same isospin, aligned spins, \emph{and} simultaneously close centers in both position ($|\bm{X}_a-\bm{X}_b| \lesssim \sigma_0$) and momentum ($|\bm{P}_a-\bm{P}_b| \lesssim 1/\sigma_0$).
+
+Why are traditional antisymmetrized molecular dynamics models such as FMD~\cite{Feldmeier1990} and AMD~\cite{Ono1992} computationally expensive for heavy nuclei like $\mathrm{Au}+\mathrm{Au}$ ($N \approx 400$)? Because evaluating a direct two-body potential $\sum_{i<j}\hat{V}_{ij}$ in the Slater-determinant state~\eqref{eq:slater_det} requires a quadruple sum over four single-particle labels, $\frac{1}{2}\sum_{a,b,c,d} V_{abcd}\big(B^{-1}_{ba}B^{-1}_{dc} - B^{-1}_{da}B^{-1}_{bc}\big)$, which scales as $O(N^4)$ ($\sim 2.5\times 10^{10}$ operations per force evaluation at $N=400$).
+
+In our path-integral formulation with Hubbard--Stratonovich auxiliary fields (Sec.~\ref{sec:hs}), the two-body meson exchange has \emph{already} been decoupled into one-body propagation in the background fields $(\bar{\sigma},\bar{\omega}_\mu)$. Over an infinitesimal step $dt$, the $N$-body evolution operator factorizes into a product of identical one-body worldline propagators, $\hat{U}[\bar{\sigma},\bar{\omega}](dt) = \bigotimes_{i=1}^N \hat{K}_1[\bar{\sigma},\bar{\omega}](dt)$. By the standard determinant identity for one-body operators acting on a Slater determinant, the $N!$ permutations collapse into a \emph{single} $N\times N$ determinant:
+\begin{equation}\label{eq:det_transition}
+\langle\Psi_{\mathrm{det}}(t+dt)|\hat{U}[\bar{\sigma},\bar{\omega}](dt)|\Psi_{\mathrm{det}}(t)\rangle
+= \frac{\det_{a,b}\!\big[\langle\phi_a(t+dt)|\hat{K}_1[\bar{\sigma},\bar{\omega}](dt)|\phi_b(t)\rangle\big]}{\sqrt{\det B(t+dt)\,\det B(t)}}.
+\end{equation}
+Evaluating and differentiating an $N\times N$ determinant via LU decomposition costs only $O(N^3)$ instead of $O(N^4)$---and because protons and neutrons decouple, $2\times(200)^3 \approx 1.6\times 10^7$ operations per step is completely practical on modern hardware. Furthermore, we do \emph{not} need to antisymmetrize a dense $3N\times 3N$ correlated matrix across all $N$ nucleons (which would cost $O(N!)$): unbound nucleons evolve inside the single-particle Slater determinant~\eqref{eq:det_transition}, while tightly bound light clusters ($d, t, {}^3\mathrm{He}$) propagate as explicit composite worldline species coupled through the $2\leftrightarrow 1$ reactions of Sec.~\ref{sec:deut_2to1}.
+
+\subsection{K\"ahler Symplectic Structure vs.\ Canonical Pauli Reduction and Normalized Fock Exchange}
+
+Before expanding in pairs, note a fundamental symplectic property of the normalized Slater determinant~\eqref{eq:slater_det}. Antisymmetrization modifies \emph{both} the Hamiltonian expectation value $\mean{\hat{H}}_{\mathrm{det}}$ \emph{and} the kinematic Berry one-form $i\langle\Psi_{\mathrm{det}}|\dot{\Psi}_{\mathrm{det}}\rangle = i\sum_{a,b}(B^{-1})_{ba}\langle\phi_a|\dot{\phi}_b\rangle - \frac{i}{2}\frac{d}{dt}\ln\det B$: for two identical 1D packets separated by $(R, 2p)$ at fixed width $A_0$, $i\langle\Psi_{\mathrm{det}}|d\Psi_{\mathrm{det}}\rangle = (p\,dR - e^{-D}R\,dp)/(1 - e^{-D})$ ($D = A_0 R^2 + p^2/A_0$), whose exterior derivative differs from $dp\wedge dR$ already at $O(e^{-D})$. Consequently, maximizing the exact Slater-determinant overlap~\eqref{eq:det_transition} (as in FMD/AMD~\cite{Feldmeier1990,Ono1992}) yields the \emph{non-canonical K\"ahler equations} $\sum_\beta\mathcal{C}_{\alpha\beta}^{\mathrm{det}}\dot{q}_\beta = \partial\mean{\hat{H}}_{\mathrm{det}}/\partial q_\alpha^*$ ($\mathcal{C}_{\alpha\beta}^{\mathrm{det}} = i\partial_{q_\alpha^*}\partial_{q_\beta}\ln\det B$). For free identical fermions ($\hat{H} = \sum_i\hat{T}_i$), $\mathcal{C}^{\mathrm{det}}$ cancels $-\partial\Delta T_{\mathrm{Pauli}}/\partial q_\alpha^*$ identically so free Gaussian centers remain unaccelerated ($\dot{\bm{P}}_a = \bm{0}$, matching $\det_{a,b}\langle\phi_a(t+dt)|U_1(dt)|\phi_b(t)\rangle/\det B = 1$). By contrast, practical $O(N^2)$ heavy-ion codes that avoid $O(N^3)$ K\"ahler inversions by evolving canonical phase-space coordinates $(\bm{X}_a^{\mathrm{can}},\bm{P}_a^{\mathrm{can}})$ under standard Hamilton equations with $H_{\mathrm{eff}} = \mean{\hat{H}}_{\mathrm{det}}$~\cite{Maruyama1996} define an \emph{effective canonical Pauli-potential model} (mapping the K\"ahler metric singularity at $D\to 0$ into a repulsive phase-space core that deflects overlapping trajectories even in the absence of two-body forces).
+
+Let us write down the exact two-fermion kinetic and potential expectation values entering $\mean{\hat{H}}_{\mathrm{det}}$ for $|\Psi_{ab}\rangle = [2(1 - |B_{ab}|^2)]^{-1/2}(|\phi_a\phi_b\rangle - |\phi_b\phi_a\rangle)$:
+\begin{enumerate}
+\item \emph{Anisotropic relativistic Pauli kinetic excess}: Using our quadratic relativistic kinetic expansion~\eqref{eq:E_quad_dp} around the pair velocity $\bm{v}$ with inverse-mass tensor $\mathcal{M}_{\mathrm{rel}}^{*-1} = (\bm{I}_3 - \bm{v}\bm{v}^T)/E^*$ and $3\times 3$ real width matrix $A_R$, subtracting the distinguishable kinetic energy from $\langle\Psi_{ab}|\hat{T}^{(2)}|\Psi_{ab}\rangle$ gives the exact tensor excess
+\begin{equation}\label{eq:V_pauli}
+\Delta T_{\mathrm{Pauli}}(\bm{R}_{ab},\Delta\bm{P}_{ab}) = \frac{\eta_{ab}\,e^{-D_{ab}}}{1 - \eta_{ab}\,e^{-D_{ab}}}
+\left[\big(A_R\bm{R}_{ab}\big)^T\mathcal{M}_{\mathrm{rel}}^{*-1}\big(A_R\bm{R}_{ab}\big) + \frac{1}{4}\Delta\bm{P}_{ab}^T\mathcal{M}_{\mathrm{rel}}^{*-1}\Delta\bm{P}_{ab}\right],
+\end{equation}
+where $D_{ab} \equiv \bm{R}_{ab}^T A_R\bm{R}_{ab} + \frac{1}{4}\Delta\bm{P}_{ab}^T A_R^{-1}\Delta\bm{P}_{ab}$ and $\eta_{ab} \equiv \delta_{\tau_a\tau_b}\frac{1}{2}(1 + \bm{\zeta}_a\cdot\bm{\zeta}_b) \in [0,1]$. Notice the tensor structure of Eq.~\eqref{eq:V_pauli}: for \emph{isotropic} widths $A_R = A_0\bm{I}_3$ at $\Delta\bm{P}_{ab} = \bm{0}$, $\Delta T_{\mathrm{Pauli}} = A_0^2(\bm{R}_{ab}^T\mathcal{M}_{\mathrm{rel}}^{*-1}\bm{R}_{ab})\frac{s}{1-s}$ ($s=\eta_{ab}e^{-A_0 R_{ab}^2}$), giving $\frac{A_0^2 R^2}{\gamma^3 m^*}\frac{s}{1-s}$ longitudinally ($\bm{R}_{ab}\parallel\bm{v}$) versus $\frac{A_0^2 R^2}{\gamma m^*}\frac{s}{1-s}$ transversely ($\bm{R}_{ab}\perp\bm{v}$). Conversely, for \emph{Lorentz-contracted} co-moving packets $A_R = A_0[\bm{I}_3 + (\gamma^2-1)\hat{\bm{v}}\hat{\bm{v}}^T]$, $(A_{R,\parallel}R_\parallel)^2(\gamma^3 m^*)^{-1} = \frac{A_0}{\gamma m^*}(\gamma^2 A_0 R_\parallel^2)$, so $A_R\mathcal{M}_{\mathrm{rel}}^{*-1}A_R = \frac{A_0}{\gamma m^*}A_R$ and Eq.~\eqref{eq:V_pauli} simplifies to $\frac{A_0}{\gamma m^*}\frac{D_{ab}\eta_{ab}e^{-D_{ab}}}{1 - \eta_{ab}e^{-D_{ab}}}$, approaching $A_0/(\gamma m^*)$ smoothly as $D_{ab}\to 0$ ($\eta_{ab}=1$).
+\item \emph{Normalized two-fermion interaction energy and Gaussian Fock integral}: For non-orthogonal packets ($|B_{ab}|^2 = \eta_{ab}e^{-D_{ab}} \neq 0$) interacting via $V_M(\bm{r}) = V_{M,0}\exp(-\mu_M\bm{r}^2)$, the spatial exchange integral is an exact 3D Gaussian (shown here for $A_R = A_0\bm{I}_3$, generalizing axis-by-axis to diagonal $A_R$):
+\begin{equation}\label{eq:I_fock}
+I_{\mathrm{Fock},M}(\bm{R}_{ab},\Delta\bm{P}_{ab}) = V_{M,0}\left(\frac{A_0}{A_0 + \mu_M}\right)^{\!3/2}
+\exp\!\left[-A_0(\bm{X}_a-\bm{X}_b)^2 - \frac{(\bm{P}_a-\bm{P}_b)^2}{4(A_0 + \mu_M)}\right],
+\end{equation}
+and the \emph{normalized} two-fermion expectation value divides both the direct matrix element $V_{\mathrm{direct},M} = \langle\phi_a\phi_b|\hat{V}_M|\phi_a\phi_b\rangle$ and the exchange term by the Slater norm $1 - \eta_{ab}e^{-D_{ab}}$:
+\begin{equation}\label{eq:V_det_norm}
+\begin{aligned}
+\mean{\hat{V}_M}_{\mathrm{det}} &= \frac{V_{\mathrm{direct},M}(\bm{R}_{ab}) - \eta_{ab}\,I_{\mathrm{Fock},M}(\bm{R}_{ab},\Delta\bm{P}_{ab})}{1 - \eta_{ab}\,e^{-D_{ab}}}\\
+&= V_{\mathrm{direct},M} + \frac{\eta_{ab}\big(e^{-D_{ab}}V_{\mathrm{direct},M} - I_{\mathrm{Fock},M}\big)}{1 - \eta_{ab}\,e^{-D_{ab}}}.
+\end{aligned}
+\end{equation}
+Retaining the norm counterterm $e^{-D_{ab}}V_{\mathrm{direct},M}$ and denominator $1 - \eta_{ab}e^{-D_{ab}}$ in Eq.~\eqref{eq:V_det_norm} is essential: for a constant potential ($\mu_M\to 0$, $V_M = V_{M,0}$), $I_{\mathrm{Fock},M} = V_{M,0}e^{-D_{ab}}$ cancels $e^{-D_{ab}}V_{\mathrm{direct},M}$ so $\mean{V_{M,0}}_{\mathrm{det}} \equiv V_{M,0}$ produces zero spurious force, while at $D_{ab}\to 0$ ($\eta_{ab}=1$) $V_{\mathrm{direct},M}(\bm{0}) = I_{\mathrm{Fock},M}(\bm{0},\bm{0}) = V_{M,0}[A_0/(A_0+\mu_M)]^{3/2}$ cancels the $0/0$ denominator smoothly to $V_{M,0}[A_0/(A_0+\mu_M)]^{5/2}$.
+\end{enumerate}
+
+\subsection{Momentum-Dependent EoS Hardening and High-Energy Optical-Potential Regulation}
+
+In non-relativistic Skyrme QMD~\cite{Aichelin1991}, a density-only potential $U(n_B) = \alpha(n_B/n_0) + \beta(n_B/n_0)^\gamma$ exerts the \emph{exact same} force on a fast $1~\mathrm{GeV}$ projectile nucleon as on a nucleon at rest, forcing non-relativistic models to add phenomenological momentum-dependent potentials $V_{\mathrm{MD}}(\bm{p}_1-\bm{p}_2) \propto \ln^2(1 + a\Delta\bm{p}^2)$ by hand to reproduce empirical flow and optical data.
+
+Why does relativistic $\sigma$--$\omega$ worldline QMD generate momentum-dependent EoS hardening \emph{automatically}, and what extra physics do Fock exchange~\eqref{eq:I_fock} and vertex structure add at high energy? Subtracting the free energy $E_{\mathrm{free}}(p) = \sqrt{\bm{p}^2+m^2}$ from the worldline single-particle energy $H_a(\bm{p}) = \sqrt{\bm{p}^2 + (m - g_\sigma\bar{\sigma})^2} + g_\omega\bar{\omega}_0$ in rest-frame nuclear matter gives the effective optical potential felt by a nucleon of momentum $\bm{p}$:
+\begin{equation}\label{eq:U_eff_eos}
+U_{\mathrm{eff}}(\bm{p}) = \sqrt{\bm{p}^2 + (m - g_\sigma\bar{\sigma})^2} + g_\omega\bar{\omega}_0 - \sqrt{\bm{p}^2 + m^2}
+\;\approx\; g_\omega\bar{\omega}_0 - \frac{m}{\sqrt{\bm{p}^2 + m^2}}\,g_\sigma\bar{\sigma}.
+\end{equation}
+Look at the Lorentz factor $1/\gamma = m/\sqrt{\bm{p}^2+m^2}$ multiplying the scalar attraction:
+\begin{itemize}
+\item At zero momentum ($\bm{p}=\bm{0}$), large scalar attraction ($-g_\sigma\bar{\sigma} \approx -330~\mathrm{MeV}$) slightly outweighs vector repulsion ($+g_\omega\bar{\omega}_0 \approx +275~\mathrm{MeV}$), binding nuclear matter by $U_{\mathrm{eff}}(0) \approx -55~\mathrm{MeV}$.
+\item As nucleon kinetic energy $E_{\mathrm{kin}} = E_{\mathrm{free}} - m$ increases, $1/\gamma$ suppresses scalar attraction while leaving $\bar{\omega}_0$ vector repulsion untouched (and in colliding nuclear slabs, opposite baryon currents $\bm{v}_1 = -\bm{v}_2$ further amplify vector repulsion by $1 - \bm{v}_1\cdot\bm{v}_2 = 1 + v^2$). Consequently, $U_{\mathrm{eff}}(E_{\mathrm{kin}})$ crosses zero near $E_{\mathrm{kin}} \approx 180~\mathrm{MeV}$ and turns strongly repulsive, naturally stiffening the effective EoS with beam energy.
+\item Above $E_{\mathrm{kin}} \sim 0.8$--$1.0~\mathrm{GeV}$, however, pure $\sigma$--$\omega$ Hartree becomes \emph{overly} repulsive ($U_{\mathrm{eff}} \to +170~\mathrm{MeV}$), whereas empirical proton--nucleus Dirac optical potentials~\cite{Hama1990} level off near $+50$--$60~\mathrm{MeV}$~\cite{Bouyssy1987,Nara2019}. Including the Gaussian Fock exchange~\eqref{eq:I_fock} naturally softens this high-momentum rise: because the scalar meson is lighter than the vector meson ($m_\sigma < m_\omega$, so $\mu_\sigma < \mu_\omega$), the prefactor $[A_0/(A_0+\mu_M)]^{3/2}$ weights attractive scalar exchange more strongly than short-range vector exchange. With the minus sign of fermion antisymmetrization ($-\eta_{ab} I_{\mathrm{Fock},\sigma} > 0$), Fock exchange supplies net \emph{repulsion} inside the Fermi sea ($p \lesssim k_F$) that vanishes exponentially at high momentum, allowing saturation $U_{\mathrm{eff}}(0) = -55~\mathrm{MeV}$ to be fit with a smaller Hartree vector field $g_\omega\bar{\omega}_0$. Supplemented by a covariant meson--nucleon vertex form factor $(1 + \bm{p}^2/\Lambda^2)^{-1}$ ($\Lambda \sim 1.5$--$2.0~\mathrm{GeV}$ reflecting finite nucleon size), $U_{\mathrm{eff}}(E_{\mathrm{kin}})$ reproduces both low-energy EoS hardening and high-energy saturation seamlessly.
+\end{itemize}
+
+\section{Numerical Results and Physical Applications}\label{sec:numerics}
+
+To illustrate how each piece of the formalism behaves quantitatively, we solve the derived ordinary differential equations numerically (working in natural units converted via $\hbar c = 197.33~\mathrm{MeV\,fm}$ with bare nucleon mass $m = 938.9~\mathrm{MeV}$) across seven benchmark problems corresponding to Subsections~\ref{sec:numerics}.A--\ref{sec:numerics}.G: (A)~free relativistic wave-packet dispersion, bound breathing modes, and synchronized $N$-particle energy--time Gaussian dynamics~\eqref{eq:eom_energy_N}, (B)~$2\to 2$ nucleon--nucleon scattering with relativistic and mean-field effects, (C)~the grid-free Hubbard--Stratonovich derivative expansion and random fluctuations, (D)~coupled $N$--$\Delta$--$\pi$ transport in RMF, (E)~direct $2\to 1$ deuteron coalescence with dynamical nucleon energy widths and microcanonical neighbor recoil, (F)~spin--orbit splitting and spin-triplet deuteron selection, and (G)~fermionic antisymmetrization and Fock-regulated EoS hardening.
+
+\subsection{Free Relativistic Wave-Packet Spreading and Bound Lorentz Contraction}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\textwidth]{fig1_relativistic_spreading.pdf}
+\caption{Relativistic spreading of a free nucleon Gaussian wave packet ($\sigma_0 = 1.0~\mathrm{fm}$) obtained by integrating $\dot{A} = -2i A\,\mathcal{M}_{\mathrm{rel}}^{-1}A$ for $\beta = 0, 0.60, 0.85, 0.96$. (a) Longitudinal RMS width $\sigma_\parallel(t)$ (solid lines: numerical ODE integration; circles: analytical formula~\eqref{eq:free_ratio_preserve}). (b) Transverse RMS width $\sigma_\perp(t)$.}\label{fig:spreading}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\textwidth]{fig2_lorentz_contraction_breathing.pdf}
+\caption{Relativistic Gaussian wave packet in a moving scalar harmonic oscillator potential ($\omega_0 = 0.45~\mathrm{fm}^{-1}$). (a) Stationary probability density $|\psi(x_\parallel,t)|^2$ at $\gamma = 1.0, 1.5, 2.5, 4.0$, showing dynamical Lorentz contraction $\sigma_\parallel = \sigma_0/\gamma$ and peak height $\propto\sqrt{\gamma}$. (b) Breathing oscillations of $\operatorname{Re}A_\parallel/(\gamma^2 A_0)$ (solid curves) and $\operatorname{Re}A_\perp/A_0$ (crosses) when initialized at $0.55\,A_R^{\mathrm{eq}}$, confirming the universal time-dilated frequency $\Omega = 2\omega_0/\gamma$.}\label{fig:breathing}
+\end{figure}
+
+Figure~\ref{fig:spreading} shows the time evolution of the longitudinal width $\sigma_\parallel(t)$ and transverse width $\sigma_\perp(t)$ for a free nucleon initialized with rest-frame width $\sigma_0 = 1.0~\mathrm{fm}$ at four velocities $\beta = v/c \in \{0, 0.60, 0.85, 0.96\}$. At $\beta = 0$ ($\gamma = 1$), both widths grow identically from $1.0~\mathrm{fm}$ to $1.61~\mathrm{fm}$ over $12~\mathrm{fm}/c$ as the wave packet disperses. At relativistic speeds ($\beta = 0.96$, $\gamma = 3.57$), the initial longitudinal width is contracted to $1.0/3.57 \approx 0.28~\mathrm{fm}$, and because the longitudinal inverse mass is suppressed by $1/\gamma^3 \approx 0.022$, its width barely changes over $12~\mathrm{fm}/c$ (a typical heavy-ion fireball lifetime), matching the analytical formula~\eqref{eq:free_ratio_preserve} to machine precision and maintaining $\sigma_\parallel(t)/\sigma_\perp(t) = 1/\gamma$ throughout.
+
+Figure~\ref{fig:breathing} tests a nucleon trapped in a co-moving scalar harmonic oscillator ($\omega_0 = 0.45~\mathrm{fm}^{-1}$). Panel~(a) plots the stationary density profile $|\psi(x_\parallel - vt)|^2$: as $\gamma$ increases from $1$ to $4$, the restoring force drives $A_{R,\parallel}^{\mathrm{eq}} = \gamma^2 A_0$, narrowing the packet by $1/\gamma$ while raising its peak density to keep $\int|\psi|^2 dx_\parallel = 1$. In panel~(b), we start the packet out of equilibrium at $A_R(0) = 0.55\,A_R^{\mathrm{eq}}$ so that its width breathes in and out. Plotting the rescaled longitudinal inverse width $\operatorname{Re}A_\parallel(t)/(\gamma^2 A_0)$ (solid curves) on top of the transverse inverse width $\operatorname{Re}A_\perp(t)/A_0$ (crosses) shows that both curves fall right on top of each other and slow down by $1/\gamma$ as $\gamma$ grows, directly verifying $\Omega_\parallel = \Omega_\perp = 2\omega_0/\gamma$.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\textwidth]{fig13_energy_time_dynamics.pdf}
+\caption{Direct numerical integration of the synchronized $N$-particle energy--time Gaussian equations~\eqref{eq:eom_energy_N} in the reciprocal virtuality covariance $Z_{E,a}(t) = A_{E,a}^{-1}(t)$ during an asymmetric relativistic $2\to 2$ nucleon collision ($P_{1z}(0) = +1.10~\mathrm{GeV}/c$, $P_{2z}(0) = -0.25~\mathrm{GeV}/c$, $b = 0.75~\mathrm{fm}$, $\gamma_1 \neq \gamma_2$). (a)~Internal clock offsets $10\times(\mean{t_a} - t)$ for fast projectile $N_1$ (green solid) and slower target $N_2$ (blue dashed), showing zero free-flight drift and bounded Wigner time delay ($|\mean{t_1}-\mean{t_2}| = 0.15~\mathrm{fm}/c$, purple dash-dotted) in contrast to the diverging 4D equal-proper-time drift $T_1(\tau)-T_2(\tau)$ (red dotted). (b)~Single-particle energies $0.1\times(\mean{E_a}-m_N)$ returning onto the exact vacuum mass shell $\sqrt{\bm{P}_1^2+m_N^2}-m_N$ (green open circles), exact total energy conservation $\Delta(\mean{E_1}+\mean{E_2}) \equiv 0$ ($|\Delta E| = 2.3\times 10^{-13}~\mathrm{MeV}$, black dotted), and off-shell virtuality width $\sigma_{E,a}^{\mathrm{off}}(t)$ starting at $0~\mathrm{MeV}$ on shell, peaking during collision, and relaxing back toward $0~\mathrm{MeV}$ in vacuum.}\label{fig:energy_time}
+\end{figure}
+
+Figure~\ref{fig:energy_time} directly integrates our energy--time probe Gaussian equations~\eqref{eq:eom_energy_N} for an asymmetric relativistic collision ($P_{1z}=1.10~\mathrm{GeV}/c$, $P_{2z}=-0.25~\mathrm{GeV}/c$, $\gamma_1 = 1.54 \neq \gamma_2 = 1.03$). In panel~(a), whereas unsynchronized 4D proper-time evolution drifts apart linearly to $T_1 - T_2 > 9.5~\mathrm{fm}/c$ (red dotted), $\dot{\mean{t_a}} = 1 - \operatorname{Re}\Sigma_a^{R\prime}$ keeps both clocks strictly synchronized in free flight while accumulating positive Wigner time delays $\Delta\mean{t_1} = 0.44~\mathrm{fm}/c$ and $\Delta\mean{t_2} = 0.58~\mathrm{fm}/c$ across overlap. In panel~(b), total energy $\mean{E_1} + \mean{E_2}$ is conserved to $2.3\times 10^{-13}~\mathrm{MeV}$, outgoing energies return onto the exact vacuum mass shell $\sqrt{\bm{P}_a^2+m_N^2}$, and the nonsingular off-shell virtuality widths $\sigma_{E,1}^{\mathrm{off}}(t)$ and $\sigma_{E,2}^{\mathrm{off}}(t)$ rise from $0~\mathrm{MeV}$ in vacuum to peaks of $30.8~\mathrm{MeV}$ and $49.8~\mathrm{MeV}$ during overlap before relaxing exponentially back toward $0~\mathrm{MeV}$ ($\sim 1~\mathrm{MeV}$ by $t=20~\mathrm{fm}/c$) as the nucleons separate.
+
+\subsection{\texorpdfstring{$2\to 2$}{2->2} Nucleon--Nucleon Scattering: Relativistic vs.\ Non-Relativistic and Mean-Field Effects}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.98\textwidth]{fig5_2x2_trajectories_ellipses.pdf}
+\caption{$2\to 2$ nucleon--nucleon scattering in the $(z,x)$ reaction plane at center-of-mass momentum $P_{\mathrm{CM}} = 0.78~\mathrm{GeV}/c$ and impact parameter $b = 1.05~\mathrm{fm}$. (a) Packet-center trajectories comparing non-relativistic QMD (dashed blue, net attractive deflection), relativistic worldline QMD in vacuum ($m^*/m=1$, green, repulsive deflection), relativistic QMD in a dense nuclear mean field ($m^*/m=0.62$, red), and in a sheared rotational vector field ($\nabla\times\bar{\bm{\omega}}\neq 0$, purple dash-dotted). (b,c) Snapshots of the $1\sigma$ spatial width ellipses along the trajectories in non-relativistic vs.\ relativistic worldline QMD.}\label{fig:scat_traj}
+\end{figure}
+
+Next, we simulate binary $2\to 2$ nucleon--nucleon scattering in the two-dimensional $(z,x)$ reaction plane (beam along $\pm z$, impact parameter $b$ along $x$), evolving the full $4\times 4$ correlated complex symmetric matrix $A(t)$ for coordinates $(z_1, x_1, z_2, x_2)$. To compare non-relativistic and relativistic dynamics on an equal footing, we model the two-body $NN$ interaction as the sum of an intermediate-range attractive $\sigma$-exchange Gaussian and a shorter-range repulsive $\omega$-exchange Gaussian (explicit formulas for all 2D Gaussian expectations, gradients, and curvature matrices are derived in Appendix~\ref{app:twobody}).
+
+Why does relativity dramatically alter $2\to 2$ nucleon scattering even for the \emph{exact same} rest-frame $\sigma$ and $\omega$ couplings? Look at how two colliding nucleons with velocities $\bm{v}_1 = +\bm{v}$ and $\bm{v}_2 = -\bm{v}$ couple to $\sigma$ and $\omega_\mu$ in the worldline action~\eqref{eq:A_full_fields}:
+\begin{itemize}
+\item Scalar $\sigma$ exchange couples to scalar densities $\rho_{S,1}\rho_{S,2}$, carrying a factor of $(m^*/E_1^*)(m^*/E_2^*) = 1/\gamma^{*2} = 1 - v^2$, which \emph{weakens} attraction as collision speed increases.
+\item Vector $\omega_\mu$ exchange couples to the Minkowski product of four-currents $g_{\mu\nu}J_1^\mu J_2^\nu \propto (1 - \bm{v}_1\cdot\bm{v}_2) = 1 + v^2$ for head-on antiparallel velocities ($\bm{v}_2 = -\bm{v}_1$), because in addition to static $\omega_0$ repulsion, two opposite baryon currents repel magnetically just like two antiparallel electric currents. Thus vector repulsion \emph{grows} with collision energy.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\textwidth]{fig6_deflection_angle_scans.pdf}
+\caption{Center-of-mass scattering angle $\Theta_{\mathrm{CM}}$ in $2\to 2$ collisions. (a) Impact-parameter dependence $\Theta_{\mathrm{CM}}(b)$ at $P_{\mathrm{CM}} = 0.70~\mathrm{GeV}/c$ comparing non-relativistic dynamic-width QMD, relativistic fixed-width QMD, relativistic dynamic-width worldline QMD in vacuum ($m^*/m=1$), and in dense nuclear matter ($m^*/m=0.62$). (b) Momentum scan $\Theta_{\mathrm{CM}}(P_{\mathrm{CM}})$ at $b=1.0~\mathrm{fm}$, showing how relativistic worldline QMD matches non-relativistic attraction at low momentum and flips to repulsion above $P_{\mathrm{CM}} \approx 0.36~\mathrm{GeV}/c$ ($0.27~\mathrm{GeV}/c$ in dense matter).}\label{fig:deflection}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\textwidth]{fig7_2x2_widths_entanglement.pdf}
+\caption{Wave-packet widths and two-body correlations during $2\to 2$ scattering ($P_{\mathrm{CM}} = 0.78~\mathrm{GeV}/c$, $b = 0.95~\mathrm{fm}$). (a) Single-nucleon longitudinal ($\sigma_z$) and transverse ($\sigma_x$) RMS widths versus time. (b) Buildup of the dimensionless inter-nucleon correlation $\|\Sigma_{12}\|_F/\sqrt{\|\Sigma_{11}\|_F\|\Sigma_{22}\|_F}$ across the collision.}\label{fig:entanglement}
+\end{figure}
+
+Figure~\ref{fig:scat_traj}(a) and Fig.~\ref{fig:deflection} show this effect clearly. In non-relativistic QMD (where the potential $V_\omega - V_\sigma$ has no velocity factors), the intermediate-range attractive pocket dominates at $b = 1.0~\mathrm{fm}$, pulling the two nucleons slightly toward each other ($\Theta_{\mathrm{CM}} < 0$) at all momenta. In relativistic worldline QMD (green solid curve), $\Theta_{\mathrm{CM}}(P_{\mathrm{CM}})$ agrees with the non-relativistic attractive angle at low momentum ($P_{\mathrm{CM}} \lesssim 0.25~\mathrm{GeV}/c$), crosses zero around $P_{\mathrm{CM}} \approx 0.36~\mathrm{GeV}/c$, and becomes strongly \emph{repulsive} ($\Theta_{\mathrm{CM}} > 0$) at higher momenta---reproducing the well-known attractive-to-repulsive transition of empirical nucleon--nucleus optical potentials and heavy-ion directed flow ($v_1$) balance energies.
+
+When the collision occurs inside dense nuclear matter where the background scalar mean field lowers the nucleon mass to $m^*/m = 0.62$ (red curves in Figs.~\ref{fig:scat_traj}--\ref{fig:entanglement}), at fixed momentum $P_{\mathrm{CM}}$ the effective speed $v^* = P_{\mathrm{CM}}/\sqrt{P_{\mathrm{CM}}^2 + m^{*2}}$ is larger and $m^*/E^*$ is smaller. This suppresses scalar attraction even further, shifting the attractive-to-repulsive crossing down to $0.27~\mathrm{GeV}/c$ and increasing the repulsive bounce angle by $\sim 45\%$. Adding a background longitudinal velocity shear $\bar{\omega}_z \propto x$ ($\nabla\times\bar{\bm{\omega}} \neq 0$, purple dash-dotted curve in Fig.~\ref{fig:scat_traj}(a)) pushes both nucleons sideways via the rotational force $+g_\omega\bm{v}_a\times(\nabla\times\bar{\bm{\omega}})$. Comparing fixed versus time-dependent widths in Fig.~\ref{fig:deflection}(a) also shows that natural wave-packet spreading during approach softens the sharp peak in $\Theta_{\mathrm{CM}}(b)$, while Fig.~\ref{fig:entanglement}(b) shows how the collision builds up genuine two-particle spatial correlation $\Sigma_{12}(t)$ from zero, amplified by nearly a factor of two when $m^*/m = 0.62$.
+
+\subsection{Hubbard--Stratonovich Derivative Expansion and Random Fluctuations}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\textwidth]{fig8_hubbard_stratonovich_rmf.pdf}
+\caption{Hubbard--Stratonovich approximations in relativistic $2\to 2$ scattering ($P_{\mathrm{CM}} = 0.70~\mathrm{GeV}/c$, $m_\sigma = 550~\mathrm{MeV}$, $m_\omega = 783~\mathrm{MeV}$). (a) Exact finite-range meson exchange (green solid) compared against the grid-free leading-order contact HS approximation (blue dashed) and the first derivative correction~\eqref{eq:hs_analytic_fields} (orange dots). (b) Density-dependent $\sigma$-mass screening~\eqref{eq:m_sigma_screen} (red solid) and event-by-event scattering-angle spread ($\pm 1\sigma$ shaded band) from random HS field fluctuations.}\label{fig:hs}
+\end{figure}
+
+Figure~\ref{fig:hs}(a) tests the analytical grid-free Hubbard--Stratonovich expansion~\eqref{eq:hs_analytic_fields} using physical Walecka meson masses ($m_\sigma = 550~\mathrm{MeV}$, $m_\omega = 783~\mathrm{MeV}$). Even the zeroth-order contact approximation $G_\sigma\rho_S, G_\omega J_B^\mu$ (blue dashed) comes within $4\%$ of the exact finite-range meson-exchange deflection angle, and keeping the single derivative term $-\nabla^2/m_M^2$ (orange dots) reproduces the exact curve across all impact parameters without needing any spatial PDE grid. Figure~\ref{fig:hs}(b) shows that the density-dependent $\sigma$-mass shift~\eqref{eq:m_sigma_screen} screens attraction (raising $\Theta_{\mathrm{CM}}$), while random HS noise fluctuations $\xi(\bm{x},t)$ produce an event-by-event spread around the mean trajectory.
+
+\subsection{Coupled Transport of \texorpdfstring{$N$}{N} Nucleons, \texorpdfstring{$\Delta$}{Delta} Resonances, and Pions in RMF}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\textwidth]{fig9_inelastic_reactions.pdf}
+\caption{Coupled $N$--$\Delta$--$\pi$ dynamics in relativistic mean fields (Sec.~\ref{sec:inelastic}). (a) Unitarized inelastic probability $P(NN\to N\Delta)$ versus center-of-mass energy $\sqrt{s}$, comparing the sharp plane-wave threshold limit ($\sigma_0\to\infty$, grey dashed) against finite-width Gaussian wave packets ($\sigma_0 = 0.75~\mathrm{fm}$) at $b = 0.6~\mathrm{fm}$ and $b = 1.4~\mathrm{fm}$ in vacuum ($m^*/m=1$) and in dense nuclear matter ($m^*/m=0.68$). (b) Time evolution of nucleon ($N/B$), resonance ($\Delta/B$), and pion ($\pi/B$) multiplicities per baryon in warm compressed matter ($n_B = 1.8\,n_0$, $T = 115~\mathrm{MeV}$), comparing vacuum masses (solid) with RMF effective masses ($m^*/m=0.68$, dashed).}\label{fig:inelastic}
+\end{figure}
+
+Figure~\ref{fig:inelastic} illustrates the multi-species $\{N,\Delta,\pi\}$ RMF transport system of Sec.~\ref{sec:inelastic} (evaluated with the canonical $(2E_a)^{-1/2}$ phase-space factors and $P$-wave hadronic form-factor scale $\Lambda = 1.8~\mathrm{fm}^{-1}$). In panel~(a), whereas plane waves with a narrow $\Delta$ resonance exhibit a sharp kink at $m_N + m_\Delta = 2.171~\mathrm{GeV}$ (grey dashed), finite-width Gaussian wave packets ($\sigma_0 = 0.75~\mathrm{fm}$) smoothly smear the threshold downward to $\sqrt{s} \approx 2.04~\mathrm{GeV}$, while Gaussian spatial overlap naturally suppresses $P(NN\to N\Delta)$ at larger impact parameters ($b = 1.4~\mathrm{fm}$ vs.\ $0.6~\mathrm{fm}$) without any black-disk cutoff. Panel~(b) evolves the coupled $N + N \leftrightarrow N + \Delta$ and $\Delta \leftrightarrow N + \pi$ transport system: in dense RMF matter ($m^*/m = 0.68$, dashed curves), higher effective baryon thermal speeds $v^* = p^*/E^*$ accelerate $NN\to N\Delta$ excitation and subsequent pion production relative to vacuum (solid curves) while preserving total baryon number $N_N + N_\Delta = B$.
+
+\subsection{Direct \texorpdfstring{$2\to 1$}{2->1} Deuteron Formation with Contact Recoil, Off-Shell Widths, and In-Medium Survival}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\textwidth]{fig10_deuteron_2to1_smeared.pdf}
+\caption{Direct $2\leftrightarrow 1$ deuteron coalescence and breakup combining parameter-free three-packet contact recoil bandwidth $\omega_{\mathrm{rec}} = 37.3~\mathrm{MeV}$, dynamical off-shell virtuality widths $\sigma_{E,N}^{\mathrm{off}}$, and microcanonical neighbor recoil (Sec.~\ref{sec:deut_2to1}, $T = 120~\mathrm{MeV}$). (a)~Formation weight $w_{2\to 1}(p+n\to d)$ at $r_0 = 1.0~\mathrm{fm}$ ($\gamma_{\mathrm{med}}\tau = 0.9$) versus relative momentum $q_{pn}$, contrasting strict on-shell zero-recoil capture ($\omega_{\mathrm{rec}}=0, \sigma_{E,N}^{\mathrm{off}}=0$, purple dotted) and narrow $\omega_{\mathrm{rec}}=12~\mathrm{MeV}$ capture (blue dash-dotted) against the parameter-free three-packet contact recoil profile ($\omega_{\mathrm{rec}} = 37.3~\mathrm{MeV}$, orange dashed) and off-shell broadened expansion ($\sigma_{E,N}^{\mathrm{off}} = 22~\mathrm{MeV}$, green) and dense fireball ($\sigma_{E,N}^{\mathrm{off}} = 35~\mathrm{MeV}$, red) profiles. (b)~Time evolution of $N_d(t)/N_d^{\mathrm{eq}}$ comparing off-shell vs.\ on-shell ($\sigma_{E,N}^{\mathrm{off}}=0$) nucleons at $\gamma_{\mathrm{med}} = 0.22~\mathrm{fm}^{-1}$, dilute $O(\rho)$ scaling ($\gamma_{\mathrm{med}} = 0.025~\mathrm{fm}^{-1}$), and kinetic freeze-out in an expanding fireball ($\gamma_{\mathrm{med}},\sigma_{E,N}^{\mathrm{off}}\to 0$, red solid) overlaid with an explicit $4000$-ensemble microcanonical $p+n+k\leftrightarrow d+k'$ K\"all\'en-recoil Monte Carlo simulation (open red circles, $|\Delta E| = 1.4\times 10^{-12}~\mathrm{MeV}$).}\label{fig:deut_2to1}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\textwidth]{fig3_in_medium_deuteron.pdf}
+\caption{Real-time wave-packet evolution of a correlated proton--neutron deuteron pair. (a) Relative RMS separation $\sqrt{\mean{(x_p-x_n)^2}}$ in vacuum ($m^*/m=1.0$, blue, stably bound around $2~\mathrm{fm}$), inside dense nuclear matter ($m^*/m=0.52$, green dashed, smooth breakup from enhanced zero-point spreading), and inside a hadron resonance gas ($m^*/m=0.78$ plus random meson kicks, red). (b) Evolution of the dimensionless $p$--$n$ spatial correlation $\rho_{pn} = \Sigma_{pn}/\sqrt{\Sigma_{pp}\Sigma_{nn}}$.}\label{fig:deut_rms}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.95\textwidth]{fig4_joint_density_2d.pdf}
+\caption{Snapshots of the two-nucleon probability density $|\psi(x_p,x_n,t)|^2$ at $t = 0, 6, 15, 28~\mathrm{fm}/c$. Top row (vacuum bound state): the center of mass $x_p+x_n$ spreads freely along the diagonal $x_p=x_n$ while the relative separation $x_p-x_n$ stays tightly confined. Bottom row (hadronic medium): lowered $m^*$ and random meson kicks broaden the distribution perpendicular to the diagonal, dissociating the deuteron.}\label{fig:deut_2d}
+\end{figure}
+
+Finally, Figs.~\ref{fig:deut_2to1}--\ref{fig:deut_2d} examine deuteron formation and survival as a separate topic. Figure~\ref{fig:deut_2to1}(a) evaluates Eq.~\eqref{eq:P_2to1_smeared} with effective energy window $\omega_{\mathrm{eff}} = \sqrt{\omega_{\mathrm{rec}}^2 + 3(\sigma_{E,N}^{\mathrm{off}})^2}$ and M\"ossbauer recoil shift $\delta E_{\mathrm{rec}} = 1.8~\mathrm{MeV}$ at $T = 120~\mathrm{MeV}$ ($\gamma_{\mathrm{med}}\tau = 0.9$): whereas omitting wave-packet contact recoil ($\omega_{\mathrm{rec}} = 0, \sigma_{E,N}^{\mathrm{off}} = 0$, purple dotted) forbids capture identically and $\omega_{\mathrm{rec}} = 12~\mathrm{MeV}$ (blue dash-dotted) cuts off above $q_{pn}\gtrsim 130~\mathrm{MeV}/c$, the parameter-free three-packet contact recoil bandwidth $\omega_{\mathrm{rec}} = \sqrt{3}\,\frac{3 A_0}{2 m_N} = 37.3~\mathrm{MeV}$ (orange dashed) keeps low-momentum dilute-halo capture open while dynamical off-shell broadening ($\sigma_{E,N}^{\mathrm{off}} = 22\text{--}35~\mathrm{MeV}$, green and red solid) lifts the high-$q_{pn}$ tail in dense matter. In Fig.~\ref{fig:deut_2to1}(b), off-shell nucleon virtuality accelerates equilibration at $\gamma_{\mathrm{med}} = 0.22~\mathrm{fm}^{-1}$ (green solid vs.\ on-shell dark-green dotted), while in a 3D expanding fireball where $\rho_{\mathrm{med}}(t) \propto (1 + t/t_0)^{-3}$ drives \emph{both} $\gamma_{\mathrm{med}}(t)\to 0$ and $\sigma_{E,N}^{\mathrm{off}}(t)\to 0$ (red solid), the deuteron yield freezes out kinetically at $N_d/N_d^{\mathrm{eq}} = 0.48$---matched directly by an explicit $4000$-ensemble microcanonical $p+n+k\leftrightarrow d+k'$ K\"all\'en-recoil Monte Carlo simulation (open red circles, $0.49$) that conserves four-momentum on every transition to $|\Delta E| = 1.4\times 10^{-12}~\mathrm{MeV}$. Once formed, Figs.~\ref{fig:deut_rms} and~\ref{fig:deut_2d} show how the correlated $2\times 2$ matrix $A(t)$ keeps the 1D relative coordinate $x_p - x_n$ bound near $2.0~\mathrm{fm}$ in vacuum while its center of mass spreads freely along $x_p = x_n$, whereas extreme baryon density ($m^*/m = 0.52$) triggers smooth Mott dissociation and strong random meson kicks unbind the pair into the continuum.
+
+\subsection{Spin--Orbit Splitting in \texorpdfstring{$2\to 2$}{2->2} Scattering and Spin-Triplet Deuteron Coalescence}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\textwidth]{fig11_spin_dynamics.pdf}
+\caption{Spin effects in $2\to 2$ scattering and $2\to 1$ deuteron formation (Sec.~\ref{sec:spin}). (a) Center-of-mass deflection angle $\Theta_{\mathrm{CM}}(b)$ at $P_{\mathrm{CM}} = 0.70~\mathrm{GeV}/c$ comparing unpolarized scattering ($\zeta_y=0$, green dashed) against nucleons polarized perpendicular to the $(z,x)$ reaction plane ($\zeta_y = +1$ solid, $\zeta_y = -1$ dash-dotted) in vacuum (blue) and in dense RMF matter ($m^*/m=0.62$, red). (b) Spin-weighted $2\to 1$ deuteron coalescence weight $W_{\mathrm{spin}}w_{2\to 1}(p+n\to d)$ ($\omega_{\mathrm{eff}} = 18~\mathrm{MeV}$, $\gamma_{\mathrm{med}}\tau = 0.9$, $r_0 = 1.0~\mathrm{fm}$) for aligned spins ($W_{\mathrm{spin}}=1$), unpolarized matter ($W_{\mathrm{spin}}=3/4$), opposite product spins ($W_{\mathrm{spin}}=1/2$), and an entangled spin singlet ($S=0$, $W_{\mathrm{spin}}=0$).}\label{fig:spin}
+\end{figure}
+
+Figure~\ref{fig:spin} illustrates the spin dynamics of Sec.~\ref{sec:spin}. In panel~(a), the coherent sum $g_\sigma\bar{\sigma} + g_\omega\bar{\omega}_0$ in the relativistic spin--orbit interaction~\eqref{eq:H_spin_rmf} splits the deflection curves $\Theta_{\mathrm{CM}}(b)$ of spin-up ($\zeta_y = +1$) and spin-down ($\zeta_y = -1$) nucleons on opposite sides of the unpolarized baseline (reversing sign near the inflection radius $b \approx 1.85~\mathrm{fm}$ where the radial curvature of the Gaussian spin--orbit potential changes sign). Inside dense nuclear matter ($m^*/m = 0.62$, red curves), the smaller denominator $E_a^*(E_a^* + m^*)$ roughly doubles the spin--orbit splitting. Panel~(b) shows the spin-triplet factor~\eqref{eq:W_spin} in $2\to 1$ deuteron coalescence: unpolarized nucleons automatically carry the statistical weight $3/4$, vorticity-aligned parallel spins enhance coalescence to $W_{\mathrm{spin}} = 1$, and spin-singlet pairs ($S=0$) are strictly forbidden ($W_{\mathrm{spin}} = 0$).
+
+\subsection{Fermionic Antisymmetrization, Fock Exchange, and Momentum-Dependent EoS Hardening}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\textwidth]{fig12_antisym_fock_eos.pdf}
+\caption{Momentum-dependent EoS hardening and fermionic antisymmetrization (Sec.~\ref{sec:antisym}). (a) Single-nucleon effective optical potential $U_{\mathrm{eff}}(E_{\mathrm{kin}})$ at saturation density $n_0$ versus kinetic energy $E_{\mathrm{kin}}$, comparing momentum-independent non-relativistic Skyrme (blue dashed), pure relativistic $\sigma$--$\omega$ Hartree (red dash-dotted), relativistic Hartree plus analytical Gaussian Fock exchange~\eqref{eq:I_fock} (orange dotted), and Hartree--Fock with a covariant vertex form factor $\Lambda = 2.05~\mathrm{GeV}$ (green solid) against empirical proton--nucleus optical data trends~\cite{Hama1990} (black circles). (b) Center-of-mass deflection angle $\Theta_{\mathrm{CM}}(P_{\mathrm{CM}})$ at $b = 0.75~\mathrm{fm}$ in the canonical Pauli-potential + normalized Hartree--Fock model~\eqref{eq:V_pauli}--\eqref{eq:V_det_norm}, comparing distinguishable pairs ($p\uparrow + p\downarrow$ or $p+n$, blue dashed) against spin-aligned identical protons ($p\uparrow + p\uparrow$) with Pauli kinetic repulsion~\eqref{eq:V_pauli} only (orange dash-dotted), normalized Pauli + Fock exchange~\eqref{eq:V_det_norm} (red solid), and unpolarized $p+p$ ($\eta_{12}=1/2$, purple dotted).}\label{fig:antisym}
+\end{figure}
+
+Figure~\ref{fig:antisym} tests the antisymmetrization and EoS hardening physics of Sec.~\ref{sec:antisym}. In panel~(a), whereas a momentum-independent Skyrme potential stays flat at $-55~\mathrm{MeV}$ (blue dashed), relativistic $\sigma$--$\omega$ couplings automatically harden the potential across zero near $E_{\mathrm{kin}} \approx 0.15$--$0.25~\mathrm{GeV}$ because the Lorentz factor $m/\sqrt{\bm{p}^2+m^2}$ suppresses scalar attraction at high velocity. While pure Hartree rises overly steeply to $+171~\mathrm{MeV}$ at $1.6~\mathrm{GeV}$ (red dash-dotted), adding the closed-form Gaussian Fock exchange~\eqref{eq:I_fock} softens the high-energy slope (orange dotted), and including a covariant meson--nucleon vertex cutoff $\Lambda = 2.05~\mathrm{GeV}$ levels $U_{\mathrm{eff}}(E_{\mathrm{kin}})$ off near $+50~\mathrm{MeV}$ (green solid) in close agreement with empirical proton--nucleus Dirac phenomenology~\cite{Hama1990}. Panel~(b) illustrates two-nucleon scattering at $b = 0.75~\mathrm{fm}$ in the canonical Pauli-potential plus normalized Hartree--Fock model~\eqref{eq:V_pauli}--\eqref{eq:V_det_norm}: at low momentum ($P_{\mathrm{CM}} \lesssim 0.17~\mathrm{GeV}/c$), where distinguishable $p+n$ pairs attract ($\Theta_{\mathrm{CM}} < 0$), the Pauli kinetic core~\eqref{eq:V_pauli} alone flips $p\uparrow + p\uparrow$ deflection strongly positive ($\Theta_{\mathrm{CM}} \approx +4.9^\circ$ at $0.08~\mathrm{GeV}/c$), while including exact normalized exchange~\eqref{eq:V_det_norm} introduces an antisymmetric spatial node at $\bm{r}=\bm{0}$ that screens the short-range $\omega$ core ($\mu_\omega > \mu_\sigma$) more strongly than longer-range $\sigma$ attraction before all curves converge identically above $P_{\mathrm{CM}} \gtrsim 0.45~\mathrm{GeV}/c$ where $|B_{12}|^2 \to 0$.
+
+\section{Summary, Why This Approach Is Particularly Promising, and Outlook}\label{sec:conclusions}
+
+We have shown that maximizing the short-time transition probability $|\langle\psi(t+dt)|U(t+dt,t)|\psi(t)\rangle|^2$ evaluated via Feynman path integrals provides an elementary, self-contained route to Quantum Molecular Dynamics with time-dependent Gaussian widths, inter-particle correlations, and spin. Expanding the probability to order $dt^2$ turns the variational problem into minimizing a sum of explicit squares, yielding both the spatial and spin-precession equations of motion alongside a quantitative formula for probability leakage out of the Gaussian trial family (or out of the uncorrelated single-particle approximation). Extending the trial state in parametrized spacetime to a factorized spatial and energy--time Gaussian $\Psi_a(t;E_a,\bm{x}_a) = \phi_a(E_a;t)\psi_a(\bm{x}_a;t)$ on the forward--backward ($+/-$) transition-probability contour $|\mathcal{A}|^2 = \mathcal{A}_+\mathcal{A}_-^*$ derives the exact $N$-particle energy--time equations $(\dot{\mean{t_a}}, \dot{\mean{E_a}}, \dot{Z}_{E,a})$ from the very same $O(dt^2)$ maximization rule---keeping all particles synchronized with the lab clock ($\dot{\mean{t_a}} = 1 - \operatorname{Re}\Sigma_a^{R\prime}$ with positive Wigner time delay), conserving total energy $\sum_a \dot{\mean{E_a}} \equiv 0$ and asymptotic vacuum mass-shell restoration ($Z_{E,a}\to 0$), and driving the off-shell virtuality width $\sigma_{E,a}^{\mathrm{off}}(t)$ dynamically inside dense matter. This single path-integral framework simultaneously explains dynamical Lorentz contraction for bound states, aspect-ratio preservation for dispersing free packets, attractive-to-repulsive transitions and coherent $\sigma+\omega_0$ spin--orbit splitting in $2\to 2$ nucleon scattering, wave-packet and spin precession in vortical/sheared baryon flows, grid-free Hubbard--Stratonovich mean fields with random hadronic fluctuations, coupled off-shell $N$--$\Delta$--$\pi$ dynamics, and spin-projected bath-free $2\leftrightarrow 1$ deuteron coalescence ($p+n+k\leftrightarrow d+k'$) combining parameter-free three-packet contact recoil bandwidth with dynamical off-shell widths and exact microcanonical K\"all\'en recoil.
+
+Looking ahead to full heavy-ion collider applications from FRIB and SIS18/HADES to RHIC BES and the LHC, seven concrete features make this framework particularly promising compared to existing transport and coalescence models:
+\begin{enumerate}
+\item \emph{Unification of dynamical transport and cluster coalescence}: Current heavy-ion simulations typically evolve point particles classically and attach an instantaneous Wigner projection or statistical freeze-out prescription at the end to estimate deuteron and triton yields. Here, unbound hadrons and correlated bound clusters evolve within the same real-time formalism, and direct $2\leftrightarrow 1$ cluster reactions driven by $\gamma_{\mathrm{med}}(\rho_{\mathrm{med}})$ turn on inside the medium and freeze out kinetically as fireball expansion dilutes $\rho_{\mathrm{med}}(t)\to 0$---removing arbitrary freeze-out surfaces and hand-tuned coalescence radii.
+\item \emph{Built-in error control and adaptive $O(N)$ scaling}: Whereas standard QMD offers no internal measure of when the single-packet ansatz breaks down, our $O(dt^2)$ leftover rate $\Gamma_{\mathrm{leak}}$ (and the explicit pair-correlation monitor~\eqref{eq:leak_uncorr}) tells a simulation quantitatively in real time when isolated nucleons can be evolved at fast $O(N)$ uncorrelated cost and when $2\times 2$ or $3\times 3$ correlation blocks $A_{ab}(t)$ must be activated for coalescing pairs or triplets ($d, t, {}^3\mathrm{He}$).
+\item \emph{Grid-free relativistic mean fields at arbitrary Lorentz boost}: Solving coupled three-dimensional Klein--Gordon and Proca PDEs on a fixed Eulerian grid becomes prohibitively expensive and suffers from lattice dispersion when incoming nuclei are strongly Lorentz contracted. Because dynamic-width Gaussians make point-coupling overlaps completely smooth and UV-finite, the Hubbard--Stratonovich derivative expansion~\eqref{eq:hs_analytic_fields} evaluates relativistic mean fields, density screening, and random thermal fluctuations analytically without any spatial mesh.
+\item \emph{Relativistic consistency without antiparticle collapse or black-disk cutoffs}: Forward worldlines strictly conserve baryon number, keep packet group velocities subluminal ($|\dot{\bm{X}}| < 1$), preserve the $1/\gamma$ Lorentz-contracted aspect ratio via the $(\gamma^3 m)^{-1}$ longitudinal mass, reproduce the empirical attractive-to-repulsive $NN$ optical-potential transition, and generate smooth impact-parameter profiles $P_{\mathrm{inel}}(b)$ directly from Gaussian wave-packet overlap rather than sharp geometric disks.
+\item \emph{Simultaneous description of spin polarization, vorticity, and femtoscopy}: Because every baryon carries both an evolving $3\times 3$ spatial shape $\Sigma_a(t)$ (sensitive to flow gradients and femtoscopic source imaging) and a spin vector $\bm{\zeta}_a(t)$ coupled to $\sigma+\omega_0$ spin--orbit forces and baryon vorticity $\nabla\times\bar{\bm{\omega}}$, the same simulation predicts nucleon polarization, vector-polarized deuteron yields ($W_{\mathrm{spin}} = \frac{1}{4}[3+\bm{\zeta}_p\cdot\bm{\zeta}_n]$), and femtoscopic source correlations self-consistently.
+\item \emph{Tractable fermionic antisymmetrization and Fock-regulated EoS}: Hubbard--Stratonovich auxiliary fields turn exact Slater-determinant K\"ahler evolution into a single one-body transition determinant costing $O(N^3)$ instead of $O(N^4)$, while in the canonical $O(N^2)$ pair reduction the anisotropic Pauli kinetic core and normalized Gaussian Fock exchange prevent phase-space collapse and regulate high-energy $\sigma$--$\omega$ optical-potential hardening without ad-hoc parameterizations.
+\item \emph{Systematic improvability via wave-packet branching}: Because every step rests on analytical Gaussian path-integral overlaps, whenever $\Gamma_{\mathrm{leak}}$ signals strong anharmonic wave-packet splitting (such as barrier tunneling, multifragmentation, or nuclear fission), a single Gaussian can be branched systematically into a superposition of a few Gaussians without changing the underlying equations.
+\end{enumerate}
+
+\appendix
+
+\section{Gaussian Expectation and Integration-by-Parts Identities}\label{app:gauss}
+
+Here we record the elementary multi-dimensional Gaussian identities used in Secs.~\ref{sec:lagrangian}--\ref{sec:uncorr_vs_corr}. For a $D$-component coordinate vector $\bm{x} \in \mathbb{R}^D$ and a real symmetric positive-definite $D\times D$ matrix $A_R$, the normalized Gaussian probability density centered at $\bm{X}$ is
+\begin{equation}\label{eq:app_rho}
+\rho(\bm{x}; \bm{X}, A_R) = \left(\frac{2^D\det A_R}{\pi^D}\right)^{1/2}
+\exp\!\big[-2(\bm{x}-\bm{X})^T A_R(\bm{x}-\bm{X})\big].
+\end{equation}
+Differentiating $\exp(-2\Delta\bm{x}^T A_R\Delta\bm{x})$ with respect to $x_i$ gives
+\begin{equation}\label{eq:app_drho_dx}
+\frac{\partial\rho(\bm{x})}{\partial x_i} = -4\big(A_R\Delta\bm{x}\big)_i\,\rho(\bm{x}),
+\qquad
+\frac{\partial\rho(\bm{x})}{\partial X_i} = +4\big(A_R\Delta\bm{x}\big)_i\,\rho(\bm{x}),
+\end{equation}
+where $\Delta\bm{x} = \bm{x} - \bm{X}$. Multiplying by any smooth potential $V(\bm{x})$ that grows slower than $e^{2\Delta\bm{x}^T A_R\Delta\bm{x}}$ at infinity and integrating over $\mathbb{R}^D$ by parts immediately connects the gradient expectation $\mean{\partial_i V}$ to the linear moment $\mean{\Delta x_j V}$:
+\begin{align}\label{eq:app_stein1}
+\mean{\partial_i V} &= \int d^Dx\,\rho(\bm{x})\,\frac{\partial V(\bm{x})}{\partial x_i}
+= -\int d^Dx\,\frac{\partial\rho(\bm{x})}{\partial x_i}\,V(\bm{x}) \nonumber\\
+&= 4\big(A_R\big)_{ij}\int d^Dx\,\rho(\bm{x})\,\Delta x_j\,V(\bm{x}).
+\end{align}
+Notice that $\partial\mean{V}/\partial X_i = \int d^Dx\,(\partial\rho/\partial X_i)V(\bm{x}) = 4(A_R)_{ij}\mean{\Delta x_j V} = \mean{\partial_i V}$, confirming $\dot{P}_i = -\partial\mean{V}/\partial X_i = -4(A_R)_{ij}\mean{\Delta x_j V}$ in Eq.~\eqref{eq:base_p}.
+
+Differentiating Eq.~\eqref{eq:app_drho_dx} a second time with respect to $x_j$ gives
+\begin{align}\label{eq:app_d2rho}
+\frac{\partial^2\rho(\bm{x})}{\partial x_i\partial x_j}
+&= \Big[16\big(A_R\Delta\bm{x}\big)_i\big(A_R\Delta\bm{x}\big)_j - 4\big(A_R\big)_{ij}\Big]\rho(\bm{x}) \nonumber\\
+&= 8\big(A_R\big)_{ik}\big(A_R\big)_{jl}\left[2\Delta x_k\Delta x_l - \frac{1}{2}\big(A_R^{-1}\big)_{kl}\right]\rho(\bm{x}).
+\end{align}
+Integrating $\int d^Dx\,\rho(\bm{x})\,\partial_i\partial_j V(\bm{x})$ twice by parts therefore yields
+\begin{align}\label{eq:app_stein2}
+\frac{1}{2}\mean{\partial_i\partial_j V} &= 4\big(A_R\big)_{ik}\big(A_R\big)_{jl} \nonumber\\
+&\quad\times \int d^Dx\,\rho(\bm{x})\left[2\Delta x_k\Delta x_l - \frac{1}{2}\big(A_R^{-1}\big)_{kl}\right]V(\bm{x}),
+\end{align}
+which matches the variation of $\mean{V}$ with respect to $(A_R)_{kl}$ using $\partial(\ln\det A_R)/\partial(A_R)_{kl} = (A_R^{-1})_{kl}$, since $\partial\rho/\partial(A_R)_{kl} = \big[\frac{1}{2}(A_R^{-1})_{kl} - 2\Delta x_k\Delta x_l\big]\rho(\bm{x})$.
+
+\section{Closed-Form Two-Body Forces and Curvature Matrices for Gaussian Potentials}\label{app:twobody}
+
+In numerical simulations of two-body scattering and bound states (Sec.~\ref{sec:numerics}), nuclear meson-exchange potentials can be represented accurately as sums of attractive and repulsive Gaussians $V(\bm{r}) = V_0\exp(-\mu\,\bm{r}^T\bm{r})$ in $d$ spatial dimensions ($d=1,2,3$), where $\bm{r} = \bm{x}_a - \bm{x}_b$. Under a correlated multi-particle Gaussian state with total covariance matrix $\Sigma = \frac{1}{4}A_R^{-1}$, the relative vector $\bm{r}$ is itself Gaussian distributed with mean $\bm{R}_{ab} = \bm{X}_a - \bm{X}_b$ and $d\times d$ relative covariance matrix
+\begin{equation}\label{eq:app_sigma_rel}
+\Sigma_{ab}^{\mathrm{rel}} = \Sigma_{aa} + \Sigma_{bb} - \Sigma_{ab} - \Sigma_{ba},
+\end{equation}
+where $\Sigma_{ab} = \mean{\Delta\bm{x}_a\Delta\bm{x}_b^T}$ (which vanishes in the uncorrelated approximation). Completing the square in the $d$-dimensional integral over $\bm{r}$ gives the exact expectation value without any numerical quadrature:
+\begin{align}\label{eq:app_Vbar}
+\bar{V}(\bm{R}_{ab},\Sigma_{ab}^{\mathrm{rel}}) &\equiv \mean{V_0 e^{-\mu\bm{r}^T\bm{r}}}_\psi \nonumber\\
+&= \frac{V_0}{\sqrt{\det\!\big(\bm{I}_d + 2\mu\Sigma_{ab}^{\mathrm{rel}}\big)}}
+\exp\!\big(-\bm{R}_{ab}^T Q\,\bm{R}_{ab}\big),
+\end{align}
+where $Q \equiv \mu\big(\bm{I}_d + 2\mu\Sigma_{ab}^{\mathrm{rel}}\big)^{-1}$ is a symmetric $d\times d$ matrix. Differentiating Eq.~\eqref{eq:app_Vbar} once and twice with respect to $\bm{R}_{ab}$ yields the exact smeared force vector and $d\times d$ curvature block needed for $\dot{\bm{P}}_a$ and $\dot{A}$:
+\begin{align}
+\mean{\nabla_{\bm{x}_a}V(\bm{x}_a-\bm{x}_b)}_\psi &= -2\,\bar{V}\,Q\bm{R}_{ab}, \label{eq:app_grad_Vbar}\\
+\mean{\nabla_{\bm{x}_a}\nabla_{\bm{x}_a}^T V}_\psi
+&= -\mean{\nabla_{\bm{x}_a}\nabla_{\bm{x}_b}^T V}_\psi \nonumber\\
+&= \bar{V}\Big[4\big(Q\bm{R}_{ab}\big)\big(Q\bm{R}_{ab}\big)^T - 2 Q\Big]. \label{eq:app_hess_Vbar}
+\end{align}
+
+\section{Explicit Simulation Equations for \texorpdfstring{$2\to 2$}{2->2} Scattering and In-Medium Deuterons}\label{app:sim}
+
+For completeness, we write down the explicit equations integrated numerically in Sec.~\ref{sec:numerics}. In the two-dimensional $(z,x)$ reaction-plane $2\to 2$ scattering simulations (Figs.~\ref{fig:scat_traj}--\ref{fig:hs}), the state vector consists of the two nucleon centers $\bm{X}_1 = (Z_1,X_1)$, $\bm{X}_2 = (Z_2,X_2)$, canonical momenta $\bm{P}_1 = (P_{1z},P_{1x})$, $\bm{P}_2 = (P_{2z},P_{2x})$, and the $4\times 4$ complex symmetric width matrix
+\begin{equation}
+A(t) = \begin{pmatrix}
+A_{11}(t) & A_{12}(t) \\
+A_{12}(t)^T & A_{22}(t)
+\end{pmatrix} \in \mathbb{C}^{4\times 4},
+\end{equation}
+which has $10$ independent complex ($20$ real) entries. In a background scalar mean field shifting the nucleon mass to $m_{\mathrm{bg}}^* = m - g_\sigma\bar{\sigma}$ and a background sheared vector field $g_\omega\bar{\bm{\omega}}(z,x) = (B_\omega x, 0)$, each nucleon's kinetic momentum is $\bm{p}_a^* = (P_{az} - B_\omega X_{ax}, P_{ax})$, with energy $E_a^* = \sqrt{\bm{p}_a^{*2} + m_{\mathrm{bg}}^{*2}}$ and velocity $\bm{v}_a = \bm{p}_a^*/E_a^*$.
+
+Integrating out two-body $\sigma$ and $\omega_\mu$ exchange in the quasi-static Gaussian representation gives the smeared two-body interaction energy
+\begin{equation}\label{eq:app_V_int_2x2}
+\mathcal{V}_{12} = \frac{m_{\mathrm{bg}}^{*2}}{E_1^* E_2^*}\,\bar{V}_\sigma\big(\bm{R}_{12},\Sigma_{12}^{\mathrm{rel}}\big)
++ \big(1 - \bm{v}_1\cdot\bm{v}_2\big)\,\bar{V}_\omega\big(\bm{R}_{12},\Sigma_{12}^{\mathrm{rel}}\big),
+\end{equation}
+where $\bar{V}_\sigma$ (with depth $-V_\sigma < 0$, range parameter $\mu_\sigma$) and $\bar{V}_\omega$ (with height $+V_\omega > 0$, range parameter $\mu_\omega$) are evaluated analytically via Eq.~\eqref{eq:app_Vbar}. Equation~\eqref{eq:app_V_int_2x2} defines a centroid-velocity effective two-body Hamiltonian in which the relativistic factors $m_{\mathrm{bg}}^{*2}/(E_1^* E_2^*)$ and $(1 - \bm{v}_1\cdot\bm{v}_2)$ are evaluated at the packet centroids $(\bm{X}_a,\bm{P}_a)$. Differentiating $\mean{H} = E_1^* + E_2^* + \mathcal{V}_{12}$ with respect to $\bm{P}_a$ and $\bm{X}_a$ gives the centroid equations:
+\begin{align}
+\dot{\bm{X}}_1 &= \bm{v}_1 - \frac{m_{\mathrm{bg}}^{*2}}{E_1^{*2} E_2^*}\bar{V}_\sigma\bm{v}_1 - \bar{V}_\omega\mathcal{M}_{\mathrm{rel},1}^{*-1}\bm{v}_2, \\
+\dot{\bm{P}}_1 &= -\nabla_{\bm{R}_{12}}\mathcal{V}_{12} + \begin{pmatrix} 0 \\ B_\omega\dot{X}_{1z} \end{pmatrix},
+\end{align}
+(and $1 \leftrightarrow 2$ for nucleon $2$), while the $4\times 4$ matrix $A(t)$ evolves via Eq.~\eqref{eq:A_dot_rmf} in the leading-dispersion approximation where $\mathcal{M}_{\mathrm{rel}}^{*-1} = \mathrm{diag}(\mathcal{M}_{\mathrm{rel},1}^{*-1}, \mathcal{M}_{\mathrm{rel},2}^{*-1})$ (neglecting subleading $O(\bar{V}_{\sigma,\omega}/E^{*2})$ two-body corrections to the momentum Hessian $\partial_{P_a}\partial_{P_b}\mathcal{V}_{12}$ relative to $\mathcal{M}_{\mathrm{rel}}^{*-1} \sim 1/E^*$) and the $4\times 4$ curvature matrix is
+\begin{equation}
+\mathcal{K} = \begin{pmatrix}
++\bm{H}_{12} & -\bm{H}_{12} \\
+-\bm{H}_{12} & +\bm{H}_{12}
+\end{pmatrix} + \mathcal{K}_{\mathrm{bg}}^{\mathrm{mag}},
+\end{equation}
+where $\bm{H}_{12} = \nabla_{\bm{R}_{12}}\nabla_{\bm{R}_{12}}^T\mathcal{V}_{12}$ is computed from Eq.~\eqref{eq:app_hess_Vbar}.
+
+Finally, for the impulsive hadronic background collisions in Figs.~\ref{fig:deut_rms}--\ref{fig:deut_2d}, when a surrounding meson scatters off the nucleon pair at collision time $t_k$ and random impact center $x_k$ via $V_{\mathrm{kick}}(x,t) = \delta(t-t_k)\,g_k\exp[-\mu_m(x-x_k)^2]$, integrating Eqs.~\eqref{eq:base_p} and~\eqref{eq:base_Ai} across the infinitesimal interval $[t_k - 0^+, t_k + 0^+]$ leaves $X_a$ and $A_R$ continuous while imparting instantaneous jumps to the momentum and imaginary width:
+\begin{equation}
+\Delta P_a = -\mean{\partial_{x_a}V_k}_\psi, \qquad
+\Delta(A_I)_{aa} = +\frac{1}{2}\mean{\partial_{x_a}^2 V_k}_\psi,
+\end{equation}
+where $V_k(x_a) = g_k\exp[-\mu_m(x_a-x_k)^2]$ is again evaluated in closed form via Eqs.~\eqref{eq:app_grad_Vbar}--\eqref{eq:app_hess_Vbar}.
+
+\section{Analytical Overlap Formulas for the Hubbard--Stratonovich Derivative Expansion}\label{app:hs_overlap}
+
+Here we show how the grid-free Hubbard--Stratonovich expansion~\eqref{eq:hs_analytic_fields} plotted in Fig.~\ref{fig:hs}(a) is evaluated analytically without any spatial mesh. Rewrite Eq.~\eqref{eq:app_Vbar} in $d$ spatial dimensions by factoring $(2\mu)^{d/2}$ out of the determinant:
+\begin{align}\label{eq:app_hs_exact_rewrite}
+\bar{V}\big(\bm{R}_{ab},\Sigma_{ab}^{\mathrm{rel}}\big)
+&= G_0\,\frac{1}{(2\pi)^{d/2}\sqrt{\det\!\big(\Sigma_{ab}^{\mathrm{rel}} + \epsilon_M\bm{I}_d\big)}} \nonumber\\
+&\quad\times \exp\!\left[-\frac{1}{2}\bm{R}_{ab}^T\big(\Sigma_{ab}^{\mathrm{rel}} + \epsilon_M\bm{I}_d\big)^{-1}\bm{R}_{ab}\right],
+\end{align}
+where $G_0 \equiv (\pi/\mu)^{d/2} V_0$ is the integrated zero-range coupling strength and $\epsilon_M \equiv 1/(2\mu) \sim 1/m_M^2$ is the squared meson range. Notice that when $\epsilon_M \to 0$ (infinitely heavy meson mass $m_M \to \infty$), Eq.~\eqref{eq:app_hs_exact_rewrite} becomes the exact overlap integral of two normalized Gaussian nucleon densities:
+\begin{align}\label{eq:app_O0}
+\mathcal{O}_0\big(\bm{R}_{ab},\Sigma_{ab}^{\mathrm{rel}}\big)
+&\equiv G_0\int d^dx\,\rho_a(\bm{x})\,\rho_b(\bm{x}) \nonumber\\
+&= \frac{G_0}{(2\pi)^{d/2}\sqrt{\det\Sigma_{ab}^{\mathrm{rel}}}}
+\exp\!\left[-\frac{1}{2}\bm{R}_{ab}^T\big(\Sigma_{ab}^{\mathrm{rel}}\big)^{-1}\bm{R}_{ab}\right].
+\end{align}
+Because $\Sigma_{ab}^{\mathrm{rel}}$ satisfies the heat-kernel identity $\partial\mathcal{O}_0/\partial\epsilon_M|_{\epsilon_M=0} = \frac{1}{2}\nabla_{\bm{R}_{ab}}^2\mathcal{O}_0$, Taylor expanding Eq.~\eqref{eq:app_hs_exact_rewrite} to first order in $\epsilon_M \ll \|\Sigma_{ab}^{\mathrm{rel}}\|$ yields the next-to-leading-order (NLO) derivative-expanded Hubbard--Stratonovich interaction in closed analytical form:
+\begin{align}
+\bar{V}_{\mathrm{NLO}} &= \mathcal{O}_0\left\{1 + \frac{\epsilon_M}{2}\Big[\bm{R}_{ab}^T S^{-2}\bm{R}_{ab} - \Tr(S^{-1})\Big]\right\}, \label{eq:app_VNLO}
+\end{align}
+with $S \equiv \Sigma_{ab}^{\mathrm{rel}}$, whose analytical gradient and Hessian with respect to $\bm{R}_{ab}$ provide the NLO forces and width curvatures in Fig.~\ref{fig:hs}(a).
+
+\bibliography{refs}
+\end{document}

@@ -44,22 +44,29 @@ def make_fig1_goldilocks():
     F_tid = 1.0 - np.exp(-((0.5 * p_out) ** 2) / (4.0 * 0.065))
     gamma_3b = rho_fm3 * ((4.0 / 3.0) ** 2) * v_rel * sig_fm2 * (2.0 * F_tid)
 
+    A0 = 1.0 / (4.0 * 0.85**2)
+    Ad = 0.065
+    omega_rec_mev = np.sqrt(3.0) * (3.0 * A0 * (HBARC**2)) / (2.0 * M_N_MEV)
+    mu_dN = ((2.0 * M_N_MEV - E_B_MEV) * M_N_MEV) / (3.0 * M_N_MEV - E_B_MEV)
+    dE_rec_mev = (3.0 * Ad * (HBARC**2)) / (2.0 * mu_dN)
+
     gamma_z = 2.0 / (4.0 * 0.85)
     om_rec2 = 0.85 * 0.72 * (v_rel ** 2)
     D_bath = 0.5 * rho_fm3 * (5.2 * (m_rat ** 2)) * v_rel * om_rec2
     sigE_pkt = 0.5 * HBARC * np.sqrt((8.0 * D_bath) / gamma_z)
-    Sigma_E = np.maximum(1e-6, np.sqrt(3.0) * sigE_pkt)
+    Sigma_E = np.sqrt(3.0) * sigE_pkt
+    omega_eff = np.sqrt(omega_rec_mev**2 + Sigma_E**2)
     f_warm = np.minimum(0.95, 0.26 * (rho_rat ** 1.15))
-    T_zp0 = (3.0 * 0.065 * HBARC**2) / M_N_MEV
+    T_zp0 = (3.0 * Ad * HBARC**2) / M_N_MEV
     dB_star = E_B_MEV - T_zp0 * ((1.0 / m_rat - 1.0) + 0.85 * (2.0 * f_warm))
 
     q_mev = 35.0
     dE_only = (q_mev**2) / M_N_MEV + E_B_MEV
-    W_no_med = gamma_3b * np.exp(-0.5 * (dE_only / Sigma_E)**2)
+    W_no_med = gamma_3b * np.exp(-0.5 * ((dE_only - dE_rec_mev) / omega_eff)**2)
 
     dE_full = (q_mev**2) / (m_rat * M_N_MEV) + np.maximum(0.0, dB_star)
     bound_gate = 0.5 * (1.0 + np.tanh(dB_star / 0.35))
-    W_full = bound_gate * ((1.0 - f_warm)**2) * gamma_3b * np.exp(-0.5 * (dE_full / Sigma_E)**2)
+    W_full = bound_gate * ((1.0 - f_warm)**2) * gamma_3b * np.exp(-0.5 * ((dE_full - dE_rec_mev) / omega_eff)**2)
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(9.8, 4.6))
     ax1.axvspan(0.03, 0.44, color='#d1fae5', alpha=0.50, label='Autonomous expansion window')
@@ -68,7 +75,7 @@ def make_fig1_goldilocks():
     ax1.plot(rho_rat, np.maximum(0.0, dB_star / E_B_MEV), ':', color='tab:blue', lw=2.0,
              label=r'In-medium $\Delta B^*(m_N^*, f_p, f_n)/E_B$')
     ax1.plot(rho_rat, W_full / np.max(W_full), '-', color='#059669', lw=2.4,
-             label=r'PI-QMD $1+2+k\to d+k^\prime$ ($\Sigma_{E,12k}^{\mathrm{off}}$)')
+             label=r'PI-QMD $1+2+k\to d+k^\prime$ ($\omega_{\mathrm{eff}}$)')
     ax1.set_xlim(0.0, 1.20)
     ax1.set_ylim(0.0, 1.28)
     ax1.set_xlabel(r'Local baryon density $\rho_B / n_0$')
@@ -78,8 +85,6 @@ def make_fig1_goldilocks():
     style_square_ax(ax1)
 
     q_grid = np.linspace(0.0, 260.0, 300)
-    A0 = 1.0 / (4.0 * 0.85**2)
-    Ad = 0.065
     den = 0.5 * A0 + Ad
     q_fm = q_grid / HBARC
     W_sp = (((2.0 * A0 * Ad) / (den**2)) ** 1.5) * np.exp(-(A0 * Ad / den) * (1.0**2) - (q_fm**2) / (2.0 * den))
@@ -88,18 +93,19 @@ def make_fig1_goldilocks():
         if dB_val <= 0.0 or gamma_tau_val <= 0.0:
             return np.zeros_like(q_grid)
         dE_q = (q_grid**2) / M_N_MEV + dB_val
-        wt = gamma_tau_val * np.exp(-0.5 * (dE_q / SigE_val)**2)
+        om_val = np.sqrt(omega_rec_mev**2 + SigE_val**2)
+        wt = gamma_tau_val * np.exp(-0.5 * ((dE_q - dE_rec_mev) / om_val)**2)
         return 0.75 * W_sp * wt * pauli_fac
 
-    ax2.plot(q_grid, 0.75 * W_sp, '--', color='0.55', lw=1.7, label=r'Static Wigner ($\Delta E^*\ll\Sigma_{E,12k}^{\mathrm{off}}$)')
+    ax2.plot(q_grid, 0.75 * W_sp, '--', color='0.55', lw=1.7, label=r'Static Wigner ($\Delta E^*\ll\omega_{\mathrm{eff}}$)')
     ax2.plot(q_grid, P_curve(0.88, 42.0, 1.35, 0.82), '-', color='#059669', lw=2.3,
-             label=r'Warm expansion ($0.25\,n_0,\;\Sigma_E^{\mathrm{off}}=42$ MeV)')
+             label=r'Warm expansion ($0.25\,n_0,\;\omega_{\mathrm{eff}}=56$ MeV)')
     ax2.plot(q_grid, P_curve(0.26, 18.0, 2.05, 0.94), '-.', color='tab:orange', lw=2.0,
-             label=r'Dilute halo ($0.05\,n_0,\;\Sigma_E^{\mathrm{off}}=18$ MeV)')
+             label=r'Dilute halo ($0.05\,n_0,\;\omega_{\mathrm{eff}}=41$ MeV)')
     ax2.plot(q_grid, P_curve(0.95, 4.0, -4.5, 0.02) + 1e-4, ':', color='tab:red', lw=2.2,
              label=r'Cold nucleus ($T=0, n_0$: $\Delta B^*<0$, blocked)')
     ax2.plot(q_grid, P_curve(0.0, 0.0, 2.22, 1.0), '-', color='tab:purple', lw=1.8,
-             label=r'Vacuum ($\Sigma_E^{\mathrm{off}}=0,\;\Gamma_{\mathrm{3b}}=0$: frozen)')
+             label=r'Vacuum ($\Gamma_{\mathrm{3b}}=0,\;\sigma_E^{\mathrm{off}}=0$: frozen)')
     ax2.set_xlim(0.0, 250.0)
     ax2.set_ylim(-0.01, 0.42)
     ax2.set_xlabel(r'Relative momentum $q_{pn}$ [MeV/$c$]')
@@ -244,14 +250,16 @@ def make_fig4_fopi_yields():
     fopi_au = np.array([86.0, 42.1, 10.8, 6.0, 2.4])
     fopi_er = np.array([6.5,  3.8,  1.2,  0.7, 0.45])
 
+    n_au = len(au_y)
+    n_ca = len(ca_y)
     ax2.errorbar(idx_sp, au_post, yerr=au_perr, fmt='o-', color='#059669', lw=2.3, ms=6.0, capsize=2.8,
-                 label=r'PI-QMD $^{197}$Au+$^{197}$Au (280 ev, with $A^*$)')
+                 label=rf'PI-QMD $^{{197}}$Au+$^{{197}}$Au ({n_au} ev, with $A^*$)')
     ax2.plot(idx_sp, au_pre, 's--', color='#6ee7b7', lw=1.7, ms=5.0,
              label=r'PI-QMD $^{197}$Au+$^{197}$Au (pre-decay primary)')
     ax2.errorbar(idx_sp, fopi_au, yerr=fopi_er, fmt='D', color='0.15', ms=5.5, capsize=3, zorder=5,
                  label=r'FOPI central $^{197}$Au+$^{197}$Au (NPA 2010)')
     ax2.errorbar(idx_sp, ca_post, yerr=ca_perr, fmt='^-', color='#2563eb', lw=2.1, ms=5.6, capsize=2.8,
-                 label=r'PI-QMD $^{40}$Ca+$^{40}$Ca (1600 ev, $N=Z$)')
+                 label=rf'PI-QMD $^{{40}}$Ca+$^{{40}}$Ca ({n_ca} ev, $N=Z$)')
     ax2.set_yscale('log')
     ax2.set_xticks(idx_sp)
     ax2.set_xticklabels(labels_sp)
@@ -313,10 +321,12 @@ def make_fig5_cluster_flow():
     sl_fopi = np.array([0.74, 0.98, 1.12, 1.24])
     er_fopi = np.array([0.05, 0.06, 0.07, 0.09])
 
+    sc_y = np.genfromtxt(os.path.join(DATA_DIR, 'auau400_semicent_yields.csv'), delimiter=',', names=True)
+    n_sc = len(sc_y)
     ax2.errorbar(A_arr, sl_fp, yerr=er_fp, fmt='o-', color='#059669', lw=2.4, ms=6.4, capsize=3.5,
-                 label=r'PI-QMD ($u_{t0}\geq 0.40$, 520 events)')
+                 label=rf'PI-QMD ($u_{{t0}}\geq 0.40$, {n_sc} events)')
     ax2.errorbar(A_arr, sl_70, yerr=er_70, fmt='^-.', color='#2563eb', lw=2.0, ms=5.8, capsize=3.2,
-                 label=r'PI-QMD ($p_T/A \geq 70$ MeV/$c$, 520 events)')
+                 label=rf'PI-QMD ($p_T/A \geq 70$ MeV/$c$, {n_sc} events)')
     ax2.errorbar(A_arr, sl_fopi, yerr=er_fopi, fmt='s--', color='0.20', lw=1.8, ms=5.8, capsize=3.5,
                  label=r'FOPI ($u_{t0}>0.40$, NPA 2012)')
     ax2.set_xticks(A_arr)

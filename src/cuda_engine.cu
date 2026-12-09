@@ -1,5 +1,7 @@
 #include "piqmd/cuda_engine.cuh"
 #include "piqmd/physics_kernels.hpp"
+#include "piqmd/fp32_kernels.cuh"
+#include "piqmd/fp32_reactions.cuh"
 #include "piqmd/reactions.hpp"
 
 #include <cuda_runtime.h>
@@ -105,8 +107,110 @@ __global__ void batched_rhs_kernel(BatchView st, DerivView dv, ModelParams param
     }
 }
 
+// Mixed-Precision Pass 1: FP32 shared-memory tiled Gaussian pair evaluation -> FP64 mean-field accumulation
+__global__ void batched_mean_field_kernel_mixed(BatchView st, ModelParams params, ModelParamsF32 pf) {
+    __shared__ ParticleTileItemF32 sh_tile[TILE_SIZE];
+
+    const int32_t b = static_cast<int32_t>(blockIdx.y);
+    if (b >= st.batch_size) return;
+
+    const int32_t n = st.num_slots[b];
+    const int32_t i = static_cast<int32_t>(blockIdx.x * TILE_SIZE + threadIdx.x);
+    const bool valid_i = (i < n);
+    const int32_t gi = valid_i ? st.idx(b, i) : 0;
+
+    ParticleTileItemF32 my_item{};
+    if (valid_i) my_item = load_tile_item_f32(st, gi);
+
+    double sig_sum = 0.0, w0_sum = 0.0;
+    Vec3 wv_sum{};
+
+    const int32_t num_tiles = (n + TILE_SIZE - 1) / TILE_SIZE;
+    for (int32_t t = 0; t < num_tiles; ++t) {
+        const int32_t j_load = t * TILE_SIZE + static_cast<int32_t>(threadIdx.x);
+        sh_tile[threadIdx.x] = (j_load < n) ? load_tile_item_f32(st, st.idx(b, j_load)) : ParticleTileItemF32{};
+        __syncthreads();
+
+        if (valid_i && my_item.s != Species::Inactive) {
+            float sig_t = 0.0f, w0_t = 0.0f;
+            Vec3f wv_t{};
+            const int32_t tile_limit = (t * TILE_SIZE + TILE_SIZE < n) ? TILE_SIZE : (n - t * TILE_SIZE);
+            for (int32_t k = 0; k < tile_limit; ++k) {
+                const int32_t j = t * TILE_SIZE + k;
+                if (j != i && sh_tile[k].s != Species::Inactive) {
+                    accumulate_mean_field_pair_f32(my_item, sh_tile[k], pf, sig_t, w0_t, wv_t);
+                }
+            }
+            sig_sum += static_cast<double>(sig_t);
+            w0_sum  += static_cast<double>(w0_t);
+            wv_sum  += to_vec3(wv_t);
+        }
+        __syncthreads();
+    }
+
+    if (valid_i) {
+        finalize_mean_field(st, gi, params, sig_sum, w0_sum, wv_sum);
+    }
+}
+
+// Mixed-Precision Pass 2: FP32 shared-memory tiled pair forces/Hessians -> per-tile FP64 flush -> FP64 RK4 finalize
+__global__ void batched_rhs_kernel_mixed(BatchView st, DerivView dv, ModelParams params, ModelParamsF32 pf) {
+    __shared__ ParticleTileItemF32 sh_tile[TILE_SIZE];
+
+    const int32_t b = static_cast<int32_t>(blockIdx.y);
+    if (b >= st.batch_size) return;
+
+    const int32_t n = st.num_slots[b];
+    const int32_t i = static_cast<int32_t>(blockIdx.x * TILE_SIZE + threadIdx.x);
+    const bool valid_i = (i < n);
+    const int32_t gi = valid_i ? st.idx(b, i) : 0;
+
+    ParticleTileItemF32 my_item{};
+    if (valid_i) my_item = load_tile_item_f32(st, gi);
+
+    Vec3 dv_acc{}, F_acc{}, Omega_acc{};
+    SymMat3 K_acc{};
+    Mat3 C_acc{};
+    double leak_acc = 0.0, T_curv_acc = 0.0, D_bath_acc = 0.0;
+
+    const int32_t num_tiles = (n + TILE_SIZE - 1) / TILE_SIZE;
+    for (int32_t t = 0; t < num_tiles; ++t) {
+        const int32_t j_load = t * TILE_SIZE + static_cast<int32_t>(threadIdx.x);
+        sh_tile[threadIdx.x] = (j_load < n) ? load_tile_item_f32(st, st.idx(b, j_load)) : ParticleTileItemF32{};
+        __syncthreads();
+
+        if (valid_i && my_item.s != Species::Inactive) {
+            Vec3f dv_t{}, F_t{}, Om_t{};
+            SymMat3f K_t{};
+            Mat3f C_t{};
+            float leak_t = 0.0f, T_t = 0.0f, D_t = 0.0f;
+            const int32_t tile_limit = (t * TILE_SIZE + TILE_SIZE < n) ? TILE_SIZE : (n - t * TILE_SIZE);
+            for (int32_t k = 0; k < tile_limit; ++k) {
+                const int32_t j = t * TILE_SIZE + k;
+                if (j != i && sh_tile[k].s != Species::Inactive) {
+                    accumulate_rhs_pair_f32(my_item, sh_tile[k], pf, dv_t, F_t, K_t, Om_t, leak_t, C_t, T_t, D_t);
+                }
+            }
+            dv_acc     += to_vec3(dv_t);
+            F_acc      += to_vec3(F_t);
+            Omega_acc  += to_vec3(Om_t);
+            K_acc      += to_sym3(K_t);
+            accum_mat3_f32_to_f64(C_acc, C_t);
+            leak_acc   += static_cast<double>(leak_t);
+            T_curv_acc += static_cast<double>(T_t);
+            D_bath_acc += static_cast<double>(D_t);
+        }
+        __syncthreads();
+    }
+
+    if (valid_i) {
+        finalize_particle_rhs(st, dv, gi, params, dv_acc, F_acc, K_acc, Omega_acc, leak_acc, &C_acc, T_curv_acc, D_bath_acc);
+    }
+}
+
 __global__ void rk4_stage_kernel(BatchView base, BatchView scratch, DerivView k, double h) {
     const int32_t idx = static_cast<int32_t>(blockIdx.x * blockDim.x + threadIdx.x);
+    if (idx < base.batch_size) scratch.num_slots[idx] = base.num_slots[idx];
     const int32_t total = base.batch_size * base.max_particles;
     if (idx >= total) return;
     scratch.species[idx]   = base.species[idx];
@@ -198,6 +302,7 @@ CudaBatchEngine::CudaBatchEngine(int32_t batch_size, int32_t max_particles)
     alloc_device_batch(d_state_, batch_size, max_particles);
     alloc_device_batch(d_scratch_, batch_size, max_particles);
     const size_t tot = static_cast<size_t>(batch_size) * static_cast<size_t>(max_particles);
+    PIQMD_CUDA_CHECK(cudaMalloc(&d_rxn_slots_, tot * sizeof(RxnSlotF32)));
     for (int s = 0; s < 4; ++s) {
         PIQMD_CUDA_CHECK(cudaMalloc(&d_k_[s].dX,    tot * sizeof(Vec3)));
         PIQMD_CUDA_CHECK(cudaMalloc(&d_k_[s].dP,    tot * sizeof(Vec3)));
@@ -212,6 +317,7 @@ CudaBatchEngine::CudaBatchEngine(int32_t batch_size, int32_t max_particles)
 CudaBatchEngine::~CudaBatchEngine() {
     free_device_batch(d_state_);
     free_device_batch(d_scratch_);
+    cudaFree(d_rxn_slots_);
     for (int s = 0; s < 4; ++s) {
         cudaFree(d_k_[s].dX); cudaFree(d_k_[s].dP);
         cudaFree(d_k_[s].dAr); cudaFree(d_k_[s].dAi);
@@ -274,14 +380,17 @@ void CudaBatchEngine::step_rk4(const ModelParams& params) {
     const int32_t grid1d = (tot + 255) / 256;
     const double dt = params.dt_fm;
     const double stage_wt[4] = {0.5 * dt, 0.5 * dt, dt, 0.0};
-
-    PIQMD_CUDA_CHECK(cudaMemcpy(d_scratch_.num_slots, d_state_.num_slots,
-                                 static_cast<size_t>(batch_size_) * sizeof(int32_t), cudaMemcpyDeviceToDevice));
+    const ModelParamsF32 pf = params.mixed_precision_gpu ? make_params_f32(params) : ModelParamsF32{};
 
     for (int s = 0; s < 4; ++s) {
         BatchView cur = (s == 0) ? d_state_ : d_scratch_;
-        batched_mean_field_kernel<<<grid2d, block2d>>>(cur, params);
-        batched_rhs_kernel<<<grid2d, block2d>>>(cur, d_k_[s], params);
+        if (params.mixed_precision_gpu) {
+            batched_mean_field_kernel_mixed<<<grid2d, block2d>>>(cur, params, pf);
+            batched_rhs_kernel_mixed<<<grid2d, block2d>>>(cur, d_k_[s], params, pf);
+        } else {
+            batched_mean_field_kernel<<<grid2d, block2d>>>(cur, params);
+            batched_rhs_kernel<<<grid2d, block2d>>>(cur, d_k_[s], params);
+        }
         if (s < 3) {
             rk4_stage_kernel<<<grid1d, 256>>>(d_state_, d_scratch_, d_k_[s], stage_wt[s]);
         }
@@ -289,8 +398,12 @@ void CudaBatchEngine::step_rk4(const ModelParams& params) {
     d_state_.t_sim += dt;
     rk4_combine_kernel<<<grid1d, 256>>>(d_state_, d_k_[0], d_k_[1], d_k_[2], d_k_[3], dt);
     if (params.enable_elastic_nn || params.enable_inelastic || params.enable_deuteron || params.enable_strangeness) {
-        const int32_t grid_ev = (batch_size_ + 63) / 64;
-        batched_reactions_kernel<<<grid_ev, 64>>>(d_state_, params);
+        if (params.mixed_precision_gpu && !params.enable_strangeness) {
+            batched_reactions_kernel_mixed<<<batch_size_, RXN_THREADS>>>(
+                d_state_, params, static_cast<RxnSlotF32*>(d_rxn_slots_));
+        } else {
+            batched_reactions_kernel<<<batch_size_, 1>>>(d_state_, params);
+        }
     }
 }
 

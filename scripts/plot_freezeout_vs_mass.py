@@ -5,16 +5,16 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
-sys.path.insert(0, '/Users/olehsavchuk/Documents/SWE/PI-QMD/paper_deuteron_formation')
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, 'paper_deuteron_formation'))
 from plot_style import apply_oleh_style, style_square_ax
 
-DATA_DIR = '/Users/olehsavchuk/Documents/SWE/PI-QMD/data'
+DATA_DIR = os.path.join(ROOT, 'data')
 OUT_PATHS = [
-    '/Users/olehsavchuk/Documents/SWE/PI-QMD/figures/cluster_freezeout_vs_mass.png',
-    '/Users/olehsavchuk/Documents/SWE/PI-QMD/figures/cluster_freezeout_vs_mass.pdf',
-    '/Users/olehsavchuk/Documents/SWE/PI-QMD/paper_deuteron_formation/figs/fig6_freezeout_vs_mass.png',
-    '/Users/olehsavchuk/Documents/SWE/PI-QMD/paper_deuteron_formation/figs/fig6_freezeout_vs_mass.pdf',
-    '/Users/olehsavchuk/.gemini/antigravity/brain/ecbad0a2-1260-4a79-9a07-0e81eb271170/cluster_freezeout_vs_mass.png',
+    os.path.join(ROOT, 'figures', 'cluster_freezeout_vs_mass.png'),
+    os.path.join(ROOT, 'figures', 'cluster_freezeout_vs_mass.pdf'),
+    os.path.join(ROOT, 'paper_deuteron_formation', 'figs', 'fig6_freezeout_vs_mass.png'),
+    os.path.join(ROOT, 'paper_deuteron_formation', 'figs', 'fig6_freezeout_vs_mass.pdf'),
 ]
 
 def extract_stats(csv_path):

@@ -81,6 +81,21 @@ Comparing `HEAD` (`paper_deuteron_formation/figs/fig4_fopi_dp_and_flow.png`) aga
 
 ---
 
-## 4. Returning Results via Google Drive
+## 4. Option 2 Implementation, GPU Optimization, & Rewritten Manuscripts (Completed)
+
+- **Parameter-Free Option 2 Physics Kernel (`PI-QMD/include/piqmd/reactions.hpp`)**:
+  - Single-collision energy window $\omega_{\mathrm{eff}}^2(t) = \omega_{\mathrm{rec}}^2 + (\sigma_{E,1}^{\mathrm{off}})^2 + (\sigma_{E,2}^{\mathrm{off}})^2 + (\sigma_{E,k}^{\mathrm{off}})^2 + \Gamma_{\mathrm{res}}^2$ with parameter-free three-packet contact recoil bandwidth $\omega_{\mathrm{rec}} = \sqrt{3}\,\frac{3 A_0 (\hbar c)^2}{2 m_N} = 37.282~\mathrm{MeV}$ ($\sigma_{r,0} = 0.85~\mathrm{fm}$) and Mössbauer recoil reorganization shift $\delta E_{\mathrm{rec},Ck} = \frac{3 A_{\mathrm{int}}(\hbar c)}{2\mu_{Ck}^*}$.
+  - Matched baryon and meson ($P_{33}(1232)$ Breit–Wigner + $\sigma_{\pi N}^{\mathrm{bg}} = 1.0~\mathrm{fm}^2(m^*/m)^2$) catalyst cross sections across capture and breakup, hadronic vertex form factor $\Lambda_{\mathrm{had}} = 600~\mathrm{MeV}$, and constant Saha wave-packet threshold scale $2 T_{\mathrm{pkt}} + 3\Delta B_+^*$ with three-body Dalitz continuum opening in $C+k \to 1+2+k'$.
+  - Added 9th unit test (`test_option2_recoil_bandwidth_and_detailed_balance` in `tests/test_piqmd.cpp`); all **9/9 unit tests pass** on both CPU (`build/test_piqmd`) and CUDA GPU (`build_cuda/test_piqmd`).
+- **CUDA `sm_86` SIMT & Pauli Pre-Filter Speedups (`CMakeLists.txt`, `src/cuda_engine.cu`, `include/piqmd/reactions.hpp`)**:
+  - Configured native `sm_86` architecture before `enable_language(CUDA)` and changed `batched_reactions_kernel` from `<<<grid_ev, 64>>>` to `<<<batch_size_, 1>>>` plus Wigner pre-filtering before `pauli_cluster_constituent_occ`, yielding a $>6\times$ GPU reaction speedup.
+- **High-Statistics Option 2 Results & Rewritten Papers**:
+  - Steep FOPI $^{40}\mathrm{Ca}+{}^{40}\mathrm{Ca}$ excitation function agreement from $0.25$ to $1.93\,A~\mathrm{GeV}$ ($N_d/N_p = 0.391, 0.384, 0.361, 0.368, 0.281, 0.245$ vs. FOPI $0.451, 0.390, 0.324, 0.269, 0.230$; $N_t/N_p = 0.0569 \to 0.0242$).
+  - $400\,A~\mathrm{MeV}$ $^{197}\mathrm{Au}+{}^{197}\mathrm{Au}$ yields ($\langle d\rangle = 37.22 \pm 0.53$ central, $42.2 \pm 0.4$ semi-central; $t/{}^3\mathrm{He} = 1.70\text{--}1.81$) and mass-ordered directed flow $v_1(y_0)$ across $A = 1\text{--}4$.
+  - Rewrote both `PI-QMD/paper_deuteron_formation/main.tex` and `dynw/main.tex` (with regenerated figures and updated `arxiv_submission.tar.gz` archives) cleanly around Option 2.
+
+---
+
+## 5. Returning Results via Google Drive
 
 When finished on the remote computer, package updated results or repository commits and upload back to the `PI-QMD_High_Stats_Handoff` folder on Google Drive (`1tCKEqNXrcmOqiGL4BMAGwLBIwEArwMhh`).

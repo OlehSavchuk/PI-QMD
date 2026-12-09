@@ -5,17 +5,17 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
-sys.path.insert(0, '/Users/olehsavchuk/Documents/SWE/PI-QMD/paper_deuteron_formation')
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, 'paper_deuteron_formation'))
 from plot_style import apply_oleh_style, style_square_ax
 
 EPS0_GEV = 0.938918 * 0.16  # m_N * n_0 = 0.15023 GeV/fm^3 (150.2 MeV/fm^3)
-DATA_P = '/Users/olehsavchuk/Documents/SWE/PI-QMD/paper_deuteron_formation/data'
+DATA_P = os.path.join(ROOT, 'paper_deuteron_formation', 'data')
 OUT_PATHS = [
-    '/Users/olehsavchuk/Documents/SWE/PI-QMD/figures/central_density_and_clusters.png',
-    '/Users/olehsavchuk/Documents/SWE/PI-QMD/figures/central_density_and_clusters.pdf',
-    '/Users/olehsavchuk/Documents/SWE/PI-QMD/paper_deuteron_formation/figs/fig7_central_density_clusters.png',
-    '/Users/olehsavchuk/Documents/SWE/PI-QMD/paper_deuteron_formation/figs/fig7_central_density_clusters.pdf',
-    '/Users/olehsavchuk/.gemini/antigravity/brain/ecbad0a2-1260-4a79-9a07-0e81eb271170/central_density_and_clusters.png',
+    os.path.join(ROOT, 'figures', 'central_density_and_clusters.png'),
+    os.path.join(ROOT, 'figures', 'central_density_and_clusters.pdf'),
+    os.path.join(ROOT, 'paper_deuteron_formation', 'figs', 'fig7_central_density_clusters.png'),
+    os.path.join(ROOT, 'paper_deuteron_formation', 'figs', 'fig7_central_density_clusters.pdf'),
 ]
 
 def main():

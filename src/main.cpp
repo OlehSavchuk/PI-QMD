@@ -28,6 +28,7 @@ int main(int argc, char** argv) {
     std::string flow_csv_path;
     std::string cluster_flow_csv_path;
     std::string cluster_flow_fopi_csv_path;
+    std::string pion_flow_csv_path;
     std::string event_yields_csv_path;
     std::string freezeout_csv_path;
     std::string traj_csv_path;
@@ -51,9 +52,18 @@ int main(int argc, char** argv) {
         else if (arg == "--dt")       params.dt_fm  = next_d();
         else if (arg == "--threads")  num_threads   = next_i();
         else if (arg == "--cpu")      prefer_gpu    = false;
-        else if (arg == "--fixed-w")  params.dynamic_widths = false;
+        else if (arg == "--fp64-gpu") params.mixed_precision_gpu = false;
+        else if (arg == "--mixed-gpu") params.mixed_precision_gpu = true;
+        else if (arg == "--fixed-w")  { params.dynamic_widths = false; params.dynamic_energy_widths = false; params.omega_rec_mev = 0.0; }
+        else if (arg == "--fixed-spatial-w") { params.dynamic_widths = false; params.dynamic_energy_widths = true; }
+        else if (arg == "--fixed-energy-w")  { params.dynamic_widths = true;  params.dynamic_energy_widths = false; params.omega_rec_mev = 0.0; }
+        else if (arg == "--omega-rec")       params.omega_rec_mev = next_d();
         else if (arg == "--no-fock")  params.enable_antisym = false;
         else if (arg == "--no-el")    params.enable_elastic_nn = false;
+        else if (arg == "--no-reactions") {
+            params.enable_elastic_nn = params.enable_inelastic = params.enable_deuteron = false;
+            params.enable_light_clusters = params.enable_strangeness = false;
+        }
         else if (arg == "--no-strange") params.enable_strangeness = false;
         else if (arg == "--strange-oversample") params.strange_oversample = std::max(1, next_i());
         else if (arg == "--alpha-pauli") params.alpha_pauli  = next_d();
@@ -62,6 +72,7 @@ int main(int argc, char** argv) {
         else if (arg == "--flow-csv")              { flow_csv_path = next_s(); print_flow = true; }
         else if (arg == "--cluster-flow-csv")      { cluster_flow_csv_path = next_s(); print_flow = true; }
         else if (arg == "--cluster-flow-fopi-csv") { cluster_flow_fopi_csv_path = next_s(); print_flow = true; }
+        else if (arg == "--pion-flow-csv")         { pion_flow_csv_path = next_s(); print_flow = true; }
         else if (arg == "--event-yields-csv")      event_yields_csv_path = next_s();
         else if (arg == "--freezeout-csv")         freezeout_csv_path = next_s();
         else if (arg == "--dump-traj")        traj_csv_path = next_s();
@@ -93,8 +104,11 @@ int main(int argc, char** argv) {
               << " at E_lab = " << E_lab_gev << " GeV/A, b = " << b_fm << " fm\n"
               << " Batch  : " << batch_size << " events | Steps: " << steps
               << " (dt = " << params.dt_fm << " fm/c)\n"
-              << " Backend: " << (use_cuda ? "CUDA GPU (2D tiled shared-mem)"
-                                         : ("CPU (" + std::to_string(cpu_engine.num_threads()) + " threads)"))
+              << " Backend: " << (use_cuda
+                                    ? (params.mixed_precision_gpu
+                                        ? "CUDA GPU (FP32/FP64 mixed-precision 2D tiled)"
+                                        : "CUDA GPU (strict FP64 2D tiled)")
+                                    : ("CPU (" + std::to_string(cpu_engine.num_threads()) + " threads)"))
               << "\n====================================================================\n"
               << "   t[fm/c]       <B>       <Q>       <N>   <Delta>      <pi>       <d>   sig_T[fm]   sig_L[fm]\n";
 
@@ -204,9 +218,10 @@ int main(int argc, char** argv) {
     }
     if (!event_yields_csv_path.empty()) {
         std::ofstream yofs(event_yields_csv_path);
-        yofs << "event,p,n,d,t,He3,He4,Lambda,K0S,H3L,H4L,He4L\n";
+        yofs << "event,p,n,d,t,He3,He4,Lambda,K0S,H3L,H4L,He4L,pim,pi0,pip\n";
         for (int32_t b = 0; b < batch_size; ++b) {
             double np = 0, nn = 0, nd = 0, nt = 0, nhe3 = 0, nhe4 = 0, nL = 0, nk0 = 0, nh3l = 0, nh4l = 0, nhe4l = 0;
+            double npim = 0, npi0 = 0, npip = 0;
             for (int32_t i = 0; i < state.num_slots[b]; ++i) {
                 const size_t g = static_cast<size_t>(b) * static_cast<size_t>(state.max_particles) + static_cast<size_t>(i);
                 const double w = state.weight[g];
@@ -222,19 +237,28 @@ int main(int argc, char** argv) {
                     case Species::Hypertriton: nh3l  += w; break;
                     case Species::HyperH4:     nh4l  += w; break;
                     case Species::HyperHe4:    nhe4l += w; break;
+                    case Species::PionM:       npim  += w; break;
+                    case Species::Pion0:       npi0  += w; break;
+                    case Species::PionP:       npip  += w; break;
                     default: break;
                 }
             }
             yofs << b << "," << np << "," << nn << "," << nd << "," << nt << "," << nhe3 << "," << nhe4 << ","
-                 << nL << "," << nk0 << "," << nh3l << "," << nh4l << "," << nhe4l << "\n";
+                 << nL << "," << nk0 << "," << nh3l << "," << nh4l << "," << nhe4l << ","
+                 << npim << "," << npi0 << "," << npip << "\n";
         }
     }
     const auto final_obs = CpuBatchEngine::compute_observables(state);
+    const double pi_ratio = (final_obs.mean_pi_plus > 1e-6) ? (final_obs.mean_pi_minus / final_obs.mean_pi_plus) : 0.0;
     std::cout << "--------------------------------------------------------------------\n"
               << std::setprecision(3) << " Wall time: " << sec << " s  ("
               << (batch_size / (sec > 1e-9 ? sec : 1e-9)) << " events/s)"
               << "  |  Stopping var_xz = " << final_obs.var_xz
-              << "  |  <pi + Delta> = " << (final_obs.mean_pions + final_obs.mean_deltas) << "\n"
+              << "  |  <M_pi> = " << (final_obs.mean_pions + final_obs.mean_deltas) << "\n"
+              << " Pions (post-Delta decay): <pi->=" << final_obs.mean_pi_minus
+              << " <pi0>=" << final_obs.mean_pi_zero
+              << " <pi+>=" << final_obs.mean_pi_plus
+              << "  |  pi-/pi+ = " << pi_ratio << "\n"
               << " Light nuclei (post-feeddown from <A*>=" << pre_obs.mean_excited_clust << "):"
               << " <p>=" << final_obs.mean_protons << " <n>=" << final_obs.mean_neutrons
               << " <d>=" << final_obs.mean_deuterons << " <t>=" << final_obs.mean_tritons
@@ -305,6 +329,19 @@ int main(int argc, char** argv) {
         };
         write_cluster_flow(cluster_flow_csv_path, 70.0);
         write_cluster_flow(cluster_flow_fopi_csv_path, pT_fopi_mev);
+        if (!pion_flow_csv_path.empty()) {
+            const auto f_all = compute_flow_rapidity_profile(state, E_lab_gev, 8, 50.0, -1);
+            const auto f_pip = compute_flow_rapidity_profile(state, E_lab_gev, 8, 50.0, -2);
+            const auto f_pim = compute_flow_rapidity_profile(state, E_lab_gev, 8, 50.0, -3);
+            std::ofstream pfs(pion_flow_csv_path);
+            pfs << "y0,v1_pi,e1_pi,v2_pi,e2_pi,n_pi,v1_pip,e1_pip,v2_pip,e2_pip,n_pip,v1_pim,e1_pim,v2_pim,e2_pim,n_pim\n";
+            for (size_t k = 0; k < f_all.size(); ++k) {
+                pfs << f_all[k].y0_center << ","
+                    << f_all[k].v1 << "," << f_all[k].v1_err << "," << f_all[k].v2 << "," << f_all[k].v2_err << "," << f_all[k].count << ","
+                    << f_pip[k].v1 << "," << f_pip[k].v1_err << "," << f_pip[k].v2 << "," << f_pip[k].v2_err << "," << f_pip[k].count << ","
+                    << f_pim[k].v1 << "," << f_pim[k].v1_err << "," << f_pim[k].v2 << "," << f_pim[k].v2_err << "," << f_pim[k].count << "\n";
+            }
+        }
     }
     return 0;
 }

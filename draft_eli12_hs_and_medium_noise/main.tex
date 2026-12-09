@@ -1,0 +1,144 @@
+\pdfoutput=1
+\documentclass[aps,prc,onecolumn,11pt,tightenlines,floatfix,superscriptaddress,a4paper,nofootinbib,notitlepage]{revtex4-2}
+\usepackage[colorlinks=true,linktocpage=true,linkcolor=blue,citecolor=blue,allcolors=blue]{hyperref}
+\usepackage{amsmath,amssymb,bm}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\renewcommand{\labelitemi}{$\bullet$}
+
+\begin{document}
+
+\title{Trampolines, Two-Way Movies, and Random Field Kicks:\texorpdfstring{\\}{ }An Intuitive Guide to Hubbard--Stratonovich in Medium, Effective Mass, the \texorpdfstring{$+/-$}{+/-} Contour, and \texorpdfstring{$\xi$}{xi} Noise}
+
+\author{Oleh Savchuk}
+\affiliation{International Research Laboratory for Nuclear Physics and Nuclear Astrophysics (IRL-NPA), CNRS/IN2P3 and Michigan State University, East Lansing, MI 48824, USA}
+\date{\today}
+
+\begin{abstract}
+This standalone pedagogical draft explains---at an intuitive ``explain like I'm 12'' level paired with exact equations---how the Hubbard--Stratonovich (HS) transformation works inside dense nuclear matter in Path-Integral Quantum Molecular Dynamics (\textsc{PI-QMD}): (1)~why we need HS and how a single bell-curve integral replaces thousands of tangled pairwise forces with one shared ``trampoline'' field; (2)~why that shared field lowers a nucleon's mass $m_N^*$ (melting loosely bound clusters via $1/m_N^*$ zero-point jiggling) while simultaneously stiffening and screening the field's own mass $m_{\sigma,\mathrm{eff}}$; (3)~why quantum probabilities $|\mathcal{A}|^2 = \mathcal{A}\mathcal{A}^*$ require a forward ($+$) and backward ($-$) Schwinger--Keldysh time contour; (4)~how medium damping of $+ / -$ field disagreements $\Delta\sigma = \sigma_+ - \sigma_-$ unpacks via a second HS bell-curve step into real random kicks $\xi(\bm{x},t)$ directly from the field; (5)~how unitarity, screening, and Kubo--Martin--Schwinger (KMS) detailed balance constrain $\xi$'s variance, bandwidth, and exact vacuum shut-off; and (6)~why slicing the full $[t_0,t_f]$ contour into short steps is a controlled Markovian coarse-graining approximation ($\tau_c \ll \Delta\tau_{\mathrm{cg}} \ll \tau_{\mathrm{rxn}}$) rather than an exact identity, and why the numerical RK4 step $\Delta t_{\mathrm{num}}$ never causes artificial $\hbar/\Delta t_{\mathrm{num}}$ energy broadening.
+\end{abstract}
+
+\maketitle
+
+\section{The Hubbard--Stratonovich Effect: Why We Need It and What It Does}
+
+Imagine $400$ kids (protons and neutrons) crashing together in a heavy-ion collision. If every nucleon pulls directly on every other nucleon, you have to track $400\times 399/2 = 79{,}800$ tangled rubber bands at once---and in relativity, where forces travel at the speed of light rather than instantaneously, direct pairwise rubber bands become nearly impossible to evolve consistently.
+
+The \textbf{Hubbard--Stratonovich (HS) transformation} replaces all $79{,}800$ direct rubber bands with \textbf{one shared trampoline mat}: an auxiliary scalar field $\sigma(\bm{x},t)$ for attraction (plus a stiff air-cushion vector field $\omega_\mu(\bm{x},t)$ for repulsion). Now no particle pulls directly on any other particle; each nucleon simply presses down on the mat beneath its own feet and slides along the slope of the mat! Mathematically, the entire trick comes from one elementary bell-curve identity (for $a > 0$):
+\begin{equation}\label{eq:hs_bell}
+\exp\!\left(+\frac{J^2}{2a}\right)
+= \sqrt{\frac{a}{2\pi}}\int_{-\infty}^{\infty} d\sigma\,\exp\!\left(-\frac{a}{2}\sigma^2 + \sigma\,J\right).
+\end{equation}
+On the left, $J^2$ is a \emph{quadratic} particle-times-particle self-interaction; on the right, by averaging over the auxiliary trampoline height $\sigma$ at every spacetime point, $J$ appears only \emph{linearly} ($\sigma\,J$). Better still, because nuclear $\sigma$ and $\omega$ mesons are heavy ($m_\sigma \approx 550~\mathrm{MeV}$, range $1/m_\sigma \approx 0.36~\mathrm{fm}$, shorter than a nucleon Gaussian packet's width $\sigma_0 \approx 0.85~\mathrm{fm}$), we can expand $(\Box + m_\sigma^2)^{-1} \approx m_\sigma^{-2} - \Box/m_\sigma^4$ analytically across smooth Gaussian overlaps---needing zero 3D PDE grids and suffering zero point-particle singularities!
+
+\section{Explain the Mass: Why Nucleon Mass Goes Down While Field Mass Goes Up}
+
+Turning on the shared HS trampoline $\bar{\sigma}(\bm{x},t)$ inside nuclear matter changes \emph{two} masses in opposite directions:
+\begin{enumerate}
+\item \textbf{The nucleon's effective mass $m_N^*$ goes down (wearing a buoyancy vest underwater)}: Inside dense matter, hundreds of neighbors press a deep attractive bowl into $\bar{\sigma}$. Inside that bowl, part of the energy needed to create or move a nucleon is paid by the field, making the nucleon act lighter:
+\begin{equation}
+m_N^*(\bm{x},t) = m_N - g_\sigma\,\bar{\sigma}(\bm{x},t),
+\end{equation}
+dropping from $939~\mathrm{MeV}$ in vacuum to $\approx 670~\mathrm{MeV}$ ($0.71\,m_N$) at saturation density $n_0$ and $\approx 420~\mathrm{MeV}$ ($0.45\,m_N$) at $2\,n_0$ compression. Crucially, lighter nucleons \emph{unbind} deuterons: trapping a light ping-pong ball in a box of width $\Delta x$ produces twice the quantum zero-point jiggling energy $T_{\mathrm{zp}} = (\Delta p)^2/m_N^* \propto 1/m_N^*$ of a ball twice as heavy, shaking deuterons apart in the dense core without any artificial Mott cutoff!
+\item \textbf{The field's screened mass $m_{\sigma,\mathrm{eff}}$ goes up (a crowded trampoline stiffens)}: On an empty trampoline, one person's dent reaches far across the mat ($\sim 1/m_\sigma$). When $400$ moving or quantum-localized wave packets ($\langle\bm{p}^{*2}\rangle > 0$) bounce on the mat, their relativistic energy $E^*(\sigma) = \sqrt{\bm{p}^{*2} + (m_N - g_\sigma\sigma)^2}$ has positive curvature $\partial^2 E^*/\partial\sigma^2 = g_\sigma^2\bm{p}^{*2}/E^{*3} > 0$, stiffening the mat and raising the field's effective squared mass:
+\begin{equation}\label{eq:m_sigma_eff}
+m_{\sigma,\mathrm{eff}}^2(\rho_B) = m_\sigma^2 + U''(\bar{\sigma}) + g_\sigma^2\sum_{a=1}^N \left\langle\frac{\hat{\bm{p}}_a^{*2}}{\hat{E}_a^{*3}}\,\delta^{(3)}(\bm{x}-\hat{\bm{x}}_a)\right\rangle_\psi.
+\end{equation}
+Since effective coupling is $G_{\sigma,\mathrm{eff}} = g_\sigma^2/m_{\sigma,\mathrm{eff}}^2$, this stiffness \emph{screens} dense matter from collapsing and keeps random field kicks finite at high density.
+\end{enumerate}
+
+\section{\texorpdfstring{Why Is There a Plus ($+$) and Minus ($-$) Contour?}{Why Is There a Plus (+) and Minus (-) Contour?}}
+
+In classical physics, throwing a baseball needs only one timeline running forward ($0 \to T$). In quantum mechanics, a path integral $\mathcal{A} \sim \int \mathcal{D}\sigma_+\,e^{+iS[\sigma_+]/\hbar}$ is \emph{not} a probability---it is a spinning complex arrow. Real probabilities require multiplying the forward movie $\mathcal{A}$ by its rewound complex-conjugate movie $\mathcal{A}^*$:
+\begin{equation}
+P = |\mathcal{A}|^2 = \mathcal{A}\times\mathcal{A}^*
+= \int \mathcal{D}\sigma_+\,\mathcal{D}\sigma_-\,\exp\!\Bigl\{+\frac{i}{\hbar}S[\sigma_+] - \frac{i}{\hbar}S[\sigma_-]\Bigr\}.
+\end{equation}
+Applying HS separately to $\mathcal{A}$ and $\mathcal{A}^*$ creates the closed \textbf{Schwinger--Keldysh $+ / -$ time contour}:
+\begin{itemize}
+\item The \textbf{plus ($+$) branch} plays the movie forward ($0 \to T$) over trampoline histories $\sigma_+(\bm{x},t)$ with $+i S[\sigma_+]$.
+\item The \textbf{minus ($-$) branch} rewinds the conjugate movie ($T \to 0$) over independent histories $\sigma_-(\bm{x},t)$ with $-i S[\sigma_-]$.
+\end{itemize}
+Changing variables to the \textbf{average} field $\bar{\sigma} = \frac{1}{2}(\sigma_+ + \sigma_-)$ (the smooth trampoline bowl both reels agree on) and the \textbf{difference} field $\Delta\sigma = \sigma_+ - \sigma_-$ (the quantum disagreement between the $+$ and $-$ reels!) cleanly separates smooth mean-field forces from quantum fluctuations.
+
+\section{\texorpdfstring{Why Random Kicks (``Attacks from the Medium'') and $\xi$ Noise Come Right From the Field}{Why Random Kicks and xi Noise Come Right From the Field}}
+
+Our starting Lagrangian contains \emph{zero} random dice rolls. So how does the random noise field $\xi(\bm{x},t)$ appear?
+\begin{enumerate}
+\item \textbf{In empty space}: Expanding $i(S[\sigma_+] - S[\sigma_-]) \approx i\int d^4x\,\Delta\sigma\bigl[-(\Box + m_\sigma^2)\bar{\sigma} + g_\sigma\rho_S\bigr]$ and integrating over all $\Delta\sigma$ cancels oscillating phases unless the bracket vanishes, locking $\bar{\sigma}$ onto the smooth classical wave equation with zero noise.
+\item \textbf{Inside a crowded fireball}: When a wave packet moves through hundreds of unobserved surrounding nucleons, $\Delta$ resonances, and pions, tracing over that crowd penalizes large $+ / -$ disagreements $\Delta\sigma$ via a real Gaussian damping bell curve $\exp\!\bigl[-\frac{1}{2}\int \Delta\sigma\,\mathcal{N}_{\mathrm{med}}\,\Delta\sigma\bigr]$.
+\item \textbf{Second HS bell-curve step unpacks $\xi(\bm{x},t)$}: Applying the HS identity~\eqref{eq:hs_bell} a \emph{second} time in reverse to $\Delta\sigma^2$,
+\begin{equation}
+\exp\!\left(-\frac{1}{2}\mathcal{N}_{\mathrm{med}}\,\Delta\sigma^2\right)
+= \int \mathcal{D}\xi\,P[\xi]\,\exp\!\bigl(+i\,g_\sigma\xi\,\Delta\sigma\bigr), \qquad
+P[\xi] \propto \exp\!\left(-\frac{g_\sigma^2\xi^2}{2\,\mathcal{N}_{\mathrm{med}}}\right),
+\end{equation}
+places $+i g_\sigma\xi\,\Delta\sigma$ right beside $g_\sigma\bar{\sigma}\,\Delta\sigma$! Integrating over $\Delta\sigma$ now makes every particle feel the smooth mat $\bar{\sigma}(\bm{x},t)$ \textbf{plus real random kicks} $\xi(\bm{x},t)$ ($\sigma_{\mathrm{tot}} = \bar{\sigma} + \xi$)---like walking across a trampoline while $50$ other kids' footsteps send random ripples shaking your ankles! Those ripples absorb or supply the $2.22~\mathrm{MeV}$ binding gap in $p + n \leftrightarrow d$ (and $d + \Lambda \leftrightarrow {}^{3}_{\Lambda}\mathrm{H}$) without explicit three-body collision integrals.
+\end{enumerate}
+
+\section{\texorpdfstring{How $\xi$ Noise Is Constrained and What Its Variance Is}{How xi Noise Is Constrained and What Its Variance Is}}
+
+Because $\xi(\bm{x},t)$ emerges directly from $|\mathcal{A}|^2 = \mathcal{A}\mathcal{A}^*$, four exact physical laws constrain it:
+\begin{enumerate}
+\item \textbf{Zero mean and exact vacuum shut-off}: $\langle\xi(\bm{x},t)\rangle = 0$ (the mean sits in $\bar{\sigma}$), and when $\rho_B \to 0$, $\mathcal{N}_{\mathrm{med}} \to 0 \implies P[\xi] \to \delta(\xi)$. In empty space, random kicks shut off $100\%$, so $p+n\nrightarrow d$ in vacuum and free deuterons never get randomly broken!
+\item \textbf{Contour unitarity ($100\%$ probability conservation)}: Setting $\sigma_+ = \sigma_-$ ($\Delta\sigma = 0$) gives $e^{+iS}e^{-iS} \equiv 1$, requiring every $2\to 1$ transition probability $P_{2\to 1}$ to dock the remaining pair's survival weight by $1 - P_{2\to 1}$.
+\item \textbf{Screened $O(\rho_B)$ variance}: Each nearby baryon shakes the mat ($\mathcal{N}_{\mathrm{med}} \propto g_\sigma^2\rho_B$), while transmitting that shake across the stiffened mat divides by $m_{\sigma,\mathrm{eff}}^4(\rho_B)$ from Eq.~\eqref{eq:m_sigma_eff}:
+\begin{equation}
+\bigl\langle V_{\mathrm{rand}}^2(\bm{R})\bigr\rangle = g_\sigma^2\bigl\langle\xi^2(\bm{R})\bigr\rangle
+\propto \frac{g_\sigma^4\,\rho_B(\bm{R})}{m_{\sigma,\mathrm{eff}}^4(\rho_B)}
+\quad\Longrightarrow\quad
+\gamma_{\mathrm{cat}}(\rho_B) = \gamma_0\,\frac{\rho_B(\bm{R})/(0.22\,n_0)}{1 + 0.55\,\rho_B(\bm{R})/n_0}.
+\end{equation}
+Linear in $\rho_B$ during dilute expansion (producing automatic kinetic freeze-out!) and smoothly screened in the dense core.
+\item \textbf{Finite bandwidth $\omega_c(T)$ and KMS thermal balance}: A single soft kick lasts $\tau_c \sim \hbar/\omega_c$ ($\omega_c = 28~\mathrm{MeV} + 0.45\,T$), limiting single-kick transfers via $\exp[-(\Delta E^*)^2/(2\omega_c^2)]$. Moreover, splashing energy $+\Delta E^*$ \emph{into} warm matter at temperature $T$ ($2\to 1$ fusion) is easier than random ripples kicking $+\Delta E^*$ \emph{back} ($1\to 2$ breakup) by the exact Kubo--Martin--Schwinger (KMS) Boltzmann factor:
+\begin{equation}
+W_{\mathrm{time}}^{\pm}(\Delta E^*;\rho_B,T) = \bigl(\gamma_{\mathrm{cat}}(\rho_B)\,\Delta t\bigr)\,
+\min\!\bigl(1,\,e^{\pm\Delta E^*/T}\bigr)\,\exp\!\left[-\frac{(\Delta E^*)^2}{2\,\omega_c^2}\right],
+\quad \frac{W_{\mathrm{time}}^+}{W_{\mathrm{time}}^-} = e^{+\Delta E^*/T}.
+\end{equation}
+\end{enumerate}
+
+\section{\texorpdfstring{Is Slicing the $+ / -$ Contour Into Short Steps Exact? Coarse-Graining Window vs.\ Numerical Time Step}{Is Slicing the +/- Contour Into Short Steps Exact? Coarse-Graining Window vs. Numerical Time Step}}
+
+In textbook quantum field theory, the Schwinger--Keldysh $+ / -$ contour runs uninterrupted over the \emph{entire} collision $[t_0, t_f]$. Slicing $[t_0, t_f]$ into short steps and restarting a fresh $+ / -$ contour at each step is \textbf{not exact}---it is a controlled \textbf{Markovian + repeated-decoherence (Lindblad / Boltzmann--Langevin) approximation}.
+
+\subsection{Where Memory Lives on the Full Contour---and What Gets Dropped}
+After integrating out $(\sigma_\pm,\omega_\pm)$ and surrounding bath hadrons on $[t_0, t_f]$, the exact Feynman--Vernon influence functional $\mathcal{F}[Z_+,Z_-]$ links \emph{different} times through a double integral,
+\begin{equation}
+\ln\mathcal{F}[Z_+,Z_-] \sim -\frac{1}{2}\int_{t_0}^{t_f}\!dt_1\int_{t_0}^{t_f}\!dt_2\,
+\Delta\sigma(t_1)\,\mathcal{N}_{\mathrm{med}}(t_1 - t_2)\,\Delta\sigma(t_2)
+\;+\; i\,\text{(retarded drift)}.
+\end{equation}
+Chopping $[t_0, t_f]$ into single-step blocks $[t_n, t_{n+1}]$ drops two things:
+\begin{enumerate}
+\item \textbf{Cross-step bath memory ($t_1 < t_n < t_2$)}: Off-diagonal noise correlations across step boundaries are discarded (Markovian bath approximation).
+\item \textbf{Inter-channel quantum superpositions ($Z_n^+ \neq Z_n^-$)}: Projecting the density matrix back onto definite Gaussian wave-packet channels $|Z_n\rangle\langle Z_n|$ at step boundaries discards lingering coherent superpositions such as $|pn\rangle\langle d|$ (molecular chaos / bath-induced dephasing), while still preserving one-body memory deterministically in $(\bm{R}_i,\bm{P}_i,\Sigma_i,\Pi_i,\bm{\zeta}_i)$ and $(\bar{\sigma},\bar{\omega}_\mu)$.
+\end{enumerate}
+
+\subsection{\texorpdfstring{The Three-Time-Scale Basis ($\tau_c \ll \Delta\tau_{\mathrm{cg}} \ll \tau_{\mathrm{rxn}}$) and Avoiding the $\hbar/\Delta t_{\mathrm{num}}$ Trap}{The Three-Time-Scale Basis and Avoiding the hbar/dt Trap}}
+Crucially, the physical contour interval $\Delta\tau_{\mathrm{cg}}$ on which the short-time $+ / -$ derivation holds is \textbf{not} our tiny numerical RK4 step $\Delta t_{\mathrm{num}} = 0.25~\mathrm{fm}/c$! Truncating the double time integral of $e^{i\Delta E^*(t_1-t_2)}$ directly at $\Delta t_{\mathrm{num}} = 0.25~\mathrm{fm}/c$ would smear energies by $\hbar/\Delta t_{\mathrm{num}} \approx 800~\mathrm{MeV}$---a step-size artifact that violates energy conservation even in vacuum.
+
+Instead, the derivation relies on a hierarchy of three \emph{physical} time scales:
+\begin{itemize}
+\item \textbf{Bath memory time $\tau_c$}: Virtual meson exchange decays in $\hbar/m_\sigma \approx 0.36~\mathrm{fm}/c$, while soft medium recoil fluctuations ($\omega_c = 28~\mathrm{MeV} + 0.45\,T \approx 45\text{--}55~\mathrm{MeV}$) decay over $\tau_c \sim \hbar/\omega_c \approx 3.5\text{--}4.5~\mathrm{fm}/c$.
+\item \textbf{Reaction / jump time $\tau_{\mathrm{rxn}}$}: In the sub-saturation coalescence zone ($\rho_B \approx 0.2\text{--}0.35\,n_0$), a pair's $2\leftrightarrow 1$ jump rate is $\Gamma_{2\to 1} \sim W_{\mathrm{sp}}\gamma_{\mathrm{cat}} \lesssim 0.03~\mathrm{fm}^{-1}$ ($\hbar\Gamma_{2\to 1} \lesssim 6~\mathrm{MeV}$), giving $\tau_{\mathrm{rxn}} = 1/\Gamma_{2\to 1} \gtrsim 30~\mathrm{fm}/c$.
+\item \textbf{Physical coarse-graining window $\tau_c \ll \Delta\tau_{\mathrm{cg}} \ll \tau_{\mathrm{rxn}}$}: Over $\Delta\tau_{\mathrm{cg}} \sim 8\text{--}12~\mathrm{fm}/c$, setting $\tau = t_1 - t_2$ lets the relative-time integral converge inside $|\tau| \lesssim \tau_c \ll \Delta\tau_{\mathrm{cg}}$ to the stationary bath spectrum $S_\xi(\pm\Delta E^*)$ up to $O(\tau_c/\Delta\tau_{\mathrm{cg}})$ boundary errors:
+\begin{equation}
+\begin{aligned}
+\int_0^{\Delta\tau_{\mathrm{cg}}}\!dt_1\int_0^{\Delta\tau_{\mathrm{cg}}}\!dt_2\,
+e^{\pm i\Delta E^*(t_1-t_2)}\,C_\xi(t_1-t_2)
+&\approx \Delta\tau_{\mathrm{cg}}\int_{-\infty}^{+\infty}\!d\tau\,e^{\pm i\Delta E^*\tau}C_\xi(\tau)\\
+&= \Delta\tau_{\mathrm{cg}}\,S_\xi(\pm\Delta E^*).
+\end{aligned}
+\end{equation}
+\end{itemize}
+Dividing by $\Delta\tau_{\mathrm{cg}}$ produces a \textbf{step-size-independent Markovian master equation} $\dot{P}(t) = \Gamma(\Delta E^*)\,P(t)$ whose energy bandwidth $\omega_c \sim \hbar/\tau_c$ is fixed purely by the medium. Once that first-order differential rate equation exists, integrating it numerically on any finer RK4 mesh $\Delta t_{\mathrm{num}} = 0.25~\mathrm{fm}/c \ll \Delta\tau_{\mathrm{cg}}$ via $P_{\mathrm{jump}}(\Delta t_{\mathrm{num}}) = 1 - e^{-\Gamma\Delta t_{\mathrm{num}}} \approx \Gamma\,\Delta t_{\mathrm{num}}$ introduces zero $\hbar/\Delta t_{\mathrm{num}}$ broadening!
+
+\subsection{Controlled Regime vs.\ Breakdown}
+In the expanding coalescence shell, the dimensionless Markov parameter is small,
+\begin{equation}
+\epsilon_{\mathrm{Markov}} \equiv \frac{\tau_c}{\tau_{\mathrm{rxn}}} = \frac{\hbar\Gamma_{2\to 1}}{\omega_c} \sim 0.05\text{--}0.15 \ll 1,
+\end{equation}
+meaning a pair experiences many rapid, uncorrelated bath ripples before making a single $2\leftrightarrow 1$ jump. Conversely, the approximation breaks down whenever $\hbar\Gamma_{\mathrm{rxn}} \gtrsim \omega_c$ (rapid off-shell cycling faster than $\tau_c$, requiring colored-noise memory or two-time Kadanoff--Baym Green's functions $G^{\lessgtr}(t_1,t_2)$) or in isolated cold traps lacking bath dephasing. (In heavy-ion collisions, bound clusters have $\Delta B^* \le 0$ in the dense core anyway, so cluster formation naturally operates inside the controlled $\epsilon_{\mathrm{Markov}} \ll 1$ window.)
+
+\end{document}
