@@ -1,0 +1,8 @@
+paper_*/** linguist-documentation
+draft_*/** linguist-documentation
+*.tex linguist-documentation
+*.bib linguist-documentation
+*.bst linguist-documentation
+*.cls linguist-documentation
+data/** linguist-vendored
+figures/** linguist-vendored
